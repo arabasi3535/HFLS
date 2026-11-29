@@ -15,9 +15,9 @@ export const HIST24_PAGES = {
 
 /** 판정 규칙 개정 이력 표시용 (사이트 머리말·바닥글에 노출) */
 export const RULES_REV = {
-  version: "2.52.3",
-  date: "2026-11-28",
-  note: "제작자 정보에 초과근무계산기 내려받기 추가(판정 규칙 변경 없음)",
+  version: "2.52.4",
+  date: "2026-11-30",
+  note: "실무 자료 「소방시설기준 적용의 특례(소급)」 추가(판정 규칙 변경 없음)",
 };
 
 export const D = {
