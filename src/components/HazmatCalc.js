@@ -108,6 +108,9 @@ function Row({ i, row, res, set, remove }) {
           <label className="cx-chk">
             <input type="checkbox" checked={!!row.water} onChange={(e) => set({ water: e.target.checked })} /> 수용성 액체
           </label>
+          <label className="cx-chk" title="메탄올·에탄올·프로판올·IPA 등 — 인화점으로 판정하면 제1·2석유류로 잘못 나옴">
+            <input type="checkbox" checked={!!row.alcohol} onChange={(e) => set({ alcohol: e.target.checked })} /> 탄소수 1~3 포화1가 알코올(60wt% 이상)
+          </label>
           <div className="hz-flash-r">
             {fl ? (
               <>
@@ -251,6 +254,7 @@ export default function HazmatCalc({ st, setSt }) {
     over: ["over", "지정수량 이상 — 제조소등(제조소·저장소·취급소)이 아닌 장소에서 저장·취급할 수 없으며, 제조소등 설치허가 대상입니다(위험물안전관리법 제5조제1항·제6조)."],
     small: ["small", "지정수량 미만 — 시·도 조례의 소량위험물 기준(통상 지정수량 1/5 이상 지정수량 미만) 적용 대상입니다(법 제4조). 관할 조례로 확인하세요."],
     under: ["under", "지정수량 1/5 미만 — 소량위험물 기준 적용 범위는 관할 시·도 조례로 확인하세요(법 제4조)."],
+    hold: ["", "판정 보류 — 품명을 고른 행 중 수량(또는 종·비중)이 빠진 행이 있습니다. 모두 입력해야 지정수량 미만 여부를 확정할 수 있습니다."],
   };
   const [lc, lt] = LV[t.level];
   return (

@@ -18,6 +18,7 @@
 //     입력으로 알 수 없는 기준(입원실 있는 의원, 공연장 100㎡, 특수가연물 등)은 [확인 필요].
 // ============================================================
 import { num } from "./logic";
+import { D } from "./sources";
 
 export const TEMP_REF = "소방시설법 제15조, 같은 법 시행령 제18조·[별표 8], 건설현장의 화재안전성능기준(NFPC 606)·기술기준(NFTC 606)";
 
@@ -85,6 +86,9 @@ function floorTest(floors, pred, min) {
 export function tempFacilities(rv) {
   const u = rv.use;
   const g = (...ks) => ks.some((k) => u.g.includes(k));
+  if (g("house")) {
+    return { status: T.NA, items: [], summary: "단독주택은 특정소방대상물이 아니어서 임시소방시설 설치 의무가 없습니다(법 제15조제1항 — 특정소방대상물의 공사).", notes: [], ref: TEMP_REF };
+  }
   if (g("tunnel", "ugduct")) {
     return { status: T.NA, items: [], summary: "터널·지하구는 이 화면에서 판정하지 않습니다(공사 현장별 확인).", notes: [], ref: TEMP_REF };
   }
@@ -105,6 +109,7 @@ export function tempFacilities(rv) {
   const big = (f) => f.lv < 0 || f.wl || f.lv >= 4; // 지하층, 무창층, 4층 이상의 층
 
   const t150 = floorTest(fl, ugWl, 150);
+  const t100 = floorTest(fl, ugWl, 100); // 공연장(제7조제1항제2호 괄호)
   const t600 = floorTest(fl, big, 600);
   const items = [];
   const push = (key, status, why) => items.push({ key, ...SPEC[key], status, why });
@@ -123,8 +128,17 @@ export function tempFacilities(rv) {
   else if (g("mental", "rehab") && area >= 300) consent.push(`정신의료기관·의료재활시설 연면적 ${fmt(area)}㎡(300㎡ 이상, 제1호다목·라목)`);
   else if (g("school") && area >= 100) consent.push(`학교시설 연면적 ${fmt(area)}㎡(100㎡ 이상, 제1호가목 — 학교시설사업 촉진법 적용 시)`);
   if (t150.v === true) consent.push(`${t150.hit.join(", ")} 바닥면적 150㎡ 이상(제2호)`);
-  if (["ugParking", "parkingInside", "rooftopParking"].some((k) => Number(f[k]) > 0)) consent.push("차고·주차장 또는 주차 용도의 층(제3호)");
-  if (Number(f.mechCars) > 0) consent.push("기계식 주차시설(제3호의2)");
+  else if (g("perf") && t100.v === true) consent.push(`공연장 ${t100.hit.join(", ")} 바닥면적 100㎡ 이상(제2호 괄호)`);
+  // 제3호 — 2026.3.1.(제35860호)부터 면적·대수 기준 삭제, 그 전 신청분은 200㎡ 이상 층·기계식 20대 이상
+  const parkSum = ["ugParking", "parkingInside", "rooftopParking"].reduce((s2, k) => s2 + (Number(f[k]) > 0 ? Number(f[k]) : 0), 0);
+  const oldPark = inp.date && inp.date < D.C26;
+  if (!oldPark) {
+    if (parkSum > 0) consent.push("차고·주차장 또는 주차 용도의 층(제3호)");
+    if (Number(f.mechCars) > 0) consent.push("기계식 주차시설(제3호의2)");
+  } else {
+    if (parkSum >= 200) consent.push(`차고·주차장 ${fmt(parkSum)}㎡(바닥면적 200㎡ 이상인 층, 2026.3.1. 전 제3호가목 — 층별 면적 확인)`);
+    if (Number(f.mechCars) >= 20) consent.push(`기계식 주차시설 ${fmt(Number(f.mechCars))}대(20대 이상, 2026.3.1. 전 제3호나목)`);
+  }
   if (gf >= 6) consent.push(`지상 ${gf}층(6층 이상, 제4호)`);
   if (g("apt", "row", "multi", "dorm")) consent.push("공동주택(제6호)");
   if (g("lodging")) consent.push("숙박시설(제6호)");
@@ -142,7 +156,7 @@ export function tempFacilities(rv) {
     consent.length ? T.YES : T.CHK,
     consent.length
       ? `건축허가등 동의대상(시행령 제7조제1항) — ${consent.join(" · ")}`
-      : "건축허가등 동의대상(시행령 제7조제1항)이면 대상 — 입력값으로는 해당 기준을 찾지 못함(공연장 지하·무창층 100㎡, 관망탑·항공관제탑·방송용 송수신탑, 풍력발전소 등 확인)"
+      : `건축허가등 동의대상(시행령 제7조제1항)이면 대상 — 입력값으로는 해당 기준을 찾지 못함(${oldPark && parkSum > 0 ? "차고·주차장 층별 200㎡, " : ""}관망탑·항공관제탑·방송용 송수신탑, 풍력발전소 등 확인)`
   );
 
   // 간이소화장치 — 연면적 3천㎡ 이상 / 지하층·무창층·4층 이상의 층 바닥면적 600㎡ 이상

@@ -848,7 +848,7 @@ input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity
 .ac-floor-h { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .ac-floor-h .ac-fname { width: 120px; flex: 0 0 120px; font-weight: 700; }
 .ac-units { display: flex; flex-direction: column; gap: 4px; }
-.ac-unit { display: grid; grid-template-columns: 150px 1.2fr 1fr 1.2fr 128px 56px 22px; gap: 6px; align-items: center; }
+.ac-unit { display: grid; grid-template-columns: 150px 1.1fr 0.9fr 0.9fr 1.1fr 128px 56px 22px; gap: 6px; align-items: center; }
 .ac-unit input, .ac-unit select { min-width: 0; width: 100%; box-sizing: border-box; }
 .ac-unit.k-academy select { color: var(--brand); font-weight: 700; }
 .ac-occ { font-size: 13px; font-weight: 700; color: var(--brand); text-align: right; }

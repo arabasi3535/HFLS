@@ -466,8 +466,8 @@ export default function Wizard({ mode, input, setInput, onReset, onTool, errors 
                     <Num value={input.f.height} onChange={(v) => setF("height", v)} />
                   </Field>
                 )}
-                {g("gas", "factory", "warehouse") && (
-                  <Field label="가연성 가스 저장·취급량(톤)" hint="1급 1천톤 이상 / 2급 100톤 이상 — 없으면 0">
+                {!g("house") && (
+                  <Field label="가연성 가스 저장·취급량(톤)" hint="1급 1천톤 이상 / 2급 100톤 이상(용도 무관) — 없으면 비워 두기">
                     <Num value={input.f.gasTon} onChange={(v) => setF("gasTon", v)} />
                   </Field>
                 )}
@@ -523,18 +523,23 @@ export default function Wizard({ mode, input, setInput, onReset, onTool, errors 
                 {g("culture", "religion", "sports") && (
                   <Check checked={input.f.outdoorFacility} onChange={(v) => setF("outdoorFacility", v)}>건축물 옥내에 있지 않은 시설(옥외 관람장 등)</Check>
                 )}
+                {input.use === "culture" && <Check checked={input.f.exhibition} onChange={(v) => setF("exhibition", v)}>전시장(박물관·미술관·전시장 등 — 유도등 제3호)</Check>}
                 {g("sports") && <Check checked={input.f.poolOnly} onChange={(v) => setF("poolOnly", v)}>수영장</Check>}
                 {g("broadcast") && !g("bstation") && <Check checked={input.f.studio} onChange={(v) => setF("studio", v)}>촬영소</Check>}
                 {g("warehouse") && (
                   <Check checked={input.f.nonCombustibleStore} onChange={(v) => setF("nonCombustibleStore", v)}>철강 등 불연성 물품을 저장·취급하는 창고</Check>
                 )}
-                {g("gas", "factory", "warehouse") && (
+                {!g("house") && (
                   <Check checked={input.f.cityGas} onChange={(v) => setF("cityGas", v)}>가스 제조설비를 갖추고 도시가스사업 허가를 받아야 하는 시설</Check>
                 )}
                 {g("apt", "row", "multi", "mixed_res") && (
                   <>
-                    <Check checked={input.f.elevator} onChange={(v) => setF("elevator", v)}>승강기 설치(의무관리대상 150세대 기준)</Check>
-                    <Check checked={input.f.centralHeat} onChange={(v) => setF("centralHeat", v)}>중앙집중식 난방(지역난방 포함)</Check>
+                    {!need.aptMgmtOld && (
+                      <>
+                        <Check checked={input.f.elevator} onChange={(v) => setF("elevator", v)}>승강기 설치(의무관리대상 150세대 기준)</Check>
+                        <Check checked={input.f.centralHeat} onChange={(v) => setF("centralHeat", v)}>중앙집중식 난방(지역난방 포함)</Check>
+                      </>
+                    )}
                     <Check checked={input.f.mmConsent} onChange={(v) => setF("mmConsent", v)}>입주자등 동의로 의무관리대상 전환(공동주택관리법 제2조①2 마목)</Check>
                   </>
                 )}

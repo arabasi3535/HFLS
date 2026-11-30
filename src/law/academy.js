@@ -7,6 +7,8 @@
 //  방화구획 적용 방식: 「학원 소방시설 적합여부 관련 업무연찬」(사용자 제공) 예시 1~3
 //   · 층별(층간) 방화구획 → 그 층의 업소만 함께 봄  · 영업장별 방화구획 → 그 영업장만 봄
 //   · (2)의 수용인원은 함께 보는 학원 바닥면적을 합산해 별표7(÷1.9㎡)로 산정
+//   · 층간 방화구획은 연속된(방화구획되지 않은) 층끼리만 묶음 — 방화구획된 층을 사이에 둔 위·아래 층은 따로 봄(v2.53.0)
+//   · 단서는 「운영권자를 달리하는」 학원만 제외 → 운영권자가 같은 학원은 방화구획이 있어도 (2) 합산(v2.53.0)
 // ============================================================
 import { occupancy } from "./tools";
 
@@ -30,13 +32,18 @@ export function zoneOf(floors, fi, ui) {
   const f = floors[fi];
   const t = f.units[ui];
   if (t.sep) return { units: [{ fi, ui }], why: "영업장별 방화구획 — 이 학원만 판단" };
-  const fis = f.fireFloor ? [fi] : floors.map((_, i) => i).filter((i) => i === fi || !floors[i].fireFloor);
+  // 연속 구간: fi에서 위·아래로 방화구획된 층을 만나기 전까지
+  const fis = [fi];
+  if (!f.fireFloor) {
+    for (let i = fi - 1; i >= 0 && !floors[i].fireFloor; i--) fis.unshift(i);
+    for (let i = fi + 1; i < floors.length && !floors[i].fireFloor; i++) fis.push(i);
+  }
   const units = [];
   for (const i of fis) floors[i].units.forEach((u, j) => (i === fi && j === ui) || !u.sep ? units.push({ fi: i, ui: j }) : null);
   const why = f.fireFloor
     ? `층간 방화구획 — ${f.name || "이 층"}의 업소만 함께 판단`
     : fis.length < floors.length
-      ? "층간 방화구획이 없는 층들의 업소를 함께 판단(방화구획된 층·영업장 제외)"
+      ? `층간 방화구획 없이 이어진 층(${fis.map((i) => floors[i].name || `${i + 1}번째 층`).join("·")})의 업소를 함께 판단(방화구획된 층·영업장 제외)`
       : "방화구획 없음 — 건축물 전체 업소를 함께 판단(영업장별 방화구획된 업소 제외)";
   return { units, why };
 }
@@ -62,11 +69,25 @@ export function judgeAcademy(floors, fi, ui) {
   const dorms = others.filter((u) => u.kind === "dorm");
   if (dorms.length) hits.push({ no: "(1)", text: `같은 범위에 기숙사(${dorms.map((u) => u.name || u.floor).join(", ")})` });
   const acads = others.filter((u) => u.kind === "academy");
+  // 운영권자가 같은 학원 — 방화구획과 관계없이 합산(단서는 운영권자를 달리하는 학원만 제외)
+  const op = String(t.op || "").trim();
+  if (op) {
+    const inZone = new Set(z.units.map((x) => `${x.fi}-${x.ui}`));
+    floors.forEach((ff, i) =>
+      ff.units.forEach((u, j) => {
+        if (u.kind === "academy" && !(i === fi && j === ui) && !inZone.has(`${i}-${j}`) && String(u.op || "").trim() === op) acads.push({ ...u, floor: ff.name, sameOp: true });
+      })
+    );
+    if (acads.some((u) => u.sameOp)) steps.push(`운영권자 「${op}」가 같은 학원 ${acads.filter((u) => u.sameOp).length}곳은 방화구획이 있어도 합산(시행령 제2조제3호나목 단서 — 운영권자를 달리하는 학원만 제외)`);
+  }
   if (acads.length) {
     const all = [t, ...acads];
-    const sumA = all.reduce((a, u) => a + num(u.area) - num(u.excl), 0);
+    const netA = (u) => Math.max(0, num(u.area) - num(u.excl));
+    const bad = all.filter((u) => num(u.excl) > num(u.area));
+    if (bad.length) steps.push(`제외 면적이 바닥면적보다 큰 학원(${bad.map((u) => u.name || u.floor || "학원").join(", ")})은 0㎡로 계산 — 입력 확인`);
+    const sumA = all.reduce((a, u) => a + netA(u), 0);
     const sumN = Math.round(sumA / 1.9);
-    steps.push(`(2) 학원 합산: ${all.map((u) => `${u.name || "학원"} ${fmt(num(u.area) - num(u.excl))}㎡`).join(" + ")} = ${fmt(sumA)}㎡ ÷ 1.9㎡ = ${sumN}명`);
+    steps.push(`(2) 학원 합산: ${all.map((u) => `${u.name || "학원"} ${fmt(netA(u))}㎡`).join(" + ")} = ${fmt(sumA)}㎡ ÷ 1.9㎡ = ${sumN}명`);
     if (sumN >= 300) hits.push({ no: "(2)", text: `학원 ${all.length}곳 합산 수용인원 ${sumN}명 — 300명 이상` });
     else steps.push(`(2) 합산 수용인원 ${sumN}명 — 300명 미만으로 해당 없음`);
   }

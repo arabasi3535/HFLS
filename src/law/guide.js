@@ -33,11 +33,17 @@ export function guideKind(rv) {
   const wl = (inp.floors || []).some((x) => x && x.windowless);
   const multiUse = !!(inp.f && inp.f.multiUse);
   const notes = [];
+  // 지하구 — 별표4 제3호다목1) 제외 대상 아님(축사·터널만 제외), NFTC 605 2.3.1 출입구 피난구유도등
+  if (id === "ugduct") {
+    return { kind: "light", no: "별도 기준", items: ["피난구유도등"], why: "사람이 출입할 수 있는 출입구(환기구·작업구 포함)에 지하구 환경에 적합한 크기의 피난구유도등", ref: "지하구의 화재안전기술기준(NFTC 605) 2.3.1", notes };
+  }
   if (SEPARATE[id]) {
     return { kind: "light", no: "별도 기준", items: L, why: `${SEPARATE[id]}에서 유도등 설치를 정함`, ref: SEPARATE[id], notes };
   }
   if (id === "aircar") notes.push("자동차정비공장 외(세차장 등)는 제7호(유도표지) — 지하층·무창층·11층 이상이면 제5호(유도등)");
   if (id === "mixed_res") notes.push("복합건축물의 주택 세대 내에는 유도등을 설치하지 않을 수 있음(표 비고 2)");
+  if (id === "culture" && inp.f && inp.f.exhibition) return { kind: "light", no: "제3호", items: L, why: "전시장", ref: REF, notes };
+  if (id === "religion") notes.push("종교집회장 외 부분(집회장 용도가 아닌 종교시설)은 제6호");
   if (ROW1.includes(id)) return { kind: "light", no: "제1호", items: L, why: "공연장·집회장(종교집회장 포함)·관람장·운동시설", ref: REF, notes };
   if (ROW2.includes(id)) return { kind: "light", no: "제2호", items: L, why: "유흥주점영업 중 무대가 설치된 카바레·나이트클럽 등", ref: REF, notes };
   if (ROW3.includes(id)) return { kind: "light", no: "제3호", items: L, why: "위락·판매·운수시설, 관광숙박업, 의료시설, 장례식장, 방송통신시설, 전시장, 지하상가, 지하철역사", ref: REF, notes };

@@ -97,7 +97,8 @@ export function startQuestions(b) {
     ref: "공사업법 시행령 별표3·별표4",
   });
   const tf = tempFacilities(rv);
-  qs.push({
+  // 단독주택 등 판정 대상이 아니면(항목 없음) 문항 생략
+  if (tf.items.length) qs.push({
     id: "temp",
     title: "임시소방시설 (모두 선택)",
     kind: "multi",

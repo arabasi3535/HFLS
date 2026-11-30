@@ -158,7 +158,9 @@ export const CRITERIA = [
   {
     id: "hyd-tunnel", fac: "hydrant", from: D.P97, to: INF, cert: "V", src: "manual,s1,s2,cur4", cur: "4)",
     text: "터널 길이 1천m 이상 (1997.9.27.) — 2018.1.27.부터 행정안전부령 지정 터널 추가(2017.1.26. 개정 부칙: 공포 후 1년)", scope: "터널",
-    when: (c) => (c.g("tunnel") ? ge(tunnelLen(c), 1000) : F), basis: TL,
+    when: (c) => (c.g("tunnel") ? (c.d >= D.B18a ? or(ge(tunnelLen(c), 1000), U) : ge(tunnelLen(c), 1000)) : F),
+    basis: TL,
+    why: (c) => (c.g("tunnel") && c.d >= D.B18a && ge(tunnelLen(c), 1000) !== T ? "길이 1천m 미만 — 예상교통량·경사도 등을 고려한 행정안전부령 지정 터널인지 확인" : ""),
   },
   {
     id: "hyd-comb", fac: "hydrant", from: D.P92, to: INF, cert: "V", src: "manual,s1,s2,cur4", cur: "5)",
@@ -214,7 +216,17 @@ export const CRITERIA = [
   {
     id: "spk-dorm", fac: "spk", from: D.P95, to: INF, cert: "M", src: "manual,s1,s2,cur4", cur: "2)",
     text: "복합건축물 연면적 5천㎡ 이상(1995.8.10.), 교육연구·수련시설 내 학생 수용 기숙사 연면적 5천㎡ 이상(2004.5.30.)", scope: "모든 층",
-    when: (c) => (c.g("mixed") || (c.g("dorm", "edu_dorm") && c.d >= D.A) ? ge(c.x.area, 5000) : F), basis: A,
+    // 별표4 라목2) 「기숙사(교육연구시설ㆍ수련시설 내에 있는 학생 수용을 위한 것)」 — 합숙소 제외, 일반 기숙사는 학생 수용 여부 확인
+    when: (c) => {
+      if (c.g("mixed")) return ge(c.x.area, 5000);
+      if (c.d < D.A) return F;
+      if (c.g("edu_dorm")) return c.f.eduDormType === "dorm" ? ge(c.x.area, 5000) : c.f.eduDormType === "hapsuk" ? F : and(ge(c.x.area, 5000), U);
+      if (c.g("dorm")) return and(ge(c.x.area, 5000), U);
+      return F;
+    },
+    basis: A,
+    why: (c) =>
+      c.g("mixed") ? "" : c.g("dorm") ? "교육연구시설·수련시설 내 학생 수용 기숙사인지 확인(일반 기숙사는 해당 없음)" : c.g("edu_dorm") && !c.f.eduDormType ? "세부 사항에서 합숙소/기숙사 구분 선택(합숙소는 해당 없음)" : "",
   },
   {
     id: "spk-assembly", fac: "spk", from: D.A, to: INF, cert: "V", src: "manual,s1,s2,cur4", cur: "3)",
@@ -361,7 +373,13 @@ export const CRITERIA = [
   {
     id: "sspk-midwife", fac: "sspk", from: D.C22a, to: INF, cert: "M", src: "hist24,cur4", cur: "2)다)",
     text: "조산원·산후조리원 연면적 600㎡ 미만 (2022.2.25.)", scope: "해당 시설",
-    when: (c) => (c.g("midwife") ? lt(c.x.area, 600) : F), basis: A,
+    // 연면적 600㎡ 이상이면서 조산원 바닥면적 합계 600㎡ 미만 → 라목5)가)·마목2)다) 어느 쪽에도 해당하지 않음(법령상 공백) → 확인 필요
+    when: (c) => (c.g("midwife") ? (lt(c.x.area, 600) === F && lt(c.x.useArea, 600) === T ? U : lt(c.x.area, 600)) : F),
+    basis: A,
+    why: (c) =>
+      c.g("midwife") && lt(c.x.area, 600) === F && lt(c.x.useArea, 600) === T
+        ? "연면적 600㎡ 이상이고 조산원·산후조리원 바닥면적 합계 600㎡ 미만 — 스프링클러(라목5)가) 바닥면적 합계)·간이스프링클러(마목2)다) 연면적) 어느 쪽에도 해당하지 않는 법령상 공백, 관할 소방서 협의"
+        : "",
   },
   {
     id: "sspk-nursing", fac: "sspk", from: D.B15b, to: INF, cert: "M", src: "manual,hist24,s2,cur4", cur: "3)가)",
@@ -381,8 +399,10 @@ export const CRITERIA = [
   },
   {
     id: "sspk-edudorm", fac: "sspk", from: D.A, to: INF, cert: "V", src: "manual,s1,s2,cur4", cur: "4)",
-    text: "교육연구시설 내 합숙소 연면적 100㎡ 이상", scope: "모든 층",
-    when: (c) => (c.g("edu_dorm") ? ge(c.x.area, 100) : F), basis: A,
+    text: "교육연구시설 내 합숙소 연면적 100㎡ 이상 (기숙사는 해당 없음)", scope: "모든 층",
+    when: (c) => (c.g("edu_dorm") ? (c.f.eduDormType === "hapsuk" ? ge(c.x.area, 100) : c.f.eduDormType === "dorm" ? F : and(ge(c.x.area, 100), U)) : F),
+    basis: A,
+    why: (c) => (c.g("edu_dorm") && !c.f.eduDormType ? "세부 사항에서 합숙소/기숙사 구분 선택(기숙사는 해당 없음)" : ""),
   },
   {
     id: "sspk-noyures", fac: "sspk", from: D.B12, to: INF, cert: "V", src: "manual,reasons,incheon2012,s2,cur4", cur: "5)가)",
@@ -610,9 +630,9 @@ export const CRITERIA = [
   },
   {
     id: "afd-600", fac: "afd", from: D.A, to: INF, cert: "V", src: "manual,s1,s2,cur4", cur: "3)",
-    text: "근생(목욕장 제외)·의료(2014 개정부터 정신의료기관·요양병원 제외)·위락·장례·복합건축물 연면적 600㎡ 이상", scope: "모든 층",
+    text: "근생(목욕장 제외)·의료(2014 개정부터 정신의료기관·요양병원 제외, 의료재활시설은 2015.7.1.부터 제외)·위락·장례·복합건축물 연면적 600㎡ 이상", scope: "모든 층",
     when: (c) =>
-      (c.g("neigh") && !c.g("bath")) || (c.g("medical") && !c.g("mental", "nursing", "rehab")) || c.g("entertain", "funeral", "mixed")
+      (c.g("neigh") && !c.g("bath")) || (c.g("medical") && !c.g("mental", "nursing") && !(c.g("rehab") && (c.d < D.U14b || c.d >= D.B15b))) || c.g("entertain", "funeral", "mixed")
         ? ge(c.x.area, 600)
         : F,
     basis: A,
@@ -1407,7 +1427,8 @@ export function aptMandatoryOld(c) {
   if (hh !== null && hh >= 300) return T;
   const post = c.d >= D.APT99;
   if (post && hh !== null && hh < 150) return F;
-  const yes = (k) => c.f[k] === "yes";
+  const alias = { aptElevator: "elevator", aptCentralHeat: "centralHeat" }; // 안전관리 세부 체크와 같은 사실
+  const yes = (k) => c.f[k] === "yes" || (c.f[k] === undefined && c.f[alias[k]] === true);
   const no = (k) => c.f[k] === "no";
   if (yes("aptElevator") || yes("aptCentralHeat")) return post && hh === null ? U : T;
   if (no("aptElevator") && no("aptCentralHeat") && hh !== null) return F;

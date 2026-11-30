@@ -254,7 +254,7 @@ function Windowless({ st, setSt, onApply }) {
 }
 
 function Occupancy({ st, setSt, onToAcademy, onApply }) {
-  const v = { type: "etc", area: "", excl: "", staff: "", beds1: "", beds2: "", seatArea: "", fixedSeats: "", benchWidth: "", ...st };
+  const v = { type: "etc", area: "", excl: "", staff: "", beds1: "", beds2: "", nobedArea: "", seatArea: "", fixedSeats: "", benchWidth: "", ...st };
   const set = (k, x) => setSt({ ...v, [k]: x });
   const r = occupancy(v);
   const t = OCC_TYPES.find((x) => x.id === v.type);
@@ -282,11 +282,12 @@ function Occupancy({ st, setSt, onToAcademy, onApply }) {
         {(t.id === "bed" || t.id === "nobed") && F({ label: "종사자 수(명)", k: "staff" })}
         {t.id === "bed" && F({ label: "1인용 침대(개)", k: "beds1" })}
         {t.id === "bed" && F({ label: "2인용 침대(개)", k: "beds2", hint: "2개로 산정" })}
+        {t.id === "bed" && F({ label: "온돌(침대 없는) 객실 바닥면적(㎡)", k: "nobedArea", hint: "침대 객실과 함께 있을 때 — ÷ 3㎡ 가산(복도·계단·화장실 제외)" })}
         {t.id !== "bed" && F({ label: "해당 용도 바닥면적 합계(㎡)", k: "area" })}
         {t.id !== "bed" && F({ label: "제외 면적(㎡)", k: "excl", hint: "복도(준불연재료 이상, 바닥~천장 벽 구획)·계단·화장실" })}
         {t.id === "hall" && F({ label: "관람석(의자 설치) 부분 면적(㎡)", k: "seatArea", hint: "의자 수로 산정하는 부분 — 면적 산정에서 제외" })}
         {t.id === "hall" && F({ label: "고정식 의자(석)", k: "fixedSeats" })}
-        {t.id === "hall" && F({ label: "긴 의자 정면너비 합계(m)", k: "benchWidth", hint: "÷ 0.45m" })}
+        {t.id === "hall" && F({ label: "긴 의자 정면너비 합계(m)", k: "benchWidth", hint: "÷ 0.45m — 의자마다 나누어 소수점 이하를 버려 합산하는 방식과 다를 수 있음" })}
       </div>
       <div className="tl-result">
         {r.ok ? (

@@ -50,8 +50,11 @@ test("아파트(NFTC 608)·창고(609)는 일반 기준 대신 특례, 설치 �
 test("객석유도등 — 「유도등」 줄에 「객석유도등」으로 함께 표시(시행령 별표4 제3호다목2))", () => {
   const r = mk(["religion"], {}, ["guide", "seatguide"]);
   expect(of(r, "seatguide")).toEqual([]); // 따로 줄을 만들지 않고 「유도등」에 함께
-  expect(of(r, "guide")).toEqual([expect.objectContaining({ short: "객석유도등", src: "소방시설법 시행령 별표4 제3호다목2)" })]);
-  expect(of(r, "guide")[0].text).toContain("종교시설");
+  // 종교시설 — NFTC 303 표 2.1.1 제1호(종교집회장 포함) 대형피난구유도등 + 객석유도등(v2.53.0)
+  expect(of(r, "guide").map((x) => x.short)).toEqual(["대형피난구유도등·통로유도등", "객석유도등"]);
+  expect(of(r, "guide")[0].text).toContain("종교집회장");
+  expect(of(r, "guide")[1]).toEqual(expect.objectContaining({ short: "객석유도등", src: "소방시설법 시행령 별표4 제3호다목2)" }));
+  expect(of(r, "guide")[1].text).toContain("종교시설");
   const sp = mk(["sports"], {}, ["guide", "seatguide"]);
   expect(of(sp, "guide").map((x) => x.short)).toEqual(["대형피난구유도등·통로유도등", "객석유도등"]);
   expect(of(mk(["office"], {}, ["guide"]), "guide")).toEqual([]);

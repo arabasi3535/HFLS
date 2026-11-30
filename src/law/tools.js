@@ -21,11 +21,13 @@ export function openingRow(row) {
   const w = n(row.w);
   const h = n(row.h);
   const cnt = n(row.cnt) ?? (w !== null && h !== null ? 1 : null);
-  if (w === null || h === null || cnt === null) return { area: 0, counted: false, reason: "미입력", empty: w === null && h === null };
-  const area = r2(w * h * cnt);
-  if (row.excluded) return { area, counted: false, reason: "요건 미충족(직접 제외)" };
-  if (w < MIN_SIDE || h < MIN_SIDE) return { area, counted: false, reason: "지름 50cm 원 내접 불가(가로·세로 0.5m 미만)" };
-  return { area, counted: true, reason: "" };
+  if (w === null || h === null || cnt === null) return { area: 0, raw: 0, counted: false, reason: "미입력", empty: w === null && h === null };
+  if (w < 0 || h < 0 || cnt < 0) return { area: 0, raw: 0, counted: false, reason: "음수 입력 — 0 이상으로 입력" };
+  const raw = w * h * cnt; // 판정은 반올림 전 값으로(표시만 소수 둘째 자리)
+  const area = r2(raw);
+  if (row.excluded) return { area, raw, counted: false, reason: "요건 미충족(직접 제외)" };
+  if (w < MIN_SIDE || h < MIN_SIDE) return { area, raw, counted: false, reason: "지름 50cm 원 내접 불가(가로·세로 0.5m 미만)" };
+  return { area, raw, counted: true, reason: "" };
 }
 
 /**
@@ -40,11 +42,13 @@ export function windowlessFloor(floor) {
   const doors = (floor.level === 1 ? floor.doors || [] : []).map((r) => ({ ...r, ...openingRow(r) }));
   const windows = (floor.windows || []).map((r) => ({ ...r, ...openingRow(r) }));
   // 면적 직접 입력(세움터 등에서 확인한 유효 개구부 면적, ㎡) — 0·빈칸·음수는 무시
-  const direct = r2((floor.areas || []).map((v) => n(v)).filter((v) => v !== null && v > 0).reduce((s, v) => s + v, 0));
-  const sum = r2([...doors, ...windows].filter((r) => r.counted).reduce((s, r) => s + r.area, 0) + direct);
+  const directRaw = (floor.areas || []).map((v) => n(v)).filter((v) => v !== null && v > 0).reduce((s, v) => s + v, 0);
+  const direct = r2(directRaw);
+  const sumRaw = [...doors, ...windows].filter((r) => r.counted).reduce((s, r) => s + r.raw, 0) + directRaw;
+  const sum = r2(sumRaw);
   if (area === null || area <= 0) return { area, doors, windows, direct, sum, limit: null, ratio: null, status: "입력 필요" };
   const limit = area / 30;
-  const windowless = sum <= limit + 1e-9;
+  const windowless = sumRaw <= limit + 1e-9;
   // 개구부를 하나도 입력하지 않은 층(치수·면적 모두 비어 있음) — 입력 화면 반영에서 제외
   const noInput = direct === 0 && [...doors, ...windows].every((r) => r.empty);
   return {
@@ -54,10 +58,10 @@ export function windowlessFloor(floor) {
     direct,
     sum,
     limit: r2(limit),
-    ratio: sum / area,
+    ratio: sumRaw / area,
     status: windowless ? "무창층" : "유창층",
     noInput,
-    need: windowless ? r2(Math.max(0, limit - sum)) : 0, // 유창층이 되려면 이 값을 '초과'하는 개구부가 더 필요
+    need: windowless ? r2(Math.max(0, limit - sumRaw)) : 0, // 유창층이 되려면 이 값을 '초과'하는 개구부가 더 필요
   };
 }
 
@@ -85,13 +89,17 @@ export function occupancy(i) {
   const excl = n(i.excl) ?? 0;
   const staff = n(i.staff) ?? 0;
   const steps = [];
+  const negs = ["area", "excl", "staff", "beds1", "beds2", "nobedArea", "seatArea", "fixedSeats", "benchWidth"].filter((k) => (n(i[k]) ?? 0) < 0);
+  if (negs.length) return { ok: false, msg: "음수는 입력할 수 없습니다 — 0 이상으로 입력하십시오." };
   if (excl > area) return { ok: false, msg: "제외 면적이 총 바닥면적보다 큽니다." };
 
   if (t.id === "bed") {
     const b1 = n(i.beds1) ?? 0;
     const b2 = n(i.beds2) ?? 0;
-    const raw = staff + b1 + b2 * 2;
-    steps.push(`종사자 ${staff}명 + 1인용 침대 ${b1}개 + 2인용 침대 ${b2}개 × 2 = ${r2(raw)}`);
+    // 침대 객실과 온돌(침대 없는) 객실이 함께 있으면 온돌 객실 바닥면적 ÷ 3㎡를 더함(제1호가목·나목 병용)
+    const ondol = n(i.nobedArea) ?? 0;
+    const raw = staff + b1 + b2 * 2 + ondol / 3;
+    steps.push(`종사자 ${staff}명 + 1인용 침대 ${b1}개 + 2인용 침대 ${b2}개 × 2${ondol ? ` + 온돌 객실 ${ondol}㎡ ÷ 3㎡(${r2(ondol / 3)})` : ""} = ${r2(raw)}`);
     return { ok: true, t, raw, result: Math.round(raw), steps };
   }
   const net = area - excl;

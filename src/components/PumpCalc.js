@@ -196,12 +196,12 @@ function PipeSegment({ seg, segNum, onChange, onRemove }) {
   const tableVal = hc >= 1 && hc <= 30 ? getTableValue(hc, diamIdx, pipeType) : null;
 
   const fittingEqLen = seg.fittings.reduce((sum, qty, i) => {
-    const q = parseFloat(qty) || 0;
+    const q = Math.max(0, parseFloat(qty) || 0);
     const eqLen = TABLE_9[diameter]?.[i] ?? 0;
     return sum + q * eqLen;
   }, 0);
 
-  const pipeLen = parseFloat(seg.pipeLength) || 0;
+  const pipeLen = Math.max(0, parseFloat(seg.pipeLength) || 0);
   const totalEqLen = pipeLen + fittingEqLen;
   const frictionLoss = tableVal != null ? (totalEqLen / 100) * tableVal : null;
   const flowRate = hc * 80;
@@ -408,6 +408,7 @@ export default function PumpCalc() {
 
   // 수원 용량
   const [useRoofTank, setUseRoofTank] = useState(false);
+  const [runMin, setRunMin] = useState(20); // 29층 이하 20분 · 30~49층 40분 · 50층 이상 60분(NFTC 604)
 
   // ── Computed values ──────────────────────────────────────────────────────────
   const suctionHead = useMemo(() => {
@@ -429,11 +430,11 @@ export default function PumpCalc() {
         ? getTableValue(hc, diamIdx, seg.pipeType)
         : null;
       const fittingEqLen = seg.fittings.reduce((sum, qty, i) => {
-        const q = parseFloat(qty) || 0;
+        const q = Math.max(0, parseFloat(qty) || 0);
         const eqLen = TABLE_9[seg.diameter]?.[i] ?? 0;
         return sum + q * eqLen;
       }, 0);
-      const pipeLen = parseFloat(seg.pipeLength) || 0;
+      const pipeLen = Math.max(0, parseFloat(seg.pipeLength) || 0);
       const totalEqLen = pipeLen + fittingEqLen;
       const frictionLoss = tableVal != null ? (totalEqLen / 100) * tableVal : null;
       return { seg, tableVal, fittingEqLen, pipeLen, totalEqLen, frictionLoss };
@@ -443,6 +444,8 @@ export default function PumpCalc() {
   const H2 = useMemo(() => {
     return segResults.reduce((sum, r) => sum + (r.frictionLoss ?? 0), 0);
   }, [segResults]);
+  // 사용 불가 관경(표 값 없음) 구간이 있으면 양정·동력을 내지 않음
+  const blocked = segResults.some((r) => r.frictionLoss == null);
 
   const H_total = H1 + H2 + 10;
   // 펌프 토출량 = 가장 많은 헤드수 구간 기준
@@ -451,12 +454,16 @@ export default function PumpCalc() {
 
   // 전동기 출력  P(kW) = 0.163 × Q(m³/min) × H(m) / η × K
   const Q_m3min = flowRate / 1000;  // Lpm → m³/min
-  const eta = parseFloat(pumpEff) || 1;
-  const K = parseFloat(transCoef) || 1;
+  const etaRaw = parseFloat(pumpEff);
+  const etaOk = etaRaw > 0 && etaRaw <= 1; // 0·빈칸·1 초과는 계산하지 않음(0을 100%로 바꾸지 않음)
+  const eta = etaOk ? etaRaw : NaN;
+  const kRaw = parseFloat(transCoef);
+  const K = kRaw > 0 ? kRaw : NaN;
   const motorPower = (0.163 * Q_m3min * H_total / eta) * K;
+  const powerOk = !blocked && etaOk && kRaw > 0;
 
   // 수원 용량
-  const waterVolL = flowRate * 20;          // L (Lpm × 20min)
+  const waterVolL = flowRate * runMin;      // L (Lpm × 방사시간)
   const waterVolM3 = waterVolL / 1000;      // m³
   const roofTankM3 = waterVolM3 / 3;        // 옥상수조 = 수원의 1/3
 
@@ -540,6 +547,7 @@ export default function PumpCalc() {
                   unit="m"
                   value={suctionDirect}
                   onChange={setSuctionDirect}
+                  hint="수조가 펌프보다 낮으면(흡입식) +, 수면이 펌프보다 높으면(압입식) − 로 입력"
                 />
               ) : (
                 <div className="space-y-2">
@@ -652,11 +660,17 @@ export default function PumpCalc() {
               <div className="text-right">
                 <div className="text-orange-300 text-xs mb-1 font-semibold">펌프 최소 양정</div>
                 <div className="text-orange-400 font-mono font-black text-3xl">
-                  {H_total.toFixed(2)}<span className="text-base font-normal ml-1">m</span>
+                  {blocked ? "계산불가" : H_total.toFixed(2)}{!blocked && <span className="text-base font-normal ml-1">m</span>}
                 </div>
               </div>
             </div>
           </div>
+
+          {blocked && (
+            <div className="mt-3 rounded-lg border border-red-500/50 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+              사용 불가 관경(표에 값이 없는 헤드 수·관경 조합) 구간이 있어 양정과 전동기 출력을 계산하지 않습니다 — 해당 구간의 관경을 키우십시오.
+            </div>
+          )}
 
           {/* 계산식 요약 */}
           <div className="mt-5 bg-gray-900 rounded-xl p-4 border border-gray-700">
@@ -675,7 +689,7 @@ export default function PumpCalc() {
               </div>
               <div>
                 H = {H1.toFixed(3)} + {H2.toFixed(3)} + 10
-                &nbsp;= <span className="text-orange-400 font-bold">{H_total.toFixed(2)} m</span>
+                &nbsp;= <span className="text-orange-400 font-bold">{blocked ? "계산불가" : `${H_total.toFixed(2)} m`}</span>
               </div>
             </div>
           </div>
@@ -768,11 +782,11 @@ export default function PumpCalc() {
               </div>
               <div className="bg-gray-800 rounded-lg p-3 text-center">
                 <div className="text-gray-500 text-xs mb-1">H (m)</div>
-                <div className="text-white font-mono font-bold">{H_total.toFixed(3)}</div>
+                <div className="text-white font-mono font-bold">{blocked ? "계산불가" : H_total.toFixed(3)}</div>
               </div>
               <div className="bg-gray-800 rounded-lg p-3 text-center">
                 <div className="text-gray-500 text-xs mb-1">η × K</div>
-                <div className="text-white font-mono font-bold">{eta.toFixed(2)} × {K.toFixed(2)}</div>
+                <div className="text-white font-mono font-bold">{etaOk ? eta.toFixed(2) : "—"} × {kRaw > 0 ? K.toFixed(2) : "—"}</div>
               </div>
             </div>
 
@@ -780,12 +794,12 @@ export default function PumpCalc() {
               <div>
                 <div className="text-blue-200 font-bold text-sm">전동기 출력 P</div>
                 <div className="text-blue-300/70 font-mono text-xs mt-1">
-                  = 0.163 × {Q_m3min.toFixed(4)} × {H_total.toFixed(2)} ÷ {eta.toFixed(2)} × {K.toFixed(2)}
+                  {powerOk ? `= 0.163 × ${Q_m3min.toFixed(4)} × ${H_total.toFixed(2)} ÷ ${eta.toFixed(2)} × ${K.toFixed(2)}` : blocked ? "사용 불가 관경 구간이 있어 계산하지 않음" : "펌프 효율(0 초과 1 이하)·전달계수(0 초과)를 확인하십시오"}
                 </div>
               </div>
               <div className="text-right">
                 <div className="text-blue-400 font-mono font-black text-3xl">
-                  {motorPower.toFixed(2)}<span className="text-base font-normal ml-1">kW</span>
+                  {powerOk ? motorPower.toFixed(2) : "—"}{powerOk && <span className="text-base font-normal ml-1">kW</span>}
                 </div>
               </div>
             </div>
@@ -797,7 +811,7 @@ export default function PumpCalc() {
           <div>
             <div className="text-gray-300 text-sm font-semibold mb-3">② 수원 용량 산정</div>
             <div className="bg-gray-900 rounded-lg p-3 text-xs font-mono text-gray-400 mb-4">
-              수원(L) = Q(Lpm) × 20min &nbsp;|&nbsp; 옥상수조 = 수원 × 1/3
+              수원(L) = Q(Lpm) × {runMin}min &nbsp;|&nbsp; 옥상수조 = 수원 × 1/3 (유효수량 외 별도)
             </div>
 
             {/* 수원 기준값 */}
@@ -808,7 +822,12 @@ export default function PumpCalc() {
               </div>
               <div className="bg-gray-800 rounded-lg p-3 text-center">
                 <div className="text-gray-500 text-xs mb-1">방사 시간</div>
-                <div className="text-white font-mono font-bold">20 min</div>
+                <select value={runMin} onChange={(e) => setRunMin(Number(e.target.value))} className="bg-gray-700 text-white font-mono font-bold rounded px-2 py-1 text-sm">
+                  <option value={20}>20 min (29층 이하)</option>
+                  <option value={40}>40 min (30~49층)</option>
+                  <option value={60}>60 min (50층 이상)</option>
+                </select>
+                <div className="text-gray-500 text-[10px] mt-1">고층건축물 NFTC 604</div>
               </div>
               <div className="bg-gray-800 rounded-lg p-3 text-center">
                 <div className="text-gray-500 text-xs mb-1">수원 (L)</div>
@@ -821,7 +840,7 @@ export default function PumpCalc() {
               <div>
                 <div className="text-green-200 font-bold text-sm">주수원 용량</div>
                 <div className="text-green-300/70 font-mono text-xs mt-1">
-                  = {flowRate} Lpm × 20 min = {waterVolL.toLocaleString()} L
+                  = {flowRate} Lpm × {runMin} min = {waterVolL.toLocaleString()} L
                 </div>
               </div>
               <div className="text-right">
@@ -844,7 +863,7 @@ export default function PumpCalc() {
                 </div>
                 <div>
                   <div className="text-white text-sm font-semibold">옥상수조 포함 (선택)</div>
-                  <div className="text-gray-500 text-xs">NFPC 103 제4조 2항 — 주수원의 1/3 이상</div>
+                  <div className="text-gray-500 text-xs">NFPC 103 제4조 2항 — 유효수량 외 유효수량의 1/3 이상을 옥상에 별도 설치</div>
                 </div>
               </div>
 
@@ -872,7 +891,7 @@ export default function PumpCalc() {
                     </div>
                     <div className="bg-gray-800 rounded-lg p-3 text-center">
                       <div className="text-gray-500 text-xs mb-1">옥상수조 비율</div>
-                      <div className="text-orange-400 font-mono font-bold">1/3 ({(roofTankM3/waterVolM3*100).toFixed(1)}%)</div>
+                      <div className="text-orange-400 font-mono font-bold">{waterVolM3 > 0 ? `1/3 (${((roofTankM3 / waterVolM3) * 100).toFixed(1)}%)` : "—"}</div>
                     </div>
                   </div>
                 </div>

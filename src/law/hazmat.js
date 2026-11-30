@@ -220,6 +220,8 @@ export function class4ByFlash(p) {
   const f = num(p.flash);
   const ig = num(p.ignite);
   const bp = num(p.boil);
+  // 별표1 비고14: 탄소수 1~3 포화1가 알코올(60wt% 이상)은 인화점과 관계없이 알코올류 — 인화점만으로는 구분 불가
+  if (p.alcohol) return { item: "4-al", why: "탄소수 1~3개 포화1가 알코올(함유량 60wt% 이상) — 인화점과 관계없이 알코올류(비고 14)" };
   if (ig !== null && ig <= 100) return { item: "4-sp", why: `발화점 ${ig}℃ — 100℃ 이하(비고 12)` };
   if (f !== null && bp !== null && f <= -20 && bp <= 40) return { item: "4-sp", why: `인화점 ${f}℃(−20℃ 이하)·비점 ${bp}℃(40℃ 이하)(비고 12)` };
   if (f === null) return null;
@@ -290,12 +292,14 @@ export function hzTotal(rows) {
   const valid = rs.filter((r) => r.ok);
   const sum = valid.reduce((a, r) => a + r.ratio, 0);
   const pending = rs.filter((r) => !r.ok).length;
+  const pendingSel = rs.filter((r) => !r.ok && r.it).length; // 품명은 골랐는데 수량 등이 빠진 행
   let level;
   if (!valid.length) level = "none";
-  else if (sum >= 1) level = "over";
+  else if (sum >= 1) level = "over"; // 남은 행을 더해도 줄지 않으므로 확정
+  else if (pendingSel > 0) level = "hold"; // 지정수량 미만은 미입력 행이 있으면 판정 보류
   else if (sum >= 0.2) level = "small";
   else level = "under";
-  return { rows: rs, sum: round(sum), pending, level };
+  return { rows: rs, sum: round(sum), pending, pendingSel, level };
 }
 
 export const hzFmt = (x) => (x === null || x === undefined ? "—" : round(x, 3).toLocaleString("ko-KR", { maximumFractionDigits: 3 }));

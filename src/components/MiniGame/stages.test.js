@@ -25,10 +25,10 @@ describe("착공 단계(중급)", () => {
   test("아파트 99세대 — 소방자동차 전용구역 비대상(100세대 미만)", () => {
     expect(ans(startQuestions({ use: "apt", GF: 11, BF: 1, A: 500, Ab: 1500, hh: 99, H: 36.3, date: D })).lane).toBe("n");
   });
-  test("단독주택 — 착공신고·감리 비대상, 임시소방시설 소화기는 확인 필요(채점 제외)", () => {
+  test("단독주택 — 착공신고·감리 비대상, 임시소방시설 문항 없음(특정소방대상물 아님, 법 제15조)", () => {
     const r = startQuestions({ use: "house", GF: 1, BF: 0, A: 100, Ab: 0, date: D });
     expect(ans(r)).toMatchObject({ report: "n", supv: "n" });
-    expect(r.qs.find((q) => q.id === "temp").free).toContain("ext");
+    expect(r.qs.find((q) => q.id === "temp")).toBeUndefined();
   });
 });
 
@@ -133,7 +133,7 @@ describe("게임 건물 무작위 표본 — 모든 단계 문항이 오류 없�
     }
   };
   test("중급(현행)", () => {
-    for (const b of sample(D)) { const s = startQuestions(b); expect(s.qs.length).toBe(8); valid(s); valid(postQuestions({ ...b, today: D }, false)); }
+    for (const b of sample(D)) { const s = startQuestions(b); expect(s.qs.length).toBe(b.use === "house" ? 7 : 8); valid(s); valid(postQuestions({ ...b, today: D }, false)); }
   });
   test("고급(1993~2025년 허가)", () => {
     const years = [1993, 1998, 2003, 2006, 2010, 2014, 2018, 2022, 2025];

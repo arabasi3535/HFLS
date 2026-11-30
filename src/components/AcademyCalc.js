@@ -8,7 +8,7 @@ import { AC_KINDS, academyOcc, judgeAll } from "../law/academy";
 
 let seq = 0;
 const uid = () => `${Date.now().toString(36)}${seq++}`;
-export const newUnit = (patch = {}) => ({ id: uid(), kind: "academy", name: "", area: "", excl: "", sep: false, ...patch });
+export const newUnit = (patch = {}) => ({ id: uid(), kind: "academy", name: "", op: "", area: "", excl: "", sep: false, ...patch });
 export const newFloor = (name = "") => ({ id: uid(), name, fireFloor: false, units: [newUnit()] });
 const DEF = () => ({ floors: [{ id: "f0", name: "1층", fireFloor: false, units: [{ id: "u0", kind: "academy", name: "", area: "", excl: "", sep: false }] }] });
 
@@ -64,6 +64,11 @@ export default function AcademyCalc({ st, setSt }) {
                     ))}
                   </select>
                   <input value={u.name} placeholder="명칭(예: A학원)" onChange={(e) => updU(fi, ui, { name: e.target.value })} />
+                  {u.kind === "academy" ? (
+                    <input value={u.op || ""} placeholder="운영권자(같으면 같게)" title="운영권자가 같은 학원끼리는 방화구획이 있어도 (2) 합산(시행령 제2조제3호나목 단서)" onChange={(e) => updU(fi, ui, { op: e.target.value })} />
+                  ) : (
+                    <span />
+                  )}
                   <input type="number" inputMode="decimal" value={u.area} placeholder={u.kind === "academy" ? "학원 바닥면적㎡" : "면적㎡(선택)"} onChange={(e) => updU(fi, ui, { area: e.target.value })} />
                   {u.kind === "academy" ? (
                     <input type="number" inputMode="decimal" value={u.excl} placeholder="제외㎡(복도·계단·화장실)" onChange={(e) => updU(fi, ui, { excl: e.target.value })} />

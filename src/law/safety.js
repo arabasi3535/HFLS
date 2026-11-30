@@ -97,8 +97,8 @@ function mandatoryManaged(u, f) {
   if (f.mmConsent) return { v: true, why: "입주자등 동의로 정한 공동주택(마목)" };
   if (hh === null) return { v: null, why: "세대수 미입력" };
   if (hh >= 300) return { v: true, why: `${fmtN(hh)}세대 — 300세대 이상(가목)` };
-  if (hh >= 150 && f.elevator) return { v: true, why: `${fmtN(hh)}세대 — 150세대 이상 + 승강기(나목)` };
-  if (hh >= 150 && f.centralHeat) return { v: true, why: `${fmtN(hh)}세대 — 150세대 이상 + 중앙집중식·지역난방(다목)` };
+  if (hh >= 150 && (f.elevator || f.aptElevator === "yes")) return { v: true, why: `${fmtN(hh)}세대 — 150세대 이상 + 승강기(나목)` };
+  if (hh >= 150 && (f.centralHeat || f.aptCentralHeat === "yes")) return { v: true, why: `${fmtN(hh)}세대 — 150세대 이상 + 중앙집중식·지역난방(다목)` };
   if (hh >= 150 && g("mixed_res")) return { v: true, why: `주택 ${fmtN(hh)}세대 — 주택 외 시설과 동일 건축물, 150세대 이상(라목)` };
   return { v: false, why: `${fmtN(hh)}세대` };
 }
@@ -157,13 +157,13 @@ function gradeFrom(rv, facts) {
     apt && { text: "30층 이상(지하층 제외)이거나 지상으로부터 높이 120m 이상인 아파트", v: or3(gf >= 30, heightGE(h, gf, 120, notes)), basis: `지상 ${gf}층${h !== null ? ` · 높이 ${fmtN(h)}m` : ""}` },
     !apt && !g("row") && { text: "연면적 1만5천㎡ 이상(아파트·연립주택 제외)", v: areaGE(15000), basis: `연면적 ${area === null ? "미입력" : fmtN(area) + "㎡"}` },
     !apt && { text: "지상층의 층수가 11층 이상(아파트 제외)", v: gf >= 11, basis: `지상 ${gf}층` },
-    g("gas", "factory", "warehouse") && { text: "가연성 가스를 1천톤 이상 저장·취급하는 시설", v: gasTon === null ? (g("gas") ? null : false) : gasTon >= 1000, basis: `가연성 가스 ${gasTon === null ? "미입력" : fmtN(gasTon) + "톤"}` },
+    { text: "가연성 가스를 1천톤 이상 저장·취급하는 시설", v: gasTon === null ? (g("gas") ? null : false) : gasTon >= 1000, basis: `가연성 가스 ${gasTon === null ? "미입력" : fmtN(gasTon) + "톤"}` },
   ].filter(Boolean);
 
   const waterNote = facts.water === true ? " (호스릴 방식 물분무등소화설비만 설치하는 경우는 제외)" : "";
   const two = [
     { text: "옥내소화전설비·스프링클러설비·물분무등소화설비[호스릴 방식만 설치한 경우 제외]를 설치해야 하는 대상물", v: or3(facts.hydrant, facts.spk, facts.water), basis: [facts.hydrant === true && "옥내소화전", facts.spk === true && "스프링클러", facts.water === true && "물분무등" + waterNote].filter(Boolean).join(" · ") || "해당 설비 판정 결과" },
-    g("gas", "factory", "warehouse") && {
+    {
       text: "가스 제조설비를 갖추고 도시가스사업 허가를 받아야 하는 시설 또는 가연성 가스 100톤 이상 1천톤 미만 저장·취급 시설",
       v: f.cityGas ? true : gasTon === null ? (g("gas") ? null : false) : gasTon >= 100 && gasTon < 1000,
       basis: f.cityGas ? "도시가스사업 허가 대상 가스 제조설비" : `가연성 가스 ${gasTon === null ? "미입력" : fmtN(gasTon) + "톤"}`,
@@ -471,7 +471,8 @@ export function selfInspection(rv, mode, grade, installed) {
   const who = [];
   if (compSt !== false) who.push("종합점검: 관리업에 등록된 소방시설관리사, 소방안전관리자로 선임된 소방시설관리사·소방기술사");
   if (op && !top) {
-    const light = grade.grade === "3급" && ((has("sspk") === true && !rv.hist.byKey.sspk.hits.every((h) => h.id === "sspk-row")) || has("afd") === true);
+    const sspkHits = (rv.hist.byKey.sspk && rv.hist.byKey.sspk.hits) || [];
+    const light = (has("sspk") === true && sspkHits.length > 0 && !sspkHits.every((h) => h.id === "sspk-row")) || has("afd") === true;
     who.push(
       light
         ? "작동점검: 관계인, 관리업에 등록된 소방시설관리사, 특급점검자, 소방안전관리자로 선임된 소방시설관리사·소방기술사(간이스프링클러설비·자동화재탐지설비 설치 대상)"
@@ -501,8 +502,8 @@ export function selfInspection(rv, mode, grade, installed) {
   if (unk.length) notes.push("확인 필요: " + unk.join(" / "));
   notes.push("설치 대상(법정) 설비와 별표5 대체 설비로 판정했습니다 — 의무 없이 자진·임의로 설치한 설비는 자체점검 대상 판단에 넣지 않습니다.");
 
-  // 관계인 직접 점검 가능(3급, 간이SPK·자탐) + 종합점검 대상 아님 → 관계인 작동점검 보고서 작성 가능
-  const ownerOk = op === true && !top && compSt === false && grade.grade === "3급" && who.some((w) => w.includes("관계인"));
+  // 관계인 직접 점검 가능(간이SPK·자탐 설치 대상 — 별표3 제2호나목1), 등급 무관) + 종합점검 대상 아님 → 관계인 작동점검 보고서 작성 가능
+  const ownerOk = op === true && !top && compSt === false && who.some((w) => w.includes("관계인"));
   return { ...base, status, summary, comp, compUnk: unk, op, top, who, when, ownerOk };
 }
 

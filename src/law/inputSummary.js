@@ -77,6 +77,7 @@ const CHECKS = {
   multiUseHeavy: "다중이용업소 중 종합점검 2,000㎡ 기준 업종",
   waterReelOnly: "물분무등소화설비를 호스릴 방식만 설치",
   outdoorFacility: "건축물 옥내에 있지 않은 시설",
+  exhibition: "전시장",
   poolOnly: "수영장",
   studio: "촬영소",
   nonCombustibleStore: "철강 등 불연성 물품 저장·취급 창고",

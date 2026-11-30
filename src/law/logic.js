@@ -151,7 +151,7 @@ export function derive(b, u) {
         ? num(b.occ)
         : useArea === null || ["culture", "religion", "sports", "lodging", "training_lodge"].some(ug_)
         ? null
-        : { lo: 0, hi: Math.floor(useArea / (["edu", "school"].some(ug_) ? 1.9 : 3)) },
+        : { lo: 0, hi: Math.round(useArea / (["edu", "school"].some(ug_) ? 1.9 : 3)) },
     occEstimated: num(b.occ) === null,
     useArea,
     useAreaAssumed: num(b.useArea) === null,

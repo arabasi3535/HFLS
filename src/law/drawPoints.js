@@ -84,8 +84,9 @@ export function drawPoints(ctx) {
         n = "30개";
         cond = gf >= 11 ? "지하층 제외 11층 이상" : "지하가·지하역사";
       } else if (g("factory")) {
-        n = "20개";
-        cond = "공장 — 특수가연물 저장·취급이면 30개";
+        const comb = Number(f.combustibleTimes) >= 1; // 특수가연물(지정수량 이상) 저장·취급
+        n = comb ? "30개" : "20개";
+        cond = comb ? "공장 — 특수가연물 저장·취급" : "공장 — 특수가연물 저장·취급이면 30개";
       } else if (g("retail")) {
         n = "30개";
         cond = "판매시설";
@@ -109,7 +110,7 @@ export function drawPoints(ctx) {
       const places = [];
       if (jointHouse || g("noyu")) places.push(`${jointHouse ? "공동주택" : "노유자시설"} 거실`);
       if (g("officetel", "lodging")) places.push(`${g("officetel") ? "오피스텔" : "숙박시설"} 침실`);
-      if (inpatient) places.push("병원·의원 입원실");
+      if (g("medical") || (g("clinic") && !!f.inpatient)) places.push("병원·의원 입원실"); // 2.7.5(3) — 조산원·산후조리원은 열거되지 않음
       if (places.length) add("spk", it(103, "2.7.5", `조기반응형 헤드(${places.join("·")})`, `조기반응형 헤드: ${places.join("·")}`));
     }
     if (jointHouse) add("spk", it(103, "2.7.5(4)", "조기반응형 헤드(전기차 충전구역)", "전기차 충전구역에는 조기반응형 헤드"));
@@ -143,7 +144,9 @@ export function drawPoints(ctx) {
   // (v2.52.0 수정) 완강기 적응성이 없는 노유자시설·의료시설만 적응성 표시, 숙박시설은 객실마다 완강기, 나머지는 표시 안 함
   if (has("escape")) {
     const row = g("noyu") ? "noyu" : inpatient ? "medical" : null;
-    const line = row && escapeLine(row, gf);
+    let line = row && escapeLine(row, gf);
+    if (line && row === "noyu" && gf >= 1) line += " (1·2층은 피난층이 아닌 경우만 — 별표4 제3호가목)";
+    if (line && g("midwife")) line += " (조산원 — 산후조리원은 「그 밖의 것」)";
     if (line) add("escape", it(301, "표 2.1.1", line, `적응성 ${line}`));
     if (g("lodging")) add("escape", it(301, "2.1.2.2", "객실마다 완강기·간이완강기", "숙박시설(휴양콘도미니엄 제외)은 객실마다 완강기 1개 또는 객실 수용인원 수 이상 간이완강기 추가"));
   }
@@ -171,7 +174,9 @@ export function drawPoints(ctx) {
     else {
       let no;
       let kind;
-      if ((g("culture") && !g("zoo")) || g("sports") || g("dance")) [no, kind] = [g("dance") ? 2 : 1, "대형피난구유도등·통로유도등·객석유도등"];
+      if (g("culture") && !g("perf", "cinema", "zoo") && f.exhibition) [no, kind] = [3, "대형피난구유도등·통로유도등(전시장)"];
+      else if ((g("culture") && !g("zoo")) || g("sports") || g("dance")) [no, kind] = [g("dance") ? 2 : 1, "대형피난구유도등·통로유도등·객석유도등"];
+      else if (g("religion")) [no, kind] = [1, "대형피난구유도등·통로유도등·객석유도등(종교집회장 — 집회장 외 종교시설은 제6호)"];
       else if (g("entertain", "retail", "transport", "hotel", "medical", "funeral", "broadcast", "ugmall", "station")) [no, kind] = [3, "대형피난구유도등·통로유도등"];
       else if (g("lodging", "officetel")) [no, kind] = [4, "중형피난구유도등·통로유도등"];
       else if (bf > 0 || ctx.wl || gf >= 11) [no, kind] = [5, `중형피난구유도등·통로유도등(${gf >= 11 ? "11층 이상" : bf > 0 ? "지하층 있음" : "무창층 있음"})`];
