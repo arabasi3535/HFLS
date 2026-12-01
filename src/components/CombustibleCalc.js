@@ -1,5 +1,5 @@
 import React from "react";
-import { CB_ITEMS, CB_UNITS, cbItem, cbTotal, cbFmt, cbPile } from "../law/combustible";
+import { CB_ITEMS, CB_UNITS, cbItem, cbTotal, cbFmt, cbPile, cbDetail } from "../law/combustible";
 
 // ============================================================
 // 보조 계산기 — 특수가연물 배수 판정(v2.54.0)
@@ -9,9 +9,58 @@ import { CB_ITEMS, CB_UNITS, cbItem, cbTotal, cbFmt, cbPile } from "../law/combu
 let seq = 0;
 const newRow = (patch = {}, key) => ({ key: key || `${Date.now()}-${seq++}`, item: "", amount: "", unit: "", ...patch });
 
+const line0 = () => ({ a: "", h: "", w: "", n: "" });
+
+/** 세부 계산 — ㎥: 바닥면적 × 높이 × 개수, kg: 질량 × 개수 (줄마다 더함) */
+function Detail({ it, detail, setDetail }) {
+  const lines = detail.lines && detail.lines.length ? detail.lines : [line0()];
+  const setLine = (j, p) => setDetail({ ...detail, lines: lines.map((l, k) => (k === j ? { ...l, ...p } : l)) });
+  const vol = it.u === "m3";
+  const d = cbDetail(lines, it.u);
+  const F = (j, k, label, unit) => (
+    <label className="w-field">
+      <span className="w-label">
+        {label}({unit})
+      </span>
+      <input type="number" inputMode="decimal" min="0" value={lines[j][k]} onChange={(e) => setLine(j, { [k]: e.target.value })} />
+    </label>
+  );
+  return (
+    <div className="hz-pal cb-det">
+      <div className="cb-det-h">{vol ? "쌓은 부분 바닥면적 × 높이 × 개수 — 줄마다 더함" : "1개(포대·롤·팔레트 등) 질량 × 개수 — 줄마다 더함"}</div>
+      {lines.map((l, j) => (
+        <div key={j} className="cb-det-row">
+          {vol ? (
+            <>
+              {F(j, "a", "바닥면적", "㎡")}
+              <span className="cb-x">×</span>
+              {F(j, "h", "높이", "m")}
+            </>
+          ) : (
+            F(j, "w", "1개 질량", "kg")
+          )}
+          <span className="cb-x">×</span>
+          {F(j, "n", "개수", "개, 비우면 1")}
+          <button type="button" className="tl-x" title="줄 삭제" onClick={() => setDetail({ ...detail, lines: lines.length > 1 ? lines.filter((_, k) => k !== j) : [line0()] })}>
+            ×
+          </button>
+        </div>
+      ))}
+      <div className="cb-det-f">
+        <button type="button" className="w-link" onClick={() => setDetail({ ...detail, lines: [...lines, line0()] })}>
+          + 줄 추가(더하기)
+        </button>
+        {d.ok ? <small>{d.text}</small> : <span className="hz-need">{d.msg}</span>}
+      </div>
+    </div>
+  );
+}
+
 function Row({ i, row, res, set, remove }) {
   const it = row.item ? cbItem(row.item) : null;
   const units = it ? CB_UNITS[it.u] : [];
+  const detail = { on: false, lines: [], ...(row.detail || {}) };
+  const setDetail = (d) => set({ detail: d });
   return (
     <div className="hz-row">
       <div className="hz-row-h">
@@ -22,7 +71,7 @@ function Row({ i, row, res, set, remove }) {
         </button>
       </div>
       <div className="hz-pick">
-        <select value={row.item} onChange={(e) => set({ item: e.target.value, unit: "" })}>
+        <select value={row.item} onChange={(e) => set({ item: e.target.value, unit: "", detail: { on: false, lines: [] } })}>
           <option value="">품명 선택 — 화재예방법 시행령 별표2</option>
           {CB_ITEMS.map((x) => (
             <option key={x.id} value={x.id}>
@@ -35,18 +84,31 @@ function Row({ i, row, res, set, remove }) {
       {it && (
         <div className="hz-amt">
           <label className="w-field">
-            <span className="w-label">저장·취급량</span>
-            <input type="number" inputMode="decimal" min="0" value={row.amount} onChange={(e) => set({ amount: e.target.value })} />
+            <span className="w-label hz-amt-l">
+              저장·취급량
+              <button type="button" className={`hz-pal-btn ${detail.on ? "on" : ""}`} onClick={() => setDetail({ ...detail, on: !detail.on })}>
+                {detail.on ? "직접 입력" : "세부 계산"}
+              </button>
+            </span>
+            {detail.on ? (
+              <input type="text" readOnly value={res.ok ? cbFmt(res.base) : ""} placeholder="아래 세부 계산" />
+            ) : (
+              <input type="number" inputMode="decimal" min="0" value={row.amount} onChange={(e) => set({ amount: e.target.value })} />
+            )}
           </label>
           <label className="w-field">
             <span className="w-label">단위</span>
-            <select value={row.unit || units[0][0]} onChange={(e) => set({ unit: e.target.value })}>
-              {units.map(([k, l]) => (
-                <option key={k} value={k}>
-                  {l}
-                </option>
-              ))}
-            </select>
+            {detail.on ? (
+              <input type="text" readOnly value={units[0][1]} />
+            ) : (
+              <select value={row.unit || units[0][0]} onChange={(e) => set({ unit: e.target.value })}>
+                {units.map(([k, l]) => (
+                  <option key={k} value={k}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            )}
           </label>
           <div className="hz-out">
             {res.ok ? (
@@ -63,11 +125,12 @@ function Row({ i, row, res, set, remove }) {
           </div>
         </div>
       )}
+      {it && detail.on && <Detail it={it} detail={detail} setDetail={setDetail} />}
     </div>
   );
 }
 
-export default function CombustibleCalc({ st, setSt }) {
+export default function CombustibleCalc({ st, setSt, onApply }) {
   const rows = st.rows && st.rows.length ? st.rows : [newRow({}, "r0")];
   const use = st.use || "factory";
   const roofNC = !!st.roofNC;
@@ -85,6 +148,7 @@ export default function CombustibleCalc({ st, setSt }) {
   const [lc, lt] = LV[t.level];
   return (
     <div className="tl-body">
+      {st.link && <div className="tl-linked">{st.link.mode === "existing" ? "기존 건축물" : "신축 건축물"} 입력에서 열었습니다.</div>}
       <div className="cb-opt">
         <label className="w-field">
           <span className="w-label">용도</span>
@@ -116,9 +180,17 @@ export default function CombustibleCalc({ st, setSt }) {
         <button type="button" className="w-reset" onClick={() => setRows([...rows, newRow()])}>
           + 품명 추가
         </button>
-        <button type="button" className="w-reset" onClick={() => setSt({ use, rows: [newRow()] })}>
+        <button type="button" className="w-reset" onClick={() => {
+            const seen = st.link ? st.link.at : st.seenAt; // 같은 입력에서 다시 연결되지 않게(무창층·수용인원과 같음)
+            setSt({ use, rows: [newRow()], ...(seen !== undefined ? { seenAt: seen } : {}) });
+          }}>
           초기화
         </button>
+        {st.link && onApply && t.level !== "none" && t.level !== "hold" && (
+          <button type="button" className="w-run" onClick={() => onApply(st.link.mode, "cb", t.max)}>
+            최대 {cbFmt(t.max)}배를 {st.link.mode === "existing" ? "기존 건축물" : "신축 건축물"}에 반영 →
+          </button>
+        )}
       </div>
 
       <div className={`tl-result hz-total ${lc}`}>

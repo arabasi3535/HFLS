@@ -141,6 +141,31 @@ export const USES = [
   { id: "mixed_res", no: "30", name: "복합건축물 — 근생·판매·업무·숙박·위락 + 주택 겸용(제30호나목)", g: ["mixed", "mixed_res"] },
 ];
 
+/** 세부 용도 짧은 이름 (입력 화면·복합건축물 층별 용도) */
+export const USE_SHORT = {
+  apt: "아파트등(5층 이상)", row: "연립주택", multi: "다세대주택", dorm: "기숙사",
+  neigh: "일반 근린생활", bath: "목욕장", clinic: "의원·치과의원·한의원", midwife: "조산원·산후조리원",
+  culture: "집회장·관람장·전시장", perf: "공연장", cinema: "영화상영관", zoo: "동·식물원",
+  religion: "종교시설",
+  retail: "도매·소매시장·상점", bigstore: "대규모점포", market: "전통시장",
+  transport: "일반 운수시설", terminal: "버스정류장·공항·항만", station: "철도 지하역사",
+  hosp: "종합병원·병원·치과·한방병원", nursing: "요양병원", mental: "정신의료기관", rehab: "장애인 의료재활시설",
+  school: "학교", edu: "학원·교육원·연구소", library: "도서관", edu_dorm: "기숙사·합숙소",
+  noyu_res: "노인 생활시설 (요양원·주야간보호·단기보호 등)", noyu_res2: "그 밖의 생활시설 (아동·장애인 거주시설 등)",
+  noyu: "이용시설 (어린이집·경로당·복지관 등)", kinder: "유치원",
+  training: "숙박 없는 수련시설", training_lodge: "숙박 가능 수련시설 (유스호스텔 등)",
+  sports: "운동시설", office: "일반 업무시설", officetel: "오피스텔",
+  lodging: "일반·생활숙박·고시원", hotel: "관광호텔", entertain: "일반 위락시설", dance: "무대 있는 유흥주점",
+  factory: "공장", warehouse: "창고·하역장·집배송시설", logistics: "물류터미널",
+  hazmat: "제조소등", gas: "가스시설", aircar: "정비공장·세차장 등", hangar: "항공기 격납고", parking: "주차용 건축물",
+  animal: "동·식물 관련 시설", cattle: "축사", recycle: "자원순환 관련 시설", waste: "폐기물 재활용·처분시설",
+  correction: "교정시설", military: "국방·군사시설", broadcast: "방송통신시설 (데이터센터 포함)", bstation: "방송국",
+  power: "발전시설", ess: "전기저장시설(ESS)", cemetery: "묘지 관련 시설", tourist: "관광 휴게시설", funeral: "장례시설",
+  ugmall: "지하상가", tunnel: "터널", ugduct: "전력·통신 지하구", commonduct: "공동구",
+  heritage: "목조 국가유산(보물·국보)", mixed: "복합건축물", mixed_res: "주택 겸용 복합건축물",
+  house: "단독주택",
+};
+
 export function getUse(id) {
   return USES.find((u) => u.id === id) || null;
 }

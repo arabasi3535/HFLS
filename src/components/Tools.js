@@ -66,7 +66,6 @@ function AreaInputs({ values, direct, auto = [], onChange }) {
               type="text"
               inputMode="decimal"
               value={v}
-              className={bad ? "tl-bad" : String(v).includes("*") || /[×xX]/.test(String(v)) ? "tl-mul" : ""}
               title={bad ? "숫자 또는 면적*개수로 입력" : val !== null && /[*×xX]/.test(String(v)) ? `= ${fmt(val)}㎡` : ""}
               aria-label={`개구부 면적 ${i + 1}`}
               onFocus={(e) => e.target.select()}
@@ -130,6 +129,8 @@ export function floorsFromLink(link) {
  *  무창층: 층·바닥면적(기본정보)만 가져옴 / 수용인원: 입력 모두 비움(v2.44.0) */
 export function linkedPart(prev, link) {
   if (prev && ((prev.link && prev.link.at === link.at) || prev.seenAt === link.at)) return prev;
+  // (v2.55.0) 특수가연물 — 입력한 품명은 그대로 두고 연결·용도만 맞춤
+  if (link.kind === "cb") return { ...(prev || {}), seenAt: undefined, link: { mode: link.mode, at: link.at }, use: link.use === "factory" ? "factory" : ["warehouse", "logistics"].includes(link.use) ? "warehouse" : (prev && prev.use) || "factory" };
   if (link.kind === "windowless") return { floors: floorsFromLink(link), link: { mode: link.mode, at: link.at, floors: (link.floors || []).filter((f) => f && f.level).map((f) => ({ level: f.level, area: f.area ?? "" })) } };
   return { link: { mode: link.mode, at: link.at } };
 }
@@ -416,7 +417,7 @@ export default function Tools({ link, onApply }) {
       </nav>
       {sub === "windowless" && <Windowless st={wl} setSt={setWl} onApply={onApply} />}
       {sub === "occ" && <Occupancy st={oc} setSt={setOc} onToAcademy={toAcademy} onApply={onApply} />}
-      {sub === "cb" && <CombustibleCalc st={cb} setSt={setCb} />}
+      {sub === "cb" && <CombustibleCalc st={cb} setSt={setCb} onApply={onApply} />}
       {sub === "haz" && <HazmatCalc st={hz} setSt={setHz} />}
       {sub === "academy" && <AcademyCalc st={ac} setSt={setAc} />}
       {/* 펌프 계산기는 한 번 연 뒤에는 다른 계산기로 바꿔도 입력값 유지 */}

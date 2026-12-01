@@ -27,10 +27,35 @@ const r2 = (x) => Math.round(x * 100) / 100;
 const fmt = (x) => r2(x).toLocaleString("ko-KR");
 export const cbFmt = fmt;
 
+/** (v2.55.0) 세부 계산 — ㎥: 줄마다 바닥면적(㎡) × 높이(m) × 개수, kg: 줄마다 질량(kg) × 개수, 줄끼리 더함 */
+export function cbDetail(lines, u) {
+  const ls = (lines || []).filter((l) => l && Object.values(l).some((v) => String(v ?? "").trim() !== ""));
+  if (!ls.length) return { ok: false, msg: "세부 계산 입력" };
+  let total = 0;
+  const parts = [];
+  for (const l of ls) {
+    const n = l.n === "" || l.n == null ? 1 : num(l.n);
+    const vals = u === "m3" ? [num(l.a), num(l.h), n] : [num(l.w), n];
+    if (vals.some((v) => v === null)) return { ok: false, msg: "세부 계산 — 빈 칸 또는 숫자가 아닌 값" };
+    if (vals.some((v) => v < 0)) return { ok: false, msg: "세부 계산 — 음수는 입력할 수 없음" };
+    const v = vals.reduce((a, b) => a * b, 1);
+    total += v;
+    parts.push(u === "m3" ? `${fmt(vals[0])}㎡×${fmt(vals[1])}m×${fmt(vals[2])}` : `${fmt(vals[0])}kg×${fmt(vals[1])}`);
+  }
+  return { ok: true, total, text: `${parts.join(" + ")} = ${fmt(total)}${u === "m3" ? "㎥" : "kg"}` };
+}
+
 /** 한 줄: 품명·수량·단위 → 기준 단위 환산량·배수 */
 export function cbRow(row) {
   const it = cbItem(row.item);
   if (!it) return { ok: false, msg: "품명 선택" };
+  if (row.detail && row.detail.on) {
+    const d = cbDetail(row.detail.lines, it.u);
+    if (!d.ok) return { ok: false, it, msg: d.msg };
+    const times = d.total / it.q;
+    const ul = CB_UNITS[it.u][0][1];
+    return { ok: true, it, base: d.total, times, unitLabel: ul, detail: d.text, text: `[세부] ${d.text} ÷ ${fmt(it.q)}${ul} = ${fmt(times)}배` };
+  }
   const a = num(row.amount);
   if (a === null) return { ok: false, it, msg: "수량 입력" };
   if (a < 0) return { ok: false, it, msg: "음수는 입력할 수 없음" };

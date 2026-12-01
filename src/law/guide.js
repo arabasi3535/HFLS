@@ -1,3 +1,5 @@
+import { mixedParts } from "./mixed";
+import { getUse } from "./uses";
 // ============================================================
 // 유도등·유도표지 구분 — 유도등 및 유도표지의 화재안전기술기준(NFTC 303) 표 2.1.1 <개정 2024.1.1.>
 //  제1~6호: 유도등(피난구·통로) / 제7호 그 밖의 것: 유도표지(피난구·통로)
@@ -25,7 +27,26 @@ const L = ["피난구유도등", "통로유도등"];
  * @param {{use:{id}, input:{gf,bf,floors,f}}} rv
  * @returns {{kind:'light'|'sign', no, items:string[], why, ref, notes:string[]}}
  */
+// (v2.55.0) 복합건축물 층별 용도 — 용도별 구분 중 가장 앞 호(제1호가 가장 강함)를 적용
 export function guideKind(rv) {
+  const base = guideKind0(rv);
+  const parts = mixedParts(rv.input || {});
+  if (!parts.length || !base || base.kind !== "light") return base;
+  const noOf = (r) => (r && r.kind === "light" && /^제(\d)호$/.test(r.no) ? +r.no[1] : 99);
+  let best = base;
+  let from = "";
+  for (const p of parts) {
+    const r = guideKind0({ use: getUse(p.id), input: p.input });
+    if (noOf(r) < noOf(best)) {
+      best = r;
+      from = p.name;
+    }
+  }
+  if (!from) return base;
+  return { ...best, why: `${best.why} — 복합건축물 중 ${from} 부분 기준(더 강한 구분)`, notes: [...(best.notes || []), ...(base.notes || [])] };
+}
+
+function guideKind0(rv) {
   const id = (rv.use && rv.use.id) || "";
   const inp = rv.input || {};
   const gf = Number(inp.gf) || 0;

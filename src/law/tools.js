@@ -40,7 +40,7 @@ export function areaVal(v) {
   const t = String(v == null ? "" : v).replace(/\s+/g, "").replace(/[×xX]/g, "*");
   if (!t) return null;
   const parts = t.split("*");
-  if (parts.length > 2 || parts.some((p) => !/^\d*\.?\d+$/.test(p))) return null;
+  if (parts.length > 2 || parts.some((p) => !/^(\d+\.?\d*|\.\d+)$/.test(p))) return null; // 「10.」처럼 입력 중인 값도 숫자로
   return parts.reduce((a, p) => a * parseFloat(p), 1);
 }
 

@@ -1,3 +1,4 @@
+import { mixName } from "./mixed";
 // ============================================================
 // 산정에 쓴 입력값 요약(v2.49.1) — 결과 화면·요약본 인쇄에 「층별 바닥면적·무창층」과 「입력·선택 사항」을 함께 표시
 //  라벨은 입력 화면(Wizard.js)의 항목 이름과 같게 둠 — 입력 항목을 새로 만들면 여기에도 추가
@@ -104,7 +105,20 @@ export function floorRows(input) {
   if (!fl.some((f) => filled(f.area) || f.windowless)) return [];
   return [...fl]
     .sort((a, b) => b.level - a.level)
-    .map((f) => ({ name: f.level < 0 ? `지하 ${-f.level}층` : `${f.level}층`, area: filled(f.area) ? `${num(f.area)}㎡` : "—", windowless: f.level > 0 && !!f.windowless }));
+    .map((f) => ({
+      name: f.level < 0 ? `지하 ${-f.level}층` : `${f.level}층`,
+      area: filled(f.area) ? `${num(f.area)}㎡` : "—",
+      windowless: f.level > 0 && !!f.windowless,
+      // (v2.55.0) 복합건축물 층별 용도
+      ...mixText(input, f),
+    }));
+}
+/** (v2.55.0) 복합건축물 층별 용도 문구 — 없으면 키 생략 */
+function mixText(input, f) {
+  if (input.use !== "mixed" || !Array.isArray(f.mix)) return {};
+  const ms = f.mix.filter((m) => m && m.use);
+  if (!ms.length) return {};
+  return { mix: ms.map((m) => (ms.length > 1 && filled(m.area) ? `${mixName(m.use)} ${num(m.area)}㎡` : mixName(m.use))).join("·") };
 }
 
 /** 입력·선택 사항 — ["건물 내부 차고·주차장 합계 300㎡", "특별피난계단… 있음", …] (입력 화면 순서와 비슷하게) */

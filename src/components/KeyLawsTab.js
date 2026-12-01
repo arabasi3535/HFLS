@@ -50,7 +50,21 @@ export default function KeyLawsTab() {
 
   return (
     <div className="kl">
-      <p className="kl-note">누를 때마다 오늘({today()}) 시행 중인 판을 법제처에서 받아 옵니다. 최종 판단은 법제처 원문으로 확인하십시오.</p>
+      <div className="kl-top">
+        <p className="kl-note">누를 때마다 오늘({today()}) 시행 중인 판을 법제처에서 받아 옵니다. 최종 판단은 법제처 원문으로 확인하십시오.</p>
+        <button
+          type="button"
+          className="w-reset"
+          disabled={!cur && !res && !err}
+          onClick={() => {
+            setCur(null);
+            setRes(null);
+            setErr("");
+          }}
+        >
+          초기화
+        </button>
+      </div>
       <div className="kl-body">
         <nav className="kl-list">
           {KEY_LAWS.map((g) => (

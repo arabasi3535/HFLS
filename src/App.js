@@ -186,16 +186,17 @@ export default function App() {
   const setInput = (upd) => setInputs((p) => ({ ...p, [mode]: typeof upd === "function" ? upd(p[mode]) : upd }));
   const openTool = (kind) => {
     const inp = inputs[mode] || {};
-    setToolLink({ kind, mode, at: Date.now(), floors: (inp.floors || []).map((f) => ({ level: f.level, area: f.area })) });
+    setToolLink({ kind, mode, at: Date.now(), use: inp.use, floors: (inp.floors || []).map((f) => ({ level: f.level, area: f.area })) });
     setTab("tools");
     window.scrollTo(0, 0);
   };
-  /** 계산 결과 반영 — windowless: { [level]: true|false }, occ: 수용인원(명) */
+  /** 계산 결과 반영 — windowless: { [level]: true|false }, occ: 수용인원(명), cb: 특수가연물 최대 배수 */
   const onToolApply = (md, kind, value) => {
     setInputs((p) => {
       const cur = p[md];
       if (!cur) return p;
       if (kind === "occ") return { ...p, [md]: { ...cur, occ: String(value) } };
+      if (kind === "cb") return { ...p, [md]: { ...cur, f: { ...(cur.f || {}), combustibleTimes: String(value) } } }; // (v2.55.0) 특수가연물 최대 배수
       if (kind === "windowless") return { ...p, [md]: { ...cur, floors: (cur.floors || []).map((f) => (f.level > 0 && value[f.level] !== undefined ? { ...f, windowless: value[f.level] } : f)) } };
       return p;
     });

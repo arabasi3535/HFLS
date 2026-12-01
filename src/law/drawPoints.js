@@ -203,3 +203,29 @@ export function drawPoints(ctx) {
 
   return Object.entries(out).map(([fac, items]) => ({ fac, items: [...items.filter((x) => x.rev), ...items.filter((x) => !x.rev)] }));
 }
+
+/** (v2.55.0) 복합건축물 층별 용도 — 전체·용도별 검토 포인트를 합침. 같은 항목은 한 번, 헤드 기준개수는 가장 큰 값 */
+export function mergeDrawPoints(lists) {
+  const byFac = new Map();
+  for (const list of lists) {
+    for (const d of list) {
+      const cur = byFac.get(d.fac) || [];
+      for (const x of d.items) {
+        const key = `${x.std}|${x.short}`;
+        if (cur.some((y) => `${y.std}|${y.short}` === key)) continue;
+        cur.push(x);
+      }
+      byFac.set(d.fac, cur);
+    }
+  }
+  const heads = (x) => {
+    const m = /헤드 기준개수 (\d+)개/.exec(x.short || "");
+    return m ? +m[1] : null;
+  };
+  return [...byFac.entries()].map(([fac, items]) => {
+    const hs = items.filter((x) => heads(x) !== null);
+    const keep = hs.length > 1 ? hs.reduce((a, b) => (heads(b) > heads(a) ? b : a)) : null;
+    const its = keep ? items.filter((x) => heads(x) === null || x === keep) : items;
+    return { fac, items: [...its.filter((x) => x.rev), ...its.filter((x) => !x.rev)] };
+  });
+}

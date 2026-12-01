@@ -1,5 +1,6 @@
-import { useMemo } from "react";
-import { USES, USE_GROUPS, getUse } from "../law/uses";
+import { useMemo, Fragment } from "react";
+import { USES, USE_GROUPS, getUse, USE_SHORT } from "../law/uses";
+import { mixName, MIX_EXCLUDE } from "../law/mixed";
 import { D, getLawSystem } from "../law/sources";
 import { tableRef } from "../law/engine";
 
@@ -42,29 +43,7 @@ export function groupLabel(no, label, date) {
 }
 
 /** 대분류 안의 세부 용도 (짧은 이름) */
-const SHORT = {
-  apt: "아파트등(5층 이상)", row: "연립주택", multi: "다세대주택", dorm: "기숙사",
-  neigh: "일반 근린생활", bath: "목욕장", clinic: "의원·치과의원·한의원", midwife: "조산원·산후조리원",
-  culture: "집회장·관람장·전시장", perf: "공연장", cinema: "영화상영관", zoo: "동·식물원",
-  religion: "종교시설",
-  retail: "도매·소매시장·상점", bigstore: "대규모점포", market: "전통시장",
-  transport: "일반 운수시설", terminal: "버스정류장·공항·항만", station: "철도 지하역사",
-  hosp: "종합병원·병원·치과·한방병원", nursing: "요양병원", mental: "정신의료기관", rehab: "장애인 의료재활시설",
-  school: "학교", edu: "학원·교육원·연구소", library: "도서관", edu_dorm: "기숙사·합숙소",
-  noyu_res: "노인 생활시설 (요양원·주야간보호·단기보호 등)", noyu_res2: "그 밖의 생활시설 (아동·장애인 거주시설 등)",
-  noyu: "이용시설 (어린이집·경로당·복지관 등)", kinder: "유치원",
-  training: "숙박 없는 수련시설", training_lodge: "숙박 가능 수련시설 (유스호스텔 등)",
-  sports: "운동시설", office: "일반 업무시설", officetel: "오피스텔",
-  lodging: "일반·생활숙박·고시원", hotel: "관광호텔", entertain: "일반 위락시설", dance: "무대 있는 유흥주점",
-  factory: "공장", warehouse: "창고·하역장·집배송시설", logistics: "물류터미널",
-  hazmat: "제조소등", gas: "가스시설", aircar: "정비공장·세차장 등", hangar: "항공기 격납고", parking: "주차용 건축물",
-  animal: "동·식물 관련 시설", cattle: "축사", recycle: "자원순환 관련 시설", waste: "폐기물 재활용·처분시설",
-  correction: "교정시설", military: "국방·군사시설", broadcast: "방송통신시설 (데이터센터 포함)", bstation: "방송국",
-  power: "발전시설", ess: "전기저장시설(ESS)", cemetery: "묘지 관련 시설", tourist: "관광 휴게시설", funeral: "장례시설",
-  ugmall: "지하상가", tunnel: "터널", ugduct: "전력·통신 지하구", commonduct: "공동구",
-  heritage: "목조 국가유산(보물·국보)", mixed: "복합건축물", mixed_res: "주택 겸용 복합건축물",
-  house: "단독주택",
-};
+const SHORT = USE_SHORT; // (v2.55.0) uses.js로 옮김 — 복합건축물 층별 용도에서도 사용
 /** 2012.2.5. 전(노유자 생활시설 구분 도입 전) 명칭 — 당시는 모두 '노유자시설'이지만 2012 부칙 소급 판정을 위해 구분 */
 const SHORT_PRE12 = {
   noyu_res: "노인요양·주야간보호 등 (당시 노유자시설)",
@@ -86,6 +65,50 @@ function Field({ label, hint, children, req }) {
     </label>
   );
 }
+/** (v2.55.0) 복합건축물 층별 용도 — 여러 개 선택, 둘 이상이면 용도별 면적 */
+function MixRow({ mix, onChange }) {
+  const list = mix.filter((m) => m && m.use);
+  const multi = list.length > 1;
+  const add = (id) => id && !list.some((m) => m.use === id) && onChange([...list, { use: id, area: "" }]);
+  return (
+    <div className="w-ft-mix">
+      {list.map((m, j) => (
+        <span key={m.use} className="w-mix-chip">
+          {mixName(m.use)}
+          {multi && (
+            <input
+              type="number"
+              inputMode="decimal"
+              value={m.area}
+              placeholder="면적㎡"
+              aria-label={`${mixName(m.use)} 면적`}
+              onChange={(e) => onChange(list.map((x, k) => (k === j ? { ...x, area: e.target.value } : x)))}
+            />
+          )}
+          <button type="button" aria-label={`${mixName(m.use)} 빼기`} onClick={() => onChange(list.filter((_, k) => k !== j))}>
+            ×
+          </button>
+        </span>
+      ))}
+      <select value="" onChange={(e) => add(e.target.value)} aria-label="층 용도 추가">
+        <option value="">{list.length ? "+ 용도 추가" : "용도 선택"}</option>
+        {USE_GROUPS.map((gr) => {
+          const opts = USES.filter((u) => u.no === gr.no && !MIX_EXCLUDE.has(u.id) && !list.some((m) => m.use === u.id));
+          return opts.length ? (
+            <optgroup key={gr.no} label={gr.label}>
+              {opts.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {mixName(u.id)}
+                </option>
+              ))}
+            </optgroup>
+          ) : null;
+        })}
+      </select>
+    </div>
+  );
+}
+
 function Check({ checked, onChange, children }) {
   return (
     <label className="w-check">
@@ -246,21 +269,29 @@ export default function Wizard({ mode, input, setInput, onReset, onTool, errors 
                       연면적 균등 분할
                     </button>
                   </div>
-                  <div className="w-ft">
+                  <div className={`w-ft${input.use === "mixed" ? " w-ft-mixed" : ""}`}>
                     <div className="w-ft-row w-ft-head">
                       <span>층</span>
                       <span>바닥면적(㎡)</span>
                       <span>무창층</span>
                     </div>
                     {input.floors.map((fl, i) => (
-                      <div className="w-ft-row" key={fl.level}>
-                        <span>{fl.level < 0 ? `지하 ${-fl.level}` : `${fl.level}층`}</span>
-                        <input type="number" value={fl.area} onChange={(e) => setFloor(i, "area", e.target.value)} />
-                        <input type="checkbox" checked={!!fl.windowless} disabled={fl.level < 0} onChange={(e) => setFloor(i, "windowless", e.target.checked)} />
-                      </div>
+                      <Fragment key={fl.level}>
+                        <div className="w-ft-row">
+                          <span>{fl.level < 0 ? `지하 ${-fl.level}` : `${fl.level}층`}</span>
+                          <input type="number" value={fl.area} onChange={(e) => setFloor(i, "area", e.target.value)} />
+                          <input type="checkbox" checked={!!fl.windowless} disabled={fl.level < 0} onChange={(e) => setFloor(i, "windowless", e.target.checked)} />
+                        </div>
+                        {input.use === "mixed" && <MixRow mix={fl.mix || []} onChange={(m) => setFloor(i, "mix", m)} />}
+                      </Fragment>
                     ))}
                   </div>
                   <div className="w-hint">비워 둔 층은 연면적 범위 안에서 판정합니다. 무창층: 건축법 시행령 기준 개구부 면적 1/30 이하인 지상층.</div>
+                  {input.use === "mixed" && (
+                    <div className="w-hint w-mix-hint">
+                      복합건축물 층별 용도: 층마다 용도를 고르면(여러 개 가능) 복합건축물 전체 기준에 더해 용도별로 그 용도의 층·면적만으로 다시 산정하고, 설비마다 더 강한 기준을 적용합니다(소방시설법 시행령 별표4 비고1). 한 층에 용도가 둘 이상이면 용도별 면적을 넣으십시오 — 비우면 층 전체 면적으로 산정(안전측).
+                    </div>
+                  )}
                   {onTool && (
                     <button type="button" className="w-tool-link" onClick={() => onTool("windowless")}>
                       🧮 무창층 계산기로 판정하기 — 입력한 층·바닥면적을 그대로 가져가고, 판정 결과를 여기에 반영 →
@@ -328,9 +359,16 @@ export default function Wizard({ mode, input, setInput, onReset, onTool, errors 
               </Field>
             )}
             {need.factoryWare && (
-              <Field label="특수가연물(지정수량 배수)" hint="없으면 0">
-                <Num value={input.f.combustibleTimes} onChange={(v) => setF("combustibleTimes", v)} />
-              </Field>
+              <div className="w-span">
+                <Field label="특수가연물(지정수량 배수)" hint="없으면 0">
+                  <Num value={input.f.combustibleTimes} onChange={(v) => setF("combustibleTimes", v)} />
+                </Field>
+                {onTool && (
+                  <button type="button" className="w-tool-link" onClick={() => onTool("cb")}>
+                    🧮 특수가연물 배수 판정기 — 품명별로 계산해 최대 배수를 여기에 반영 →
+                  </button>
+                )}
+              </div>
             )}
             {need.rack && (
               <Field label="랙식 창고 부분(㎡)" hint="천장 10m 초과 랙식, 없으면 0">

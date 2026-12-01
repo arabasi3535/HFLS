@@ -9,10 +9,11 @@ import { safetyReview } from "../law/safety";
 import { guideKind } from "../law/guide";
 import { practiceNotes } from "../law/practiceNotes";
 import { subName, groupLabel } from "./Wizard";
-import { USE_GROUPS } from "../law/uses";
+import { USE_GROUPS, getUse } from "../law/uses";
+import { mixedParts } from "../law/mixed";
 import QaLink from "./QaLink";
 import { floorRows, inputItems } from "../law/inputSummary";
-import { drawPoints, DP_VER } from "../law/drawPoints";
+import { drawPoints, mergeDrawPoints, DP_VER } from "../law/drawPoints";
 
 // ============================================================
 // 간결한 결과 화면 — 설치 대상(소급·강화·대체 표시) / 확인 필요 / 출력
@@ -314,7 +315,10 @@ export default function Report({ rv, sv, onMakeReport, mode, adminMode, sel: sel
     const inp = rv.input || {};
     const ctx = { g: (...k) => k.some((kk) => u.g.includes(kk)), gf: Number(inp.gf) || 0, bf: Number(inp.bf) || 0, area: Number(inp.area) || 0, f: inp.f || {}, ugSum: x.ugSum, wl: !!x.hasWindowless, has: (k) => on.has(k) };
     const order = (k) => instKeys.indexOf(k) === -1 ? 999 : instKeys.indexOf(k);
-    return drawPoints(ctx).sort((a, b) => order(a.fac) - order(b.fac));
+    // (v2.55.0) 복합건축물 층별 용도 — 용도별 포인트도 합침(같은 항목 한 번, 헤드 기준개수는 큰 값)
+    const parts = mixedParts(inp);
+    const all = parts.length ? mergeDrawPoints([drawPoints(ctx), ...parts.map((p) => drawPoints({ ...ctx, g: (...k) => k.some((kk) => (getUse(p.id) || { g: [] }).g.includes(kk)), area: p.area || ctx.area }))]) : drawPoints(ctx);
+    return all.sort((a, b) => order(a.fac) - order(b.fac));
   })();
   const dpStds = [...new Set(dps.flatMap((d) => d.items.map((i) => i.std)))].filter((k) => DP_VER[k]).sort();
   const dpName = (k) => (k === "guide" ? "유도등" : getFacility(k).name);
@@ -413,6 +417,7 @@ export default function Report({ rv, sv, onMakeReport, mode, adminMode, sel: sel
               {fRows.map((f) => (
                 <span key={f.name} className={`inp-fl${f.windowless ? " wl" : ""}`}>
                   {f.name} <b>{f.area}</b>
+                  {f.mix && <small className="inp-mix">{f.mix}</small>}
                   {f.windowless && <em>무창층</em>}
                 </span>
               ))}

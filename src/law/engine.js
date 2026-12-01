@@ -8,6 +8,7 @@ import { FACILITIES, getFacility, stdLabel, EXEMPTION_HINTS } from "./facilities
 import { D, getLawSystem, SOURCES } from "./sources";
 import { getUse } from "./uses";
 import { derive, consistencyIssues, num } from "./logic";
+import { mixedParts } from "./mixed";
 import { RETRO_RULES, strengthenedFacs, STRENGTHENED, housingFacilityNote, extensionRule } from "./retro";
 
 export const STATUS = {
@@ -142,6 +143,45 @@ export function evaluateAt(input, date, overrides = {}) {
   for (const k of Object.keys(byFac)) byFac[k].status = statusOf(byFac[k]);
   applyDec();
 
+  // (v2.55.0) 복합건축물 층별 용도 — 용도별(그 용도의 층·면적만) 판정을 더해 설비마다 더 강한 쪽(별표4 비고1)
+  const parts = input.mixPart ? [] : mixedParts(input);
+  if (parts.length) {
+    for (const part of parts) {
+      const sub = evaluateAt(part.input, date, overrides);
+      if (!sub) continue;
+      for (const k of Object.keys(byFac)) {
+        const sb = sub.byKey[k];
+        if (!sb) continue;
+        const all = [...byFac[k].hits, ...byFac[k].checks, ...byFac[k].maybes];
+        const tag = (it, names) => ({ ...it, part: part.id, partNames: names, text: `[${names.join("·")} 부분] ${it.text}`, scope: it.scope ? `${names.join("·")} 부분 — ${it.scope}` : `${names.join("·")} 부분` });
+        for (const arr of ["hits", "maybes", "checks"]) {
+          for (const it of sb[arr]) {
+            const same = all.find((x) => x.id === it.id);
+            if (!same) {
+              const t = tag(it, [part.name]);
+              byFac[k][arr].push(t);
+              all.push(t);
+            } else if (same.partNames && !same.partNames.includes(part.name)) {
+              // 다른 용도 부분에서도 같은 기준 → 부분 이름만 더함(복합건축물 전체 기준이면 그대로)
+              const src = sb[arr].find((x) => x.id === it.id) || it;
+              const t = tag(src, [...same.partNames, part.name]);
+              for (const a2 of ["hits", "maybes", "checks"]) {
+                const ix = byFac[k][a2].indexOf(same);
+                if (ix >= 0) byFac[k][a2][ix] = { ...t, text: t.text, scope: t.scope };
+              }
+              all[all.indexOf(same)] = byFac[k].hits.concat(byFac[k].maybes, byFac[k].checks).find((x) => x.id === it.id);
+            }
+          }
+        }
+      }
+    }
+    for (const k of Object.keys(byFac)) {
+      delete byFac[k].decided;
+      byFac[k].status = statusOf(byFac[k]);
+    }
+    applyDec();
+  }
+
   const rows = FACILITIES.map((fac) => {
     const b = byFac[fac.key];
     const ex = EXEMPTION_HINTS[fac.key];
@@ -167,6 +207,7 @@ export function evaluateAt(input, date, overrides = {}) {
     byKey: Object.fromEntries(rows.map((r) => [r.fac.key, r])),
     x,
     u,
+    parts: parts.map(({ id, name, area, blank }) => ({ id, name, area, blank })),
   };
 }
 
