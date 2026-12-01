@@ -20,6 +20,7 @@ const FAMS = {
   haz: { name: "위험물안전관리법", q: ["위험물안전관리법"], re: /^위험물안전관리법$/, note: "2004.5.30. 시행(그 전은 소방법)" },
   build: { name: "건축법", q: ["건축법"], re: /^건축법$/, note: "용도 분류: 건축법 시행령 별표1" },
   tech: { name: "소방기술기준에관한규칙", q: ["소방기술기준"], re: /^소방기술기준에관한규칙$/, note: "화재안전기준(2004.6.4. 고시) 전의 소방시설 기술기준 — kind=law로 조회" },
+  evac: { name: "건축물의 피난·방화구조 등의 기준에 관한 규칙", q: ["건축물의 피난"], re: /^건축물의피난방화구조등의기준에관한규칙$/, note: "국토교통부령(kind=law) — 방화구획 제14조, 소방관 진입창 제18조의2" },
 };
 const KINDS = { law: { name: "법률", suf: "" }, dec: { name: "시행령", suf: "시행령" }, rule: { name: "시행규칙", suf: "시행규칙" } };
 
@@ -209,6 +210,7 @@ function usageText() {
     "요청: " + BASE + "?fam=계열&kind=종류&date=YYYY-MM-DD[&jo=조문][&byl=별표][&q=검색어][&list=1]&format=text",
     "  fam  : " + Object.entries(FAMS).map(([k, f]) => `${k}=${f.name}`).join(", "),
     "  kind : law=법률, dec=시행령(기본), rule=시행규칙",
+    "  adm  : " + Object.entries(ADMS).map(([k, v]) => `${k}=${v.name}`).join(", ") + " — 소방 행정규칙(훈령), date 없으면 오늘 (예: ?adm=prevwork&jo=29&format=text)",
     "  date : 기준일(허가일·신청일 등) — 이 날 시행 중이던 판을 찾음",
     "  jo   : 조문 번호(예: 10, 10-2=제10조의2)   byl: 별표 번호(예: 4, 1-2=별표1의2)",
     "  q    : 그 판 안에서 낱말 검색(조문·별표 위치와 앞뒤 문장)",
@@ -275,7 +277,7 @@ function renderStd(out) {
 
 function render(out, format) {
   if (format !== "text") return JSON.stringify(out);
-  if (out.std) return renderStd(out);
+  if (out.std || out.adm) return renderStd(out);
   const L = [];
   if (out.versions) {
     L.push(`${FAMS[out.fam].name} ${KINDS[out.kind].name} — 개정 연혁 ${out.versions.length}건 (시행일 순)`);
@@ -388,6 +390,46 @@ async function handleStd(qy, send, fail) {
   return send(200, out, cache);
 }
 
+// ---------- 소방 행정규칙(훈령) — 주요법령 탭(v2.54.0) ----------
+//  ?adm=prevwork[&date=YYYY-MM-DD][&jo=29|&byl=1] → 기준일(기본 오늘)에 시행 중인 「예방소방업무처리규정」 조문·별표·목차
+const ADMS = { prevwork: { name: "예방소방업무처리규정" } };
+function pickAdmRow(x) {
+  const t = (v) => clean(Array.isArray(v) ? v[0] : v).trim();
+  return { name: t(x["행정규칙명"]).replace(/\s+/g, " "), seq: t(x["행정규칙일련번호"]), id: t(x["행정규칙ID"]), eff: t(x["시행일자"]), pub: t(x["발령일자"]), no: t(x["발령번호"]), kind: t(x["행정규칙종류"]), org: t(x["소관부처명"]), why: t(x["제개정구분명"]) };
+}
+/** 검색 결과 중 이름이 같고 기준일까지 시행된 판 가운데 가장 늦은 판 */
+function pickAdmCur(rows, name, date) {
+  let cur = null;
+  for (const v of rows) if (norm(v.name) === norm(name) && v.eff && v.eff <= date && (!cur || v.eff > cur.eff || (v.eff === cur.eff && v.pub > cur.pub))) cur = v;
+  return cur;
+}
+async function handleAdm(qy, send, fail) {
+  const a = ADMS[qy.adm];
+  if (!a) return fail(400, `adm을 확인하십시오: ${Object.entries(ADMS).map(([k, v]) => `${k}=${v.name}`).join(", ")}`);
+  const today = toYmd(new Date(Date.now() + 9 * 3600 * 1000).toISOString());
+  const date = toYmd(qy.date) || today;
+  const j = await lawJson("lawSearch.do", { target: "admrul", query: a.name, nw: "2", sort: "efdes", display: "100" }, 15000);
+  const rows = arr((j.AdmRulSearch || {}).admrul).map(pickAdmRow);
+  const cur = pickAdmCur(rows, a.name, date);
+  if (!cur) return fail(404, `${dash(date)}에 시행 중이던 「${a.name}」을(를) 찾지 못했습니다.`);
+  const d = await fsc.loadAdm(cur.seq);
+  const out = { ok: true, adm: qy.adm, date, ver: cur, next: null, link: fsc.admLink(cur), notes: [] };
+  if (qy.jo) {
+    const k = normNo(qy.jo);
+    const art = d.arts.find((x) => !x.head && x.k === k);
+    if (!art) return fail(404, `이 판에 ${joLabel(k)}가 없습니다(목차 확인).`, { ver: cur });
+    out.art = art;
+  } else if (qy.byl) {
+    const k = normNo(qy.byl);
+    const byl = d.byls.find((b) => b.k === k);
+    if (!byl) return fail(404, `이 판에 별표 ${noLabel(k)}가 없습니다(목차 확인).`, { ver: cur });
+    out.byl = byl;
+  } else {
+    out.toc = { arts: d.arts.map(({ k, label, head }) => ({ k, label, head })), byls: d.byls.map((b) => ({ k: b.k, title: b.title, hasText: !!b.text })), files: d.files || [] };
+  }
+  return send(200, out, "public, s-maxage=86400, stale-while-revalidate=604800");
+}
+
 // ---------- 용어 정의(v2.48.0) — 현행 법령·화재안전성능기준의 「정의」 조문 모음 ----------
 //  ?defs=fire|prevent|work|basic|multi|haz|build&format=json → 그 계열 법률·시행령·시행규칙의 정의 조문
 //  ?defs=std&page=N&format=json → 화재안전성능기준(NFPC) 6개씩
@@ -445,7 +487,7 @@ module.exports = async (req, res) => {
   };
   const fail = (code, msg, extra) => send(code, format === "text" ? `오류: ${msg}\n\n${usageText()}` : { ok: false, error: msg, ...(extra || {}) });
 
-  if (!qy.fam && !qy.list && !qy.std && !qy.defs) return send(200, format === "json" ? JSON.stringify({ ok: true, usage: usageText(), fams: Object.fromEntries(Object.entries(FAMS).map(([k, f]) => [k, { name: f.name, note: f.note }])), stds: fsc.STDS }) : usageText(), "public, s-maxage=86400");
+  if (!qy.fam && !qy.list && !qy.std && !qy.defs && !qy.adm) return send(200, format === "json" ? JSON.stringify({ ok: true, usage: usageText(), fams: Object.fromEntries(Object.entries(FAMS).map(([k, f]) => [k, { name: f.name, note: f.note }])), stds: fsc.STDS }) : usageText(), "public, s-maxage=86400");
   const fam = FAMS[qy.fam] ? qy.fam : "fire";
   const kind = KINDS[qy.kind] ? qy.kind : "dec";
   if (!oc()) return fail(503, "서버에 법제처 인증값(LAW_OC)이 설정되지 않았습니다.");
@@ -453,6 +495,7 @@ module.exports = async (req, res) => {
   try {
     if (qy.defs) return await handleDefs(qy, send, fail);
     if (qy.std) return await handleStd(qy, send, fail);
+    if (qy.adm) return await handleAdm(qy, send, fail);
     if (qy.list) {
       const versions = await listAll(fam, kind);
       return send(200, { ok: true, fam, kind, versions }, "public, s-maxage=86400, stale-while-revalidate=604800");
@@ -490,4 +533,4 @@ module.exports = async (req, res) => {
     return fail(502, `법제처 응답을 받지 못했습니다(${e.message}).`, e.keys ? { keys: e.keys } : undefined);
   }
 };
-module.exports._t = { matches, toYmd, normNo, parseLaw, render, snippets, absLink, usageText, shapeOf, FAMS, fsc };
+module.exports._t = { matches, toYmd, normNo, parseLaw, render, snippets, absLink, usageText, shapeOf, FAMS, fsc, ADMS, pickAdmRow, pickAdmCur };

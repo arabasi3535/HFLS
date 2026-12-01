@@ -35,6 +35,15 @@ export function openingRow(row) {
  *  floor: { level, area, doors: [row], windows: [row] }  — 문은 1층만 입력
  *  무창층 = 요건을 갖춘 개구부 면적 합계 ≤ 바닥면적 × 1/30
  */
+/** 개구부 면적 직접 입력 — 「면적*개수」(예: 2.4*3, 2.4×3) 허용. 숫자가 아니면 null (v2.54.0) */
+export function areaVal(v) {
+  const t = String(v == null ? "" : v).replace(/\s+/g, "").replace(/[×xX]/g, "*");
+  if (!t) return null;
+  const parts = t.split("*");
+  if (parts.length > 2 || parts.some((p) => !/^\d*\.?\d+$/.test(p))) return null;
+  return parts.reduce((a, p) => a * parseFloat(p), 1);
+}
+
 export function windowlessFloor(floor) {
   const area = n(floor.area);
   // 지하층은 무창층 판정 대상이 아님(시행령 제2조제1호 "지상층 중") — 지하층으로 분류
@@ -42,7 +51,7 @@ export function windowlessFloor(floor) {
   const doors = (floor.level === 1 ? floor.doors || [] : []).map((r) => ({ ...r, ...openingRow(r) }));
   const windows = (floor.windows || []).map((r) => ({ ...r, ...openingRow(r) }));
   // 면적 직접 입력(세움터 등에서 확인한 유효 개구부 면적, ㎡) — 0·빈칸·음수는 무시
-  const directRaw = (floor.areas || []).map((v) => n(v)).filter((v) => v !== null && v > 0).reduce((s, v) => s + v, 0);
+  const directRaw = (floor.areas || []).map(areaVal).filter((v) => v !== null && v > 0).reduce((s, v) => s + v, 0);
   const direct = r2(directRaw);
   const sumRaw = [...doors, ...windows].filter((r) => r.counted).reduce((s, r) => s + r.raw, 0) + directRaw;
   const sum = r2(sumRaw);

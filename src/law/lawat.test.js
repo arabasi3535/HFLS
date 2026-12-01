@@ -83,6 +83,17 @@ test("법령명 계열 판별 — 명칭 변경·띄어쓰기·가운뎃점 무�
   expect(matches("prevent", "law", "화재의 예방 및 안전관리에 관한 법률")).toBe(true);
 });
 
+test("주요법령(v2.54.0) — 피난·방화구조 규칙 계열, 행정규칙 현행 판 고르기", () => {
+  const { matches, pickAdmRow, pickAdmCur } = api._t;
+  expect(matches("evac", "law", "건축물의 피난ㆍ방화구조 등의 기준에 관한 규칙")).toBe(true);
+  expect(matches("evac", "law", "건축물의 설비기준 등에 관한 규칙")).toBe(false);
+  const row = (name, seq, eff, pub) => pickAdmRow({ 행정규칙명: name, 행정규칙일련번호: seq, 행정규칙ID: "9", 시행일자: eff, 발령일자: pub, 발령번호: "1", 행정규칙종류: "훈령", 소관부처명: "소방청", 제개정구분명: "일부개정" });
+  const rows = [row("예방소방업무처리규정", "1", "20240101", "20231220"), row("예방소방업무처리규정", "2", "20260301", "20260220"), row("예방소방업무처리규정", "3", "20270101", "20261201"), row("예방소방업무처리 지침", "4", "20260501", "20260501")];
+  expect(pickAdmCur(rows, "예방소방업무처리규정", "20261201").seq).toBe("2");
+  expect(pickAdmCur(rows, "예방소방업무처리규정", "20250101").seq).toBe("1");
+  expect(pickAdmCur(rows, "예방소방업무처리규정", "20200101")).toBe(null);
+});
+
 test("번호·날짜 정규화", () => {
   const { normNo, toYmd } = api._t;
   expect(normNo("제10조의2")).toBe("10-2");

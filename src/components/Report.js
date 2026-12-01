@@ -157,6 +157,8 @@ export default function Report({ rv, sv, onMakeReport, mode, adminMode, sel: sel
   const volOn = sel.vol;
   const oldOn = existing ? NO_OLD : sel.old || NO_OLD; // (v2.51.0) 신축 — 기존 시설을 그대로 쓰는 설비
   const setOldOn = upd("old");
+  const memo = String(sel.memo || ""); // (v2.54.0) 담당자 의견 — 요약본에 인쇄
+  const setMemo = (v) => setSel((p) => ({ ...EMPTY_SEL, ...(p || {}), memo: v }));
   const [volOpen0] = useState(() => Object.values(volOn || {}).some(Boolean)); // 자진 설비를 이미 고른 경우만 펼친 채 시작
 
   const { hist } = rv;
@@ -691,6 +693,22 @@ export default function Report({ rv, sv, onMakeReport, mode, adminMode, sel: sel
             </div>
           ))}
           <div className="dp-ver">기준 시행일: {dpStds.map((k) => `NFTC ${k} ${DP_VER[k]}`).join(" · ")}</div>
+        </div>
+      )}
+
+      {/* (v2.54.0) 담당자 의견 — 도면 검토 포인트 바로 아래, 요약본·상세본 모두 인쇄 */}
+      {!existing && (
+        <div className="memo no-print">
+          <label className="memo-h" htmlFor="rep-memo">
+            담당자 의견 <small>입력하면 요약본에 인쇄</small>
+          </label>
+          <textarea id="rep-memo" rows={3} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="검토 의견, 보완 요청 사항, 협의 내용 등" />
+        </div>
+      )}
+      {!existing && memo.trim() && (
+        <div className="memo-print print-only">
+          <div className="dp-ph">담당자 의견</div>
+          <div className="memo-txt">{memo.trim()}</div>
         </div>
       )}
 

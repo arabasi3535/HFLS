@@ -589,6 +589,9 @@ select.w-big { font-size: 15px; padding: 11px 12px; font-weight: 600; }
 .tl-direct-act b { color: var(--ink); }
 .tl-direct-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
 .tl-direct-grid input { width: 100%; min-width: 0; text-align: right; }
+.tl-direct-grid input.tl-mul { color: var(--accent); }
+.tl-direct-grid input.tl-bad { border-color: #d92d20; background: #fef3f2; }
+.tl-op-h .tl-hint { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 4px; }
 @media (max-width: 600px) { .tl-direct-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .tl-direct .tl-op-h small { display: block; margin-left: 0; } }
 .tl-op-row.off .tl-num { color: var(--muted); text-decoration: line-through; }
 .tl-num { font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -1510,5 +1513,52 @@ details.olds[open] > summary { margin-bottom: 8px; }
 .dp-print .dp-ph { font-weight: 800; border-bottom: 1px solid #999; margin-bottom: 4px; }
 .dp-print .dp-pl { margin: 2px 0; line-height: 1.5; }
 @media print { .dp-print { break-inside: avoid-page; } }
+.memo { margin: 12px 0 4px; }
+.memo-h { display: block; font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+.memo-h small { font-weight: 400; color: var(--muted); margin-left: 4px; }
+.memo textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--line2); border-radius: 8px; resize: vertical; background: var(--panel); color: var(--ink); }
+.memo-print { margin-top: 8px; font-size: 10.5pt; break-inside: avoid-page; }
+.memo-print .dp-ph { font-weight: 800; border-bottom: 1px solid #999; margin-bottom: 4px; }
+.memo-print .memo-txt { white-space: pre-wrap; line-height: 1.6; }
 /* v2.52.3 제작자 정보 — 앱 내려받기 */
 .pf-dl span { font-size: 11.5px; font-weight: 700; border: 1px solid currentColor; border-radius: 6px; padding: 0 6px; margin-left: 4px; white-space: nowrap; }
+
+/* 주요법령(관리자, v2.54.0) */
+.kl-note { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+.kl-body { display: grid; grid-template-columns: minmax(240px, 340px) 1fr; gap: 12px; align-items: start; }
+.kl-list { background: var(--panel); border: 1px solid var(--line2); border-radius: 12px; padding: 8px 12px; max-height: 78vh; overflow: auto; position: sticky; top: 8px; }
+.kl-list h4 { margin: 10px 0 4px; font-size: 13px; color: var(--accent); }
+.kl-list ul { list-style: none; margin: 0; padding: 0; }
+.kl-list li button { font: inherit; font-size: 13px; text-align: left; width: 100%; border: 0; background: none; color: var(--ink); padding: 5px 6px; border-radius: 6px; cursor: pointer; }
+.kl-list li button:hover { background: var(--line2); }
+.kl-list li button.on { background: var(--accent); color: #fff; }
+.kl-view { background: var(--panel); border: 1px solid var(--line2); border-radius: 12px; padding: 12px 14px; min-height: 200px; min-width: 0; }
+.kl-err { color: #b42318; font-size: 14px; padding: 8px 0; }
+.kl-toc h5 { margin: 12px 0 4px; font-size: 13px; color: var(--muted); }
+.kl-toc ul { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: 16px; }
+.kl-toc li { break-inside: avoid; }
+.kl-toc li button { font: inherit; font-size: 13px; text-align: left; width: 100%; border: 0; background: none; color: var(--ink); padding: 3px 6px; border-radius: 6px; cursor: pointer; }
+.kl-toc li button:hover { background: var(--line2); }
+.kl-toc li.lh-head { font-size: 12px; font-weight: 700; color: var(--accent); padding: 6px 6px 2px; }
+@media (max-width: 760px) {
+  .kl-body { grid-template-columns: 1fr; }
+  .kl-list { position: static; max-height: none; }
+  .kl-toc ul { columns: 1; }
+}
+
+/* 특수가연물 배수 판정(v2.54.0) */
+.cb-opt { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: end; margin-bottom: 10px; }
+.cb-opt .w-field { min-width: 160px; }
+.cb-top { font-size: 13px; font-weight: 400; color: var(--muted); }
+.tl-steps li.cb-sum { color: var(--muted); list-style: none; margin-left: -1em; }
+.cb-rules { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line2); font-size: 14px; }
+.cb-rules ul { margin: 6px 0 0; padding-left: 18px; }
+.cb-rules li { margin: 3px 0; }
+.cb-rules small { color: var(--muted); }
+.cb-at { display: inline-block; min-width: 76px; font-weight: 700; color: var(--accent); }
+.cb-none, .cb-next { margin-top: 6px; color: var(--muted); font-size: 13px; }
+.cb-pile { margin-top: 10px; }
+.cb-pile-h { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.cb-pile-h small { color: var(--muted); }
+.cb-pile ul { margin: 8px 0 0; padding-left: 18px; font-size: 14px; }
+.cb-pile li { margin: 3px 0; }

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import PumpCalc from "./PumpCalc";
 import HazmatCalc from "./HazmatCalc";
+import CombustibleCalc from "./CombustibleCalc";
 import AcademyCalc, { newUnit } from "./AcademyCalc";
-import { windowlessFloor, occupancy, OCC_TYPES } from "../law/tools";
+import { windowlessFloor, occupancy, OCC_TYPES, areaVal } from "../law/tools";
 
 // ============================================================
-// 보조 계산기 탭 — 무창층 판정 · 수용인원 산정 · 소화펌프 용량 산정 · 위험물 지정수량 배수 판정 · 학원 다중이용업소 판단
+// 보조 계산기 탭 — 무창층 판정 · 수용인원 산정 · 특수가연물 배수 판정 · 소화펌프 용량 산정 · 위험물 지정수량 배수 판정 · 학원 다중이용업소 판단
 // ============================================================
 
 const KEY = "hfls_tools_v1";
@@ -37,7 +38,9 @@ function AreaInputs({ values, direct, auto = [], onChange }) {
   return (
     <div className="tl-op tl-direct">
       <div className="tl-op-h">
-        <span>개구부 면적 입력(㎡)</span>
+        <span>
+          개구부 면적 입력(㎡) <small className="tl-hint">면적*개수 가능(예: 2.4*3)</small>
+        </span>
         <span className="tl-direct-act">
           <b>{fmt(direct + autoSum)}㎡</b>
           <button type="button" className="w-link" onClick={() => onChange([...vals, ...areaRow()])}>
@@ -54,18 +57,24 @@ function AreaInputs({ values, direct, auto = [], onChange }) {
         {auto.map((a, i) => (
           <input key={`a${i}`} className="tl-auto" type="text" readOnly value={fmt(a.area)} title={`개구부 면적 계산 — ${a.label}`} aria-label={`계산된 개구부 면적 ${i + 1}`} />
         ))}
-        {vals.map((v, i) => (
-          <input
-            key={i}
-            type="number"
-            inputMode="decimal"
-            value={v}
-            aria-label={`개구부 면적 ${i + 1}`}
-            onFocus={(e) => e.target.select()}
-            onChange={(e) => set(i, e.target.value)}
-            onBlur={(e) => e.target.value === "" && set(i, "0")}
-          />
-        ))}
+        {vals.map((v, i) => {
+          const val = areaVal(v);
+          const bad = String(v).trim() !== "" && val === null;
+          return (
+            <input
+              key={i}
+              type="text"
+              inputMode="decimal"
+              value={v}
+              className={bad ? "tl-bad" : String(v).includes("*") || /[×xX]/.test(String(v)) ? "tl-mul" : ""}
+              title={bad ? "숫자 또는 면적*개수로 입력" : val !== null && /[*×xX]/.test(String(v)) ? `= ${fmt(val)}㎡` : ""}
+              aria-label={`개구부 면적 ${i + 1}`}
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => set(i, e.target.value)}
+              onBlur={(e) => e.target.value === "" && set(i, "0")}
+            />
+          );
+        })}
       </div>
     </div>
   );
@@ -355,6 +364,7 @@ function Pump() {
 const SUBS = [
   ["windowless", "무창층 판정"],
   ["occ", "수용인원 산정"],
+  ["cb", "특수가연물 배수 판정"],
   ["haz", "위험물 지정수량 배수 판정"],
   ["academy", "학원 다중이용업소 판단"],
   ["pump", "소화펌프 용량 산정"],
@@ -385,6 +395,7 @@ export default function Tools({ link, onApply }) {
   const [wl, setWl] = part("windowless");
   const [oc, setOc] = part("occ");
   const [hz, setHz] = part("haz");
+  const [cb, setCb] = part("cb");
   const [ac, setAc] = part("academy");
   const toAcademy = (area, excl) => {
     const floors = ac.floors && ac.floors.length ? ac.floors : [{ id: "f0", name: "1층", fireFloor: false, units: [] }];
@@ -405,6 +416,7 @@ export default function Tools({ link, onApply }) {
       </nav>
       {sub === "windowless" && <Windowless st={wl} setSt={setWl} onApply={onApply} />}
       {sub === "occ" && <Occupancy st={oc} setSt={setOc} onToAcademy={toAcademy} onApply={onApply} />}
+      {sub === "cb" && <CombustibleCalc st={cb} setSt={setCb} />}
       {sub === "haz" && <HazmatCalc st={hz} setSt={setHz} />}
       {sub === "academy" && <AcademyCalc st={ac} setSt={setAc} />}
       {/* 펌프 계산기는 한 번 연 뒤에는 다른 계산기로 바꿔도 입력값 유지 */}

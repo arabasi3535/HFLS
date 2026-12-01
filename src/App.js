@@ -4,6 +4,7 @@ import Wizard, { EMPTY } from "./components/Wizard";
 import Report from "./components/Report";
 import FileBar from "./components/FileBar";
 import { loadStats, adminAuth } from "./lib/remote";
+import KeyLawsTab from "./components/KeyLawsTab";
 import LawWatchBar from "./components/LawWatch";
 import PhoneInstall from "./components/PhoneInstall";
 import { loadInspSub } from "./components/inspectSub";
@@ -237,7 +238,7 @@ export default function App() {
     if (adminMode) {
       setAdminMode(false);
       setAdminPw("");
-      if (tab === "rules" || tab === "reports") setTab("new");
+      if (tab === "rules" || tab === "reports" || tab === "laws") setTab("new");
       return;
     }
     const pw = window.prompt("관리자 비밀번호");
@@ -268,6 +269,7 @@ export default function App() {
     ["guide", "사용 안내"],
     ...(adminMode
       ? [
+          ["laws", "주요법령"],
           ["rules", "규칙·검증"],
           ["reports", "오류 신고함"],
         ]
@@ -315,7 +317,7 @@ export default function App() {
         </div>
         <nav className="tabs">
           {tabs.map(([k, l]) => (
-            <button key={k} className={`${tab === k ? "on" : ""} ${k === "rules" || k === "reports" ? "adm" : ""}`} onClick={() => setTab(k)}>
+            <button key={k} className={`${tab === k ? "on" : ""} ${k === "rules" || k === "reports" || k === "laws" ? "adm" : ""}`} onClick={() => setTab(k)}>
               {l}
             </button>
           ))}
@@ -447,6 +449,7 @@ export default function App() {
         )}
         <Suspense fallback={<div className="empty">불러오는 중…</div>}>
           {tab === "guide" && <GuideTab adminMode={adminMode} />}
+          {adminMode && tab === "laws" && <KeyLawsTab />}
           {adminMode && tab === "rules" && <RulesTab adminMode={adminMode} overrides={overrides} setOverrides={setOverrides} />}
           {adminMode && tab === "reports" && (
             <ReportsTab
