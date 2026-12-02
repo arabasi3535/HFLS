@@ -37,7 +37,7 @@ export const PROFILE = {
       items: [
         { t: "초과근무계산기(v2611)", dl: "/docs/apps/overtime-calc-v2611.html", file: "초과근무계산기(v2611).html" },
         { t: "출장여비 엑셀 변환기(v2611)", dl: "/docs/apps/travel-expense-v2611.html", file: "출장여비 엑셀 변환기(v2611).html" },
-        { t: "초과근무 급식비 변환기(v2611)", dl: "/docs/apps/meal-allowance-v2611.html", file: "초과근무 급식비 변환기(v2611).html" },
+        { t: "초과근무 급식비 변환기(v2612)", dl: "/docs/apps/meal-allowance-v2612.html", file: "초과근무 급식비 변환기(v2612).html" },
         { t: "다이사이 점수 기록", url: "https://arabasi3535.github.io/daesai-tracker/" },
       ],
       empty: "",
