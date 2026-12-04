@@ -1,4 +1,4 @@
-import { ROWS_L, ROWS_R, ROWS_M_L, ROWS_M_R, rowState, mRowState, defects, DEFECT_CATS, stationFor, daysInclusive } from "../law/report";
+import { ROWS_L, ROWS_R, ROWS_M_L, ROWS_M_R, rowState, mRowState, defects, DEFECT_CATS, stationFor, daysInclusive, CONTRACT_FROM } from "../law/report";
 
 // ============================================================
 // 출력용 서식 — [별지 제9호서식] 소방시설등 자체점검 실시결과 보고서(작동점검, 관계인) + [별지 제10호서식] 이행계획서
@@ -360,9 +360,16 @@ export default function ReportForm({ rep }) {
             <tr>
               <td>관계인이 소방본부장 또는 소방서장에게 제출</td>
               <td>
-                1. 점검인력 배치확인서(소방시설관리업자가 점검한 경우에만 제출합니다) 1부
+                {/* 2027.3.5. 이후 실시한 점검: 행정안전부령 제656호(2026.12.4.) 부칙 제1조 단서·제2조 — 1호 문구 변경, 3호 계약서 신설 */}
+                {rep.from && rep.from >= CONTRACT_FROM ? "1. 점검인력 배치확인서" : "1. 점검인력 배치확인서(소방시설관리업자가 점검한 경우에만 제출합니다) 1부"}
                 <br />
                 2. 별지 제10호서식의 소방시설등의 자체점검 결과 이행계획서{defs.length ? " 1부" : "(불량 사항이 있는 경우)"}
+                {rep.from && rep.from >= CONTRACT_FROM && (
+                  <>
+                    <br />
+                    3. 소방시설등 자체점검계약서(별표 3에 따른 종합점검 또는 작동점검에 대한 계약금액이 각각 구분하여 표기된 것이어야 하며, 관계인이 소방시설관리업자와 「화재의 예방 및 안전관리에 관한 법률」 제25조에 따른 소방안전관리업무의 대행에 대하여도 일괄하여 계약을 체결한 경우에는 해당 계약금액도 구분하여 표기된 것이어야 합니다)
+                  </>
+                )}
               </td>
             </tr>
           </tbody>

@@ -43,6 +43,7 @@ function lawFetch(url) {
   expect(p.OC).toBe("secret");
   let body;
   if (u.pathname.endsWith("lawSearch.do")) {
+    if (p.target === "eflaw") expect(p.nw).toBe("1,2,3"); // 연혁+시행예정+현행 명시(2026.12. 실서버 기본값이 현행만)
     const [a, b] = (p.efYd || "00000000~99999999").split("~");
     let list = V.filter((v) => v[0].includes(p.query) && v[2] >= a && v[2] <= b);
     list.sort((x, y) => (p.sort === "efdes" ? (x[2] < y[2] ? 1 : -1) : x[2] < y[2] ? -1 : 1));

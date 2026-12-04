@@ -139,8 +139,9 @@ const pick = (x) => ({
   why: txt(x["제개정구분명"]),
 });
 const later_ = (a, b) => (a.eff !== b.eff ? a.eff > b.eff : a.pub !== b.pub ? a.pub > b.pub : +a.mst > +b.mst);
+// nw: 1 연혁, 2 시행예정, 3 현행 — 설명서상 기본값은 「전체」이나 2026.12. 실서버가 현행만 돌려줘(목록 1건) 옛 기준일 조회가 모두 실패 → 명시
 async function search(q, efYd, sort, page) {
-  const j = await lawJson("lawSearch.do", { target: "eflaw", query: q, efYd, sort, display: "100", page: String(page) });
+  const j = await lawJson("lawSearch.do", { target: "eflaw", query: q, nw: "1,2,3", efYd, sort, display: "100", page: String(page) });
   const ls = j.LawSearch || {};
   return { list: arr(ls.law), total: +ls.totalCnt || 0 };
 }

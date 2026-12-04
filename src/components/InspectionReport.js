@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ReportForm from "./ReportForm";
 import StaffingCalc from "./StaffingCalc";
 import FileBar from "./FileBar";
-import { ROWS_L, ROWS_R, ROWS_M_L, ROWS_M_R, rowItems, defectText, emptyReport, applySeed, missingFields, stationFor, stationInfo, defects, daysInclusive, todayStr, VARIANTS, QUALS_OWNER, QUALS_PRO, mainQualWarn, MULTI } from "../law/report";
+import { ROWS_L, ROWS_R, ROWS_M_L, ROWS_M_R, rowItems, defectText, emptyReport, applySeed, missingFields, stationFor, stationInfo, defects, daysInclusive, todayStr, VARIANTS, QUALS_OWNER, QUALS_PRO, mainQualWarn, MULTI, CONTRACT_FROM } from "../law/report";
 
 // ============================================================
 // 자체점검 실시결과 보고서 작성기 — variant: owner(관계인 작동점검) · mgmt(관리업 작동점검) · compFirst(최초점검) · comp(그 밖의 종합점검)
@@ -784,7 +784,7 @@ export default function InspectionReport({ variant = "owner", seed, onGoExisting
           </div>
           {pro && (
             <div className="w-hint">
-              첨부: 관계인에게는 소방시설등 점검표(고시 별지 제4호서식), 관계인이 소방서에 보고할 때는 {rep.checker === "mgmt" ? "점검인력 배치확인서와 " : ""}불량 시 이행계획서(별지 제10호서식)를 함께 냅니다.
+              첨부: 관계인에게는 소방시설등 점검표(고시 별지 제4호서식), 관계인이 소방서에 보고할 때는 {rep.checker === "mgmt" ? (rep.from && rep.from >= CONTRACT_FROM ? "점검인력 배치확인서·자체점검 계약서(2027.3.5. 이후 점검 — 시행규칙 제23조제2항제3호)와 " : "점검인력 배치확인서와 ") : ""}불량 시 이행계획서(별지 제10호서식)를 함께 냅니다.
             </div>
           )}
           <div className="w-hint">입력 내용은 이 기기에만 저장 · 출력 후 서명(날인)</div>

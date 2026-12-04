@@ -345,3 +345,6 @@ export function missingFields(rep) {
   if (rep.email.agree && !rep.email.addr.trim()) m.push("전자우편 주소");
   return m;
 }
+
+/** 자체점검 계약서 첨부 시작 — 소방시설법 시행규칙(행정안전부령 제656호, 2026.12.4.) 부칙 제1조 단서(공포 후 3개월)·제2조(그 뒤 실시한 점검부터) */
+export const CONTRACT_FROM = "2027-03-05";
