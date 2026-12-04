@@ -255,7 +255,7 @@ export function toExisting(data, title, EMPTY) {
     if (date < D.P92) notes.push("1992.7.28. 이전 허가는 판정을 지원하지 않습니다(참고값).");
   }
   const pms = (data.pms || []).filter((p) => /증축|용도변경|대수선|개축|재축/.test(p.archGb));
-  if (pms.length) notes.push(`증축·용도변경 등 인허가 ${pms.length}건 — 입력은 현재 대장(변경 후) 기준입니다. 변경 시점별 기준은 이력 표를 보고 판단하십시오.`);
+  if (pms.length) notes.push(`이 지번에 증축·용도변경 등 인허가 ${pms.length}건이 있습니다(동 구분 없음 — 고른 건축물의 것인지 이력 표에서 확인). 입력은 현재 대장(변경 후) 기준입니다.`);
   if (parkAll && use !== "parking") notes.push(`층별개요의 주차장 ${r2(parkAll)}㎡(지하 ${r2(parkUg)}㎡)를 「건물 내부 차고·주차장」에 넣었습니다 — 기계식·옥상 주차는 따로 확인하십시오.`);
 
   const f = {};

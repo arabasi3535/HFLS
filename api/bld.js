@@ -85,7 +85,7 @@ async function hubAll(svc, op, loc) {
     const p = new URLSearchParams({ serviceKey: bldKey(), ...loc, _type: "json", numOfRows: "100", pageNo: String(page) });
     const url = `${HUB}/${svc}/${op}?${p.toString()}`;
     let { status, text } = await getText(url);
-    if (status >= 500) ({ status, text } = await getText(url)); // 포털 일시 오류 — 한 번 다시
+    if (status >= 500 || !String(text || "").trim()) ({ status, text } = await getText(url)); // 포털 일시 오류·빈 응답 — 한 번 다시
     if (status >= 500) throw new Error(`포털 응답 ${status}`);
     const r = parseHub(text);
     total = r.total;
@@ -98,6 +98,7 @@ async function hubAll(svc, op, loc) {
 // ---------- 필드 고르기(개인 정보 없음) ----------
 const titleOf = (x) => ({
   pk: s(x.mgmBldrgstPk),
+  loc: { sigunguCd: s(x.sigunguCd), bjdongCd: s(x.bjdongCd), platGbCd: s(x.platGbCd) || "0", bun: s(x.bun), ji: s(x.ji) },
   regstrGb: s(x.regstrGbCdNm), // 일반·집합
   regstrKind: s(x.regstrKindCdNm), // 일반건축물·표제부·총괄표제부
   mainAtch: s(x.mainAtchGbCdNm), // 주건축물·부속건축물
@@ -153,9 +154,11 @@ const floorOf = (x) => ({
   area: num(x.area),
   exct: s(x.areaExctYn) === "1" || s(x.areaExctYn).toUpperCase() === "Y",
 });
+// 건축구분코드(건축HUB 용어 설명 — 건축인허가 층별개요)
+const ARCH_GB = { "0100": "신축", "0200": "증축", "0300": "개축", "0400": "재축", "0500": "이전", "0600": "대수선", "0700": "용도변경", "0800": "발코니구조변경", "2000": "허가·신고사항 변경", "3000": "가설건축물 축조" };
 const pmsOf = (x) => ({
   pk: s(x.mgmPmsrgstPk),
-  archGb: s(x.archGbCdNm), // 신축·증축·개축·재축·대수선·용도변경 …
+  archGb: s(x.archGbCdNm) || ARCH_GB[s(x.archGbCd)] || (s(x.archGbCd) ? `코드 ${s(x.archGbCd)}` : ""), // 신축·증축·개축·재축·대수선·용도변경 …
   archGbCd: s(x.archGbCd),
   bldNm: s(x.bldNm),
   mainPurps: s(x.mainPurpsCdNm),
@@ -239,11 +242,26 @@ async function bld(qy, debug) {
     return { ok: true, debug: { title: k(ti), recap: k(re), floor: k(fl), pms: k(pm) } };
   }
   const titles = ti.value.items.map(titleOf);
+  const recap = re.status === "fulfilled" && re.value.items.length ? recapOf(re.value.items[0]) : null;
+  // 총괄표제부의 주건축물 수보다 적게 나오면 같은 번지의 다른 지(부속지번 등)에서 찾아봄
+  let others = [];
+  const mains = titles.filter((t) => !/부속/.test(t.mainAtch)).length;
+  if (recap && recap.mainBldCnt > mains) {
+    try {
+      const { ji, ...noJi } = loc; // eslint-disable-line no-unused-vars
+      const r = await hubAll("BldRgstHubService", "getBrTitleInfo", noJi);
+      const have = new Set(titles.map((t) => t.pk));
+      others = r.items.map(titleOf).filter((t) => t.pk && !have.has(t.pk)).slice(0, 40);
+    } catch (e) {
+      others = [];
+    }
+  }
   const out = {
     ok: true,
     loc,
     titles,
-    recap: re.status === "fulfilled" && re.value.items.length ? recapOf(re.value.items[0]) : null,
+    recap,
+    others,
     floors: fl.status === "fulfilled" ? fl.value.items.map(floorOf) : [],
     floorErr: fl.status === "rejected" ? fl.reason.message : "",
     pms: pm.status === "fulfilled" ? pm.value.items.map(pmsOf).sort((a, b) => (a.pmsDay < b.pmsDay ? -1 : a.pmsDay > b.pmsDay ? 1 : 0)) : [],

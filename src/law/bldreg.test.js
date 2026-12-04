@@ -61,6 +61,7 @@ test("근생 + 업무 → 복합건축물, 층별 용도(한 층 두 용도는 �
   expect(r.input.floors.find((f) => f.level === 2).mix).toEqual([{ use: "neigh", area: "" }]);
   expect(r.notes.join(" ")).toMatch(/제30호가목/);
   expect(r.notes.join(" ")).toMatch(/증축·용도변경 등 인허가 1건/);
+  expect(r.notes.join(" ")).toMatch(/동 구분 없음/);
 });
 
 test("근생 + 다가구주택 → 주택 겸용 복합건축물(제30호나목), 층별 용도 칸은 쓰지 않음", () => {
@@ -114,7 +115,10 @@ describe("api/bld", () => {
       expect(u.searchParams.get("serviceKey")).toBe("A+B/C==");
       const op = u.pathname.split("/").pop();
       if (process.env.HUB_FAIL === op) return Promise.resolve({ status: 200, text: () => Promise.resolve("<OpenAPI_ServiceResponse><cmmMsgHeader><returnAuthMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR</returnAuthMsg></cmmMsgHeader></OpenAPI_ServiceResponse>") });
-      const items = hubItems[op] || [];
+      let items = hubItems[op] || [];
+      if (process.env.HUB_SHORT && op === "getBrRecapTitleInfo") items = [{ mgmBldrgstPk: "R", mainBldCnt: "2", atchBldCnt: "0", totArea: "5000" }];
+      if (process.env.HUB_SHORT && op === "getBrTitleInfo" && !u.searchParams.has("ji")) items = [...items, { mgmBldrgstPk: "2", mainPurpsCdNm: "업무시설", totArea: "3800", bun: "0012", ji: "0004", sigunguCd: "47170", bjdongCd: "10300", platGbCd: "0" }];
+      if (op === "getApBasisOulnInfo" && process.env.HUB_SHORT) items = [...items, { mgmPmsrgstPk: "7", archGbCd: "3000", archPmsDay: "20200101" }];
       body = { response: { header: { resultCode: "00", resultMsg: "NORMAL SERVICE." }, body: { items: items.length ? { item: items.length === 1 ? items[0] : items } : "", totalCount: items.length } } };
     }
     return Promise.resolve({ status: 200, text: () => Promise.resolve(JSON.stringify(body)) });
@@ -123,6 +127,7 @@ describe("api/bld", () => {
     process.env.BLD_KEY = "A%2BB%2FC%3D%3D"; // Encoding 키를 넣어도 한 번만 인코딩
     process.env.JUSO_KEY = "JK";
     delete process.env.HUB_FAIL;
+    delete process.env.HUB_SHORT;
     delete process.env.KV_REST_API_URL;
     delete process.env.UPSTASH_REDIS_REST_URL;
     global.fetch = jest.fn(fakeFetch);
@@ -159,6 +164,16 @@ describe("api/bld", () => {
     r = await call({ op: "bld", sigunguCd: "47170", bjdongCd: "10300", bun: "12", ji: "3" });
     expect(r.code).toBe(502);
     expect(r.j.error).toMatch(/SERVICE_KEY_IS_NOT_REGISTERED/);
+  });
+
+  test("총괄표제부 주건축물 수보다 적으면 같은 번지의 다른 지번 건축물을 찾아 줌, 건축구분은 코드로도", async () => {
+    process.env.HUB_SHORT = "1";
+    const { j } = await call({ op: "bld", sigunguCd: "47170", bjdongCd: "10300", bun: "12", ji: "3" });
+    expect(j.recap.mainBldCnt).toBe(2);
+    expect(j.titles).toHaveLength(1);
+    expect(j.others).toHaveLength(1);
+    expect(j.others[0].loc).toEqual({ sigunguCd: "47170", bjdongCd: "10300", platGbCd: "0", bun: "0012", ji: "0004" });
+    expect(j.pms.find((p) => p.pk === "7").archGb).toBe("가설건축물 축조");
   });
 
   test("키 미설정·잘못된 입력", async () => {

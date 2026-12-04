@@ -41,6 +41,7 @@ export default function BldRegTab({ hasExisting, onApply }) {
   const [data, setData] = useState(saved.data || null);
   const [pk, setPk] = useState(saved.pk || ""); // 고른 동(표제부)
   const [busy, setBusy] = useState("");
+  const [pmsAll, setPmsAll] = useState(false); // 인허가 이력 — 신축·증축 등 외(가설건축물·허가사항 변경 등)도 보기
   const [err, setErr] = useState("");
 
   useEffect(() => {
@@ -66,6 +67,22 @@ export default function BldRegTab({ hasExisting, onApply }) {
     if (!r.list.length) setErr("검색 결과가 없습니다. 도로명(예: ○○로 12) 또는 지번(예: ○○동 123-4)으로 입력하십시오.");
   };
 
+  /** 초기화 — 검색어·결과·고른 동 모두 지움(기존 건축물 입력값은 그대로) */
+  const reset = () => {
+    setQ("");
+    setList(null);
+    setPick(null);
+    setData(null);
+    setPk("");
+    setErr("");
+    setPmsAll(false);
+    try {
+      localStorage.removeItem(KEY);
+    } catch (e) {
+      /* 저장 불가 환경 */
+    }
+  };
+
   const choose = async (a) => {
     setPick(a);
     setData(null);
@@ -82,6 +99,15 @@ export default function BldRegTab({ hasExisting, onApply }) {
   };
 
   const titles = data ? data.titles : [];
+  const others = (data && data.others) || [];
+  const mainCnt = titles.filter((t) => !/부속/.test(t.mainAtch)).length;
+  const short = data && data.recap && data.recap.mainBldCnt > mainCnt ? data.recap.mainBldCnt : 0;
+  const KEYGB = /신축|증축|개축|재축|이전|대수선|용도변경/;
+  const pmsMain = data ? data.pms.filter((p) => KEYGB.test(p.archGb)) : [];
+  const pmsEtc = data ? data.pms.filter((p) => !KEYGB.test(p.archGb)) : [];
+  /** 다른 지번의 건축물 → 그 지번으로 다시 조회 */
+  const goOther = (t) =>
+    choose({ road: t.newPlatPlc || t.platPlc, jibun: t.platPlc, bdNm: t.bldNm, sigunguCd: t.loc.sigunguCd, bjdongCd: t.loc.bjdongCd, platGbCd: t.loc.platGbCd || "0", bun: t.loc.bun, ji: t.loc.ji || "0000" });
   const title = data ? titles.find((t, i) => (t.pk || String(i)) === pk) || null : null;
   const conv = useMemo(() => (data && title ? toExisting(data, title, EMPTY) : null), [data, title]);
   const fl = data && title ? floorsOf(data, title) : [];
@@ -94,14 +120,13 @@ export default function BldRegTab({ hasExisting, onApply }) {
 
   return (
     <div className="br">
-      <div className="br-intro">
-        주소로 <b>건축물대장(국토교통부 건축HUB)</b>을 조회해 <b>기존 건축물</b> 산정에 바로 넣습니다. 자료는 세움터에서 <b>매월</b> 모은 것이라 최근 변경이 빠질 수 있습니다 — 최종 확인은 세움터 대장으로 하십시오.
-      </div>
-
       <form className="br-search" onSubmit={search}>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="도로명 또는 지번 주소 (예: 안동시 강남로 3 / 옥동 123-4)" maxLength={60} />
         <button type="submit" disabled={busy === "addr"}>
           {busy === "addr" ? "찾는 중…" : "주소 검색"}
+        </button>
+        <button type="button" className="br-reset" onClick={reset} disabled={!q && !list && !data}>
+          초기화
         </button>
       </form>
       {err && <div className="br-err">{err}</div>}
@@ -132,9 +157,16 @@ export default function BldRegTab({ hasExisting, onApply }) {
       )}
       {busy === "bld" && <div className="br-wait">건축물대장을 받는 중…</div>}
 
-      {data && titles.length > 1 && (
+      {data && (titles.length > 1 || others.length > 0 || short > 0) && (
         <div className="br-dongs">
-          <div className="br-h">동 선택 <small>— 이 대지에 대장이 {titles.length}개 있습니다{data.recap ? ` (총괄 연면적 ${fmt(data.recap.totArea)}㎡)` : ""}</small></div>
+          <div className="br-h">
+            건축물(동) 선택 <small>— 이 지번의 대장 {titles.length}개{data.recap ? ` · 총괄표제부: 주건축물 ${data.recap.mainBldCnt}동·부속 ${data.recap.atchBldCnt}동, 연면적 ${fmt(data.recap.totArea)}㎡` : ""}</small>
+          </div>
+          {short > 0 && (
+            <div className="br-warn">
+              총괄표제부에는 주건축물이 {short}동인데 이 지번에서는 {mainCnt}동만 찾았습니다. 나머지는 같은 대지의 다른 지번(부속지번)에 대장이 있을 수 있습니다{others.length ? " — 아래 「같은 번지의 다른 지번」에서 고르십시오" : " — 세움터에서 확인하십시오"}.
+            </div>
+          )}
           <div className="br-dong-list">
             {titles.map((t, i) => {
               const k = t.pk || String(i);
@@ -150,6 +182,20 @@ export default function BldRegTab({ hasExisting, onApply }) {
               );
             })}
           </div>
+          {others.length > 0 && (
+            <>
+              <div className="br-sub">같은 번지의 다른 지번 — 누르면 그 지번으로 다시 조회</div>
+              <div className="br-dong-list">
+                {others.map((t, i) => (
+                  <button key={t.pk || `o${i}`} type="button" className="other" onClick={() => goOther(t)}>
+                    <b>{t.bldNm || t.dongNm || "건축물"}{t.dongNm && t.bldNm ? ` ${t.dongNm}` : ""}</b>
+                    <span>{t.mainPurps}{t.etcPurps ? `(${t.etcPurps})` : ""}</span>
+                    <small>{(t.platPlc || "").replace(/^.*?(\S+동|\S+리|\S+가)\s/, "$1 ")} · {fmt(t.totArea)}㎡{/부속/.test(t.mainAtch) ? " · 부속" : ""}</small>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -219,9 +265,9 @@ export default function BldRegTab({ hasExisting, onApply }) {
           </section>
 
           <section className="br-card">
-            <div className="br-h">증축·용도변경 등 인허가 이력 <small>건축인허가 자료 — 세움터 전산화 이전 종이 대장 시기 이력은 빠질 수 있음</small></div>
+            <div className="br-h">증축·용도변경 등 인허가 이력 <small>이 지번 전체(동 구분 없음) · 건축인허가 자료 — 세움터 전산화 이전 이력은 빠질 수 있음</small></div>
             {data.pmsErr && <div className="br-err">인허가 자료를 받지 못했습니다: {data.pmsErr}</div>}
-            {data.pms.length ? (
+            {(pmsAll ? data.pms : pmsMain).length ? (
               <table className="br-tb">
                 <thead>
                   <tr>
@@ -234,7 +280,7 @@ export default function BldRegTab({ hasExisting, onApply }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.pms.map((p, i) => (
+                  {(pmsAll ? data.pms : pmsMain).map((p, i) => (
                     <tr key={p.pk || i} className={/증축|용도변경|대수선/.test(p.archGb) ? "br-chg" : ""}>
                       <td>{p.archGb || "-"}</td>
                       <td>{dt(p.pmsDay)}</td>
@@ -247,7 +293,12 @@ export default function BldRegTab({ hasExisting, onApply }) {
                 </tbody>
               </table>
             ) : (
-              !data.pmsErr && <div className="br-none">이 지번의 인허가 자료가 없습니다.</div>
+              !data.pmsErr && <div className="br-none">{data.pms.length ? "신축·증축·용도변경 등 이력이 없습니다." : "이 지번의 인허가 자료가 없습니다."}</div>
+            )}
+            {pmsEtc.length > 0 && (
+              <button type="button" className="br-link" onClick={() => setPmsAll((v) => !v)}>
+                {pmsAll ? "신축·증축·대수선·용도변경 등만 보기" : `그 밖의 인허가(가설건축물·허가사항 변경 등) ${pmsEtc.length}건도 보기`}
+              </button>
             )}
           </section>
 
