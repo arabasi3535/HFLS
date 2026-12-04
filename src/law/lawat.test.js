@@ -37,10 +37,23 @@ const DOC = (mst) => {
     },
   };
 };
+// 법령 연혁 목록(target=lsHistory) HTML 흉내 — 실제 표 모양은 실서버 확인 필요(머리줄 이름으로 칸을 찾음)
+const histHtml = (q) =>
+  `<html><body><div>총 ${V.length}건</div><table><thead><tr><th>순번</th><th>법령명</th><th>소관부처</th><th>제개정구분</th><th>법령종류</th><th>공포번호</th><th>공포일자</th><th>시행일자</th></tr></thead><tbody>` +
+  V.filter((v) => v[0].includes(q))
+    .map((v, i) => `<tr><td>${i + 1}</td><td><a href="/DRF/lawService.do?OC=secret&target=law&MST=${v[1]}&type=HTML&efYd=${v[2]}">${v[0]}</a></td><td>소방청</td><td>일부개정</td><td>${v[5]}</td><td>제 ${v[4]}호</td><td>${v[3].slice(0, 4)}. ${+v[3].slice(4, 6)}. ${+v[3].slice(6)}.</td><td>${v[2].slice(0, 4)}. ${+v[2].slice(4, 6)}. ${+v[2].slice(6)}.</td></tr>`)
+    .join("") +
+  "</tbody></table></body></html>";
+let histMode = "html"; // html | empty(연혁 목록이 비면 eflaw 검색으로)
 function lawFetch(url) {
   const u = new URL(url);
   const p = Object.fromEntries(u.searchParams);
   expect(p.OC).toBe("secret");
+  if (p.target === "lsHistory") {
+    expect(p.type).toBe("HTML");
+    const html = histMode === "html" ? histHtml(p.query) : "<html><body>검색 결과가 없습니다</body></html>";
+    return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(html) });
+  }
   let body;
   if (u.pathname.endsWith("lawSearch.do")) {
     if (p.target === "eflaw") expect(p.nw).toBe("1,2,3"); // 연혁+시행예정+현행 명시(2026.12. 실서버 기본값이 현행만)
@@ -57,6 +70,7 @@ function lawFetch(url) {
 }
 
 beforeEach(() => {
+  histMode = "html";
   process.env.LAW_OC = "secret";
   delete process.env.KV_REST_API_URL;
   delete process.env.UPSTASH_REDIS_REST_URL;
@@ -177,4 +191,21 @@ test("구조 확인(shape=1) — 값·인증값 없이 키 구조만", async () 
   expect(j.shape.법령.별표.별표단위[0]).toBe("배열 3개");
   expect(r.body).not.toContain("secret");
   expect(r.body).not.toContain("특정소방대상물");
+});
+
+test("법령 연혁 목록(lsHistory HTML) 해석 — 머리줄 이름으로 칸, 날짜 「2012. 2. 5.」·「제 123호」", () => {
+  const rows = api._t.parseHistHtml(histHtml("소방시설설치유지"));
+  expect(rows).toHaveLength(2);
+  expect(rows[1]).toMatchObject({ 법령일련번호: "2002", 시행일자: "20120205", 공포일자: "20120131", 공포번호: "23540", 법령구분명: "대통령령", 제개정구분명: "일부개정" });
+});
+
+test("연혁 목록으로 옛 기준일 판 찾기, 연혁 목록이 비면 eflaw 검색으로", async () => {
+  let j = await J({ fam: "fire", kind: "dec", date: "2012-03-01", jo: "1" });
+  expect(j.ver).toMatchObject({ mst: "2002", eff: "20120205" });
+  expect(global.fetch.mock.calls.some(([u]) => /target=lsHistory/.test(u))).toBe(true);
+  histMode = "empty";
+  jest.resetModules();
+  api = require("../../api/lawat.js");
+  j = await J({ fam: "fire", kind: "dec", date: "2012-03-01", jo: "1" });
+  expect(j.ver).toMatchObject({ mst: "2002", eff: "20120205" });
 });

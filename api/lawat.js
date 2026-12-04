@@ -5,7 +5,7 @@
 //  · 원문: lawService.do target=eflaw, MST=법령일련번호, efYd=시행일자 → 조문·별표(별표내용 텍스트 + PDF·HWP 링크)
 //  · 인증값(LAW_OC)은 서버에만 — 응답의 모든 링크에서 OC 값 제거
 //  · 사용법: GET /api/lawat (매개변수 없이) → 사용법 텍스트
-const { lawJson, arr, oc } = require("./_law");
+const { lawJson, lawText, arr, oc } = require("./_law");
 // 법제처 eflaw 검색·본문 필드: open.law.go.kr OPEN API 활용가이드(lsEfYdListGuide·lsEfYdInfoGuide)
 const { configured, pipeline, clientIp } = require("./_redis");
 const fsc = require("./_fsc"); // 화재안전기준(NFSC·NFPC·NFTC) — 행정규칙
@@ -139,7 +139,78 @@ const pick = (x) => ({
   why: txt(x["제개정구분명"]),
 });
 const later_ = (a, b) => (a.eff !== b.eff ? a.eff > b.eff : a.pub !== b.pub ? a.pub > b.pub : +a.mst > +b.mst);
-// nw: 1 연혁, 2 시행예정, 3 현행 — 설명서상 기본값은 「전체」이나 2026.12. 실서버가 현행만 돌려줘(목록 1건) 옛 기준일 조회가 모두 실패 → 명시
+// ---------- 법령 연혁 목록(target=lsHistory, HTML) ----------
+// 2026.12. 실서버의 eflaw 검색이 현행 판만 돌려줘(nw=1,2,3을 넣어도 1건) 옛 기준일 조회가 모두 실패 →
+//  연혁 전용 목록(HTML 표)을 읽어 판(법령일련번호·시행일)을 찾고, 비면 eflaw 검색으로 되돌아감
+const strip = (h) => clean(String(h || "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+const ymd8 = (v) => {
+  const m = /(\d{4})\D{0,3}(\d{1,2})\D{0,3}(\d{1,2})/.exec(String(v || ""));
+  return m ? `${m[1]}${m[2].padStart(2, "0")}${m[3].padStart(2, "0")}` : "";
+};
+/** 머리줄(th) 이름으로 칸 찾기 */
+const colOf = (head, td) => (re) => {
+  const i = head ? head.findIndex((h) => re.test(h)) : -1;
+  return i >= 0 && td[i] != null ? strip(td[i]) : "";
+};
+/** lsHistory HTML 표 → eflaw 검색 결과와 같은 모양의 행 목록 */
+function parseHistHtml(html) {
+  const rows = String(html || "").split(/<tr[\s>]/i).slice(1);
+  let head = null;
+  const out = [];
+  for (const r of rows) {
+    const th = [...r.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/gi)].map((m) => strip(m[1]));
+    if (th.length >= 3) {
+      head = th;
+      continue;
+    }
+    const td = [...r.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => m[1]);
+    if (td.length < 3) continue;
+    const href = (/href\s*=\s*["']([^"']+)["']/i.exec(r) || [])[1] || "";
+    const mst = (/(?:MST|lsiSeq)=(\d+)/i.exec(href) || /(?:MST|lsiSeq)=(\d+)/i.exec(r) || [])[1] || "";
+    const efHref = (/efYd=(\d{8})/i.exec(href) || /efYd=(\d{8})/i.exec(r) || [])[1] || "";
+    const col = colOf(head, td);
+    const name = col(/법령명/) || strip((/<a[^>]*>([\s\S]*?)<\/a>/i.exec(r) || [])[1]);
+    if (!name || !mst) continue;
+    out.push({
+      법령명한글: name,
+      법령일련번호: mst,
+      시행일자: ymd8(col(/시행일/)) || efHref,
+      공포일자: ymd8(col(/공포일/)),
+      공포번호: (col(/공포번호/).match(/\d+/) || [""])[0],
+      법령구분명: col(/법령종류|법령구분|종류/),
+      제개정구분명: col(/제개정|개정구분/),
+    });
+  }
+  return out;
+}
+const histMem = new Map();
+/** 검색어의 연혁 전체(최대 5쪽 × 100건) — 메모리 1시간 */
+async function histAll(q) {
+  const hit = histMem.get(q);
+  if (hit && Date.now() - hit.at < 3600 * 1000) return hit.list;
+  const list = [];
+  for (let page = 1; page <= 5; page++) {
+    const html = await lawText("lawSearch.do", { target: "lsHistory", query: q, display: "100", page: String(page), sort: "efdes" });
+    const rows = parseHistHtml(html);
+    list.push(...rows);
+    if (rows.length < 100) break;
+  }
+  histMem.set(q, { at: Date.now(), list });
+  return list;
+}
+/** 연혁 목록에서 계열·종류가 맞는 판 — 실패하면 null(→ eflaw 검색) */
+async function histVersions(famId, kind) {
+  try {
+    const all = (await Promise.all(FAMS[famId].q.map((q) => histAll(q)))).flat();
+    const seen = new Map();
+    for (const x of all) if (matches(famId, kind, x["법령명한글"])) { const v = pick(x); if (v.eff) seen.set(`${v.mst}:${v.eff}`, v); }
+    return seen.size ? [...seen.values()] : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// nw: 1 연혁, 2 시행예정, 3 현행 — 설명서상 기본값은 「전체」(예비 경로)
 async function search(q, efYd, sort, page) {
   const j = await lawJson("lawSearch.do", { target: "eflaw", query: q, nw: "1,2,3", efYd, sort, display: "100", page: String(page) });
   const ls = j.LawSearch || {};
@@ -147,6 +218,13 @@ async function search(q, efYd, sort, page) {
 }
 /** 기준일에 시행 중이던 판(efdes) 또는 기준일 다음 판(efasc) */
 async function findOne(famId, kind, efYd, dir) {
+  const hv = await histVersions(famId, kind);
+  if (hv) {
+    const [a, b] = efYd.split("~");
+    let best = null;
+    for (const h of hv.filter((v) => v.eff >= a && v.eff <= b)) if (!best || (dir === "prev" ? later_(h, best) : later_(best, h))) best = h;
+    if (best || hv.length > 1) return best; // 연혁이 여러 판이면 믿고, 1판뿐이면 eflaw로도 찾아봄
+  }
   // 계열의 검색어별로 동시에 조회(응답 시간 단축)
   const found = await Promise.all(
     FAMS[famId].q.map(async (q) => {
@@ -165,6 +243,7 @@ async function findOne(famId, kind, efYd, dir) {
 }
 async function listAll(famId, kind) {
   const out = new Map();
+  for (const v of (await histVersions(famId, kind)) || []) out.set(`${v.mst}:${v.eff}`, v);
   for (const q of FAMS[famId].q) {
     for (let page = 1; page <= 5; page++) {
       const { list, total } = await search(q, "19000101~99991231", "efasc", page);
@@ -488,6 +567,17 @@ module.exports = async (req, res) => {
   };
   const fail = (code, msg, extra) => send(code, format === "text" ? `오류: ${msg}\n\n${usageText()}` : { ok: false, error: msg, ...(extra || {}) });
 
+  // 진단: 법령 연혁 목록(lsHistory) 원문 앞부분과 해석 결과 — 인증값(OC) 제거
+  if (qy.histraw) {
+    if (!oc()) return fail(503, "서버에 법제처 인증값(LAW_OC)이 설정되지 않았습니다.");
+    try {
+      const html = await lawText("lawSearch.do", { target: "lsHistory", query: String(qy.q || "소방시설공사업법").slice(0, 30), display: "20", page: "1", sort: "efdes" });
+      const safe = html.replace(/OC=[^&"'\s<>]*/gi, "OC=");
+      return send(200, JSON.stringify({ ok: true, rows: parseHistHtml(html).slice(0, 5), html: safe.slice(0, 6000) }), "no-store");
+    } catch (e) {
+      return fail(502, `연혁 목록을 받지 못했습니다(${e.message}).`);
+    }
+  }
   if (!qy.fam && !qy.list && !qy.std && !qy.defs && !qy.adm) return send(200, format === "json" ? JSON.stringify({ ok: true, usage: usageText(), fams: Object.fromEntries(Object.entries(FAMS).map(([k, f]) => [k, { name: f.name, note: f.note }])), stds: fsc.STDS }) : usageText(), "public, s-maxage=86400");
   const fam = FAMS[qy.fam] ? qy.fam : "fire";
   const kind = KINDS[qy.kind] ? qy.kind : "dec";
@@ -534,4 +624,4 @@ module.exports = async (req, res) => {
     return fail(502, `법제처 응답을 받지 못했습니다(${e.message}).`, e.keys ? { keys: e.keys } : undefined);
   }
 };
-module.exports._t = { matches, toYmd, normNo, parseLaw, render, snippets, absLink, usageText, shapeOf, FAMS, fsc, ADMS, pickAdmRow, pickAdmCur };
+module.exports._t = { parseHistHtml, matches, toYmd, normNo, parseLaw, render, snippets, absLink, usageText, shapeOf, FAMS, fsc, ADMS, pickAdmRow, pickAdmCur };

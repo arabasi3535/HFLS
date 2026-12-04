@@ -17,3 +17,11 @@ test("자체점검 계약서 첨부는 공포 후 3개월(2027.3.5.) 이후 점�
   expect(CONTRACT_FROM).toBe("2027-03-05");
   expect(RULE_NOTES[0]).toMatchObject({ eff: "2026-12-04", no: "656" });
 });
+
+test("법령 개정 알림 — 제656호 주요내용 표시, 반영 기준선 갱신", () => {
+  const { noteOf } = require("../components/LawWatch");
+  const { LAW_BASE } = require("./lawBase");
+  expect(noteOf({ n: "소방시설 설치 및 관리에 관한 법률 시행규칙", no: "00656" })).toMatch(/자체점검 계약서/);
+  expect(noteOf({ n: "소방기본법 시행규칙", no: "00641" })).toBe("");
+  expect(LAW_BASE["소방시설설치및관리에관한법률시행규칙"]).toBe("2026-12-04");
+});

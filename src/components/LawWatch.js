@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { LAW_BASE_AT, lawChanges } from "../law/lawBase";
 import { lawUrl } from "../law/lawlinks";
+import { LAW_NOTES, RULE_NOTES } from "../law/lawNotes";
 
 // ============================================================
 // 법령 개정 알림 — /api/lawwatch(법제처 OPEN API, 12시간마다 갱신)의 현행 시행일을
@@ -47,7 +48,18 @@ const hrefOf = (it) =>
     ? `https://www.law.go.kr/LSW/admRulInfoP.do?admRulSeq=${encodeURIComponent(it.seq)}`
     : lawUrl(it.n, kindOf(it));
 
+/** 주요내용 — 기타 자료 › 개정 연혁 요약(lawNotes.js)에서 공포번호로 찾음(소방시설법 법률·시행규칙) */
+const digits = (v) => String(v || "").replace(/\D/g, "").replace(/^0+/, "");
+export function noteOf(it) {
+  const n = String(it.n || "").replace(/\s/g, "");
+  const list = n === "소방시설설치및관리에관한법률" ? LAW_NOTES : n === "소방시설설치및관리에관한법률시행규칙" ? RULE_NOTES : null;
+  if (!list) return "";
+  const hit = list.find((x) => digits(x.no) === digits(it.no));
+  return hit ? hit.text : "";
+}
+
 function Item({ it, tag }) {
+  const note = noteOf(it);
   return (
     <li>
       <a href={hrefOf(it)} target="_blank" rel="noopener noreferrer">
@@ -60,6 +72,7 @@ function Item({ it, tag }) {
         {it.why ? ` · ${it.why}` : ""}
         {it.base ? ` (앱 반영 기준 시행 ${fmtD(it.base)})` : ""}
       </span>
+      {note && <div className="lwt-sum">주요내용: {note}</div>}
     </li>
   );
 }
