@@ -1,0 +1,243 @@
+// 건축물대장 → 기존 건축물 산정 입력(v2.56.0)
+//  · 대장 용도(건축법 시행령 별표1 — 주용도명 + 기타용도)를 소방시설법 시행령 별표2 세부 용도(uses.js)로 대응
+//  · 대응이 애매한 것(세부 종류를 대장만으로 알 수 없는 것)은 sure:false → 「확인 필요」로 표시
+//  · 복합건축물 판단: 층별 용도(주차장 제외)가 둘 이상이면 복합건축물(별표2 제30호) — 단서(부속용도 등) 해당 여부는 확인 필요
+import { getUse, USE_SHORT } from "./uses";
+import { D } from "./sources";
+
+const N = (v) => String(v || "").replace(/[\s·ㆍ.,()]/g, "");
+const has = (re, ...xs) => xs.some((x) => re.test(N(x)));
+
+/**
+ * 대장 용도 → HFLS 용도
+ * @returns {{ id: string|null, sure: boolean, why?: string }}
+ */
+export function mapUse(main, etc, fallbackEtc = "") {
+  const m = N(main);
+  const e = N(etc) || N(fallbackEtc);
+  const R = (id, sure = true, why = "") => ({ id, sure, why });
+  if (!m && !e) return R(null, false, "용도 없음");
+  if (/단독주택/.test(m)) return R("house");
+  if (/공동주택/.test(m)) {
+    if (/아파트/.test(e)) return R("apt");
+    if (/연립/.test(e)) return R("row");
+    if (/다세대/.test(e)) return R("multi");
+    if (/기숙사/.test(e)) return R("dorm");
+    return R(null, false, "공동주택 종류(아파트·연립·다세대·기숙사) 확인");
+  }
+  if (/근린생활/.test(m)) {
+    if (/목욕|사우나|찜질/.test(e)) return R("bath");
+    if (/조산|산후조리/.test(e)) return R("midwife");
+    if (/의원|치과|한의원/.test(e)) return R("clinic");
+    return R("neigh");
+  }
+  if (/문화및집회/.test(m)) {
+    if (/공연장/.test(e)) return R("perf");
+    if (/영화/.test(e)) return R("cinema");
+    if (/동물원|식물원/.test(e)) return R("zoo");
+    return R("culture");
+  }
+  if (/종교/.test(m)) return R("religion");
+  if (/판매/.test(m)) {
+    if (/시장/.test(e) && !/도매|농수산/.test(e)) return R("market", false, "전통시장 해당 여부 확인");
+    return R("retail", true, "대규모점포(개설등록)면 「대규모점포」로 바꾸십시오");
+  }
+  if (/운수/.test(m)) {
+    if (/터미널|공항|항만|여객/.test(e)) return R("terminal");
+    if (/역사|철도/.test(e)) return R("transport", false, "지하역사면 「철도 지하역사」");
+    return R("transport");
+  }
+  if (/의료/.test(m)) {
+    if (/요양병원/.test(e)) return R("nursing");
+    if (/정신/.test(e)) return R("mental");
+    if (/재활/.test(e)) return R("rehab");
+    return R("hosp");
+  }
+  if (/교육연구/.test(m)) {
+    if (/유치원/.test(e)) return R("kinder");
+    if (/기숙사|합숙/.test(e)) return R("edu_dorm");
+    if (/도서관/.test(e)) return R("library");
+    if (/학교|초등|중학|고등|대학/.test(e)) return R("school");
+    return R("edu");
+  }
+  if (/노유자/.test(m)) {
+    if (/유치원/.test(e)) return R("kinder");
+    if (/어린이집|경로당|노인복지관|노인교실|지역아동|복지관|직업재활|보호작업|지역사회재활|센터/.test(e)) return R("noyu");
+    if (/요양원|노인요양|노인의료|양로|노인주거|노인공동생활|주야간|단기보호|재가|방문/.test(e)) return R("noyu_res");
+    if (/아동|그룹홈|공동생활가정|장애인거주|장애인생활|정신|노숙인|결핵|한센|쉼터/.test(e)) return R("noyu_res2");
+    return R("noyu", false, "노유자시설 종류(생활시설·이용시설) 확인");
+  }
+  if (/수련/.test(m)) {
+    if (/유스호스텔|수련원|야영|숙박/.test(e)) return R("training_lodge");
+    if (/수련관|문화의집|특화/.test(e)) return R("training");
+    return R("training", false, "숙박 가능 여부 확인");
+  }
+  if (/운동/.test(m)) return R("sports");
+  if (/업무/.test(m)) return /오피스텔/.test(e) ? R("officetel") : R("office");
+  if (/숙박/.test(m)) return /관광호텔/.test(e) ? R("hotel") : R("lodging");
+  if (/위락/.test(m)) return R("entertain", true, "무대 있는 유흥주점이면 바꾸십시오");
+  if (/공장/.test(m)) return R("factory");
+  if (/창고/.test(m)) return /물류터미널/.test(e) ? R("logistics") : R("warehouse");
+  if (/위험물/.test(m)) return /가스|충전/.test(e) && !/주유/.test(e) ? R("gas") : R("hazmat");
+  if (/자동차관련|항공기/.test(m)) {
+    if (/격납/.test(e)) return R("hangar");
+    if (/주차/.test(e)) return R("parking");
+    return R("aircar");
+  }
+  if (/동물및식물|동식물/.test(m)) return /축사|우사|돈사|계사|양계|양돈|축산|가축/.test(e) ? R("cattle") : R("animal");
+  if (/자원순환|분뇨|쓰레기|폐기물/.test(m)) return /폐기물|재활용|처분|소각|처리/.test(e) ? R("waste") : R("recycle");
+  if (/교정|군사/.test(m)) {
+    if (/교정|교도|구치|보호관찰|소년원|보호시설/.test(e)) return R("correction");
+    if (/국방|군사|군부대|병영/.test(e)) return R("military");
+    return R("correction", false, "교정시설·군사시설 구분 확인");
+  }
+  if (/방송통신/.test(m)) return /방송국/.test(e) ? R("bstation") : R("broadcast");
+  if (/발전/.test(m)) return /전기저장|ESS/i.test(e) ? R("ess") : R("power");
+  if (/묘지/.test(m)) return R("cemetery");
+  if (/관광휴게/.test(m)) return R("tourist");
+  if (/장례/.test(m)) return R("funeral");
+  return R(null, false, `「${main}」 — 소방 용도 분류 확인`);
+}
+
+/** 주차장 층·부분(부속 용도) — 복합건축물 용도 판단에서 빼고 차고·주차장 면적으로 */
+export const isParking = (main, etc) => has(/주차/, etc);
+
+const HOUSE = new Set(["house", "apt", "row", "multi"]);
+const WITH_HOUSE = new Set(["2", "5", "12", "13", "14"]); // 제30호나목: 근린생활·판매·업무·숙박·위락 + 주택
+const r2 = (n) => Math.round(n * 100) / 100;
+const levelOf = (f) => {
+  if (f.gb === "30") return null; // 옥탑
+  if (f.gb === "10") return -Math.abs(f.no || 0) || null;
+  if (f.gb === "20") return f.no || null;
+  const m = /^(지하?|B)\s*(\d+)/i.exec(String(f.noNm || ""));
+  if (m) return -parseInt(m[2], 10);
+  const g = /(\d+)\s*층/.exec(String(f.noNm || ""));
+  return g ? parseInt(g[1], 10) : null;
+};
+export const levelName = (lv) => (lv < 0 ? `지하 ${-lv}층` : `${lv}층`);
+
+/** 이 동(표제부)의 층별개요 */
+export function floorsOf(data, title) {
+  const all = (data && data.floors) || [];
+  if (!title) return [];
+  const byPk = title.pk ? all.filter((f) => f.pk && f.pk === title.pk) : [];
+  if (byPk.length) return byPk;
+  const mains = ((data && data.titles) || []).filter((t) => !/부속/.test(t.mainAtch));
+  if (mains.length <= 1) return all.filter((f) => !/부속/.test(f.mainAtch));
+  return all.filter((f) => (f.dongNm || "") === (title.dongNm || "") && !/부속/.test(f.mainAtch));
+}
+
+/**
+ * 대장 조회 결과 + 고른 동 → 기존 건축물 입력값
+ * @param {object} data   api/bld op=bld 응답
+ * @param {object} title  고른 표제부(titles 중 하나)
+ * @param {object} EMPTY  Wizard 빈 입력
+ * @returns {{ input, use, rows, notes, unsure }}
+ */
+export function toExisting(data, title, EMPTY) {
+  const notes = [];
+  const fl = floorsOf(data, title);
+  const lv = new Map(); // level → { area, uses: Map(id → area), raw: [] , park }
+  let roof = 0;
+  let parkAll = 0;
+  let parkUg = 0;
+  const unsure = [];
+  for (const f of fl) {
+    const L = levelOf(f);
+    const a = f.exct ? 0 : f.area || 0;
+    if (L == null) {
+      if (f.gb === "30") roof += a;
+      continue;
+    }
+    const row = lv.get(L) || { area: 0, uses: new Map(), raw: [], park: 0 };
+    row.area += a;
+    row.raw.push(`${f.mainPurps || "-"}${f.etcPurps ? `(${f.etcPurps})` : ""} ${a ? `${r2(a)}㎡` : ""}`.trim());
+    if (isParking(f.mainPurps, f.etcPurps)) {
+      row.park += a;
+      parkAll += a;
+      if (L < 0) parkUg += a;
+    } else {
+      const mu = mapUse(f.mainPurps, f.etcPurps, title.etcPurps);
+      if (mu.id) row.uses.set(mu.id, (row.uses.get(mu.id) || 0) + a);
+      if (!mu.sure) unsure.push(`${levelName(L)} ${f.mainPurps}${f.etcPurps ? `(${f.etcPurps})` : ""}: ${mu.why}`);
+    }
+    lv.set(L, row);
+  }
+
+  // 건축물 용도
+  const ids = [];
+  for (const r of lv.values()) for (const id of r.uses.keys()) if (!ids.includes(id)) ids.push(id);
+  let use;
+  const tm = mapUse(title.mainPurps, title.etcPurps);
+  if (!ids.length) {
+    use = parkAll > 0 && !tm.id ? "parking" : tm.id;
+    if (!tm.sure) unsure.push(`주용도 ${title.mainPurps}${title.etcPurps ? `(${title.etcPurps})` : ""}: ${tm.why}`);
+  } else if (ids.length === 1) use = ids[0];
+  else {
+    const houses = ids.filter((id) => HOUSE.has(id));
+    const others = ids.filter((id) => !HOUSE.has(id));
+    use = houses.length && others.every((id) => WITH_HOUSE.has((getUse(id) || {}).no)) ? "mixed_res" : "mixed";
+    notes.push(
+      `층별 용도가 ${ids.length}가지(${ids.map((id) => USE_SHORT[id] || id).join("·")})라 ${use === "mixed_res" ? "주택 겸용 복합건축물(별표2 제30호나목)" : "복합건축물(별표2 제30호가목)"}로 넣었습니다. 별표2 제30호 단서(부속용도 등)에 해당하면 주된 용도로 바꾸십시오.`
+    );
+  }
+  if (use === "house" && ids.length <= 1) notes.push("단독주택은 특정소방대상물이 아닙니다(주택용소방시설 대상).");
+
+  // 층 목록(Wizard syncFloors와 같은 순서 — 지하 깊은 층부터)
+  const gf = Math.max(title.grnd || 0, ...[...lv.keys()].filter((l) => l > 0), 0);
+  const bf = Math.max(title.ugrnd || 0, ...[...lv.keys()].filter((l) => l < 0).map((l) => -l), 0);
+  const floors = [];
+  const rows = [];
+  for (let i = bf; i >= 1; i--) floors.push(-i);
+  for (let i = 1; i <= gf; i++) floors.push(i);
+  const fx = floors.map((L) => {
+    const r = lv.get(L);
+    const area = r && r.area ? String(r2(r.area)) : "";
+    const list = r ? [...r.uses.entries()].filter(([id]) => id !== "house") : [];
+    rows.push({ level: L, name: levelName(L), area: r ? r2(r.area) : null, raw: r ? r.raw : [], uses: r ? [...r.uses.keys()] : [], park: r ? r2(r.park) : 0 });
+    const out = { level: L, area, windowless: false };
+    if (use === "mixed" && list.length) out.mix = list.map(([id, a]) => ({ use: id, area: list.length > 1 ? String(r2(a)) : "" }));
+    return out;
+  });
+  const sum = rows.reduce((t, r) => t + (r.area || 0), 0);
+  const tot = title.totArea || 0;
+  if (tot && sum && Math.abs(sum - tot) > Math.max(1, tot * 0.01)) notes.push(`층별 면적 합계 ${r2(sum)}㎡와 연면적 ${r2(tot)}㎡가 다릅니다(옥탑·면적 제외 부분 등) — 대장 원본을 확인하십시오.`);
+  if (!fl.length) notes.push("층별개요가 없어 층별 바닥면적은 비워 두었습니다(연면적 범위로 판정).");
+  if (roof) notes.push(`옥탑 ${r2(roof)}㎡는 층수·층별 면적에 넣지 않았습니다.`);
+
+  const u = getUse(use);
+  const date = title.pmsDay || (data.recap && data.recap.pmsDay) || "";
+  if (!date) notes.push("대장에 허가일이 없습니다 — 건축허가일을 직접 입력하십시오.");
+  else {
+    notes.push("기준일은 대장의 「허가일」입니다. HFLS는 건축허가등 「신청일」 기준이므로 신청일을 확인해 고치십시오.");
+    if (date < D.P92) notes.push("1992.7.28. 이전 허가는 판정을 지원하지 않습니다(참고값).");
+  }
+  const pms = (data.pms || []).filter((p) => /증축|용도변경|대수선|개축|재축/.test(p.archGb));
+  if (pms.length) notes.push(`증축·용도변경 등 인허가 ${pms.length}건 — 입력은 현재 대장(변경 후) 기준입니다. 변경 시점별 기준은 이력 표를 보고 판단하십시오.`);
+  if (parkAll && use !== "parking") notes.push(`층별개요의 주차장 ${r2(parkAll)}㎡(지하 ${r2(parkUg)}㎡)를 「건물 내부 차고·주차장」에 넣었습니다 — 기계식·옥상 주차는 따로 확인하십시오.`);
+
+  const f = {};
+  if (parkAll && use !== "parking") {
+    f.parkingInside = String(r2(parkAll));
+    if (parkUg) f.ugParking = String(r2(parkUg));
+  }
+  const hh = title.hhld || (data.recap && data.recap.hhld) || 0;
+  if (hh && u && u.g.some((k) => ["apt", "row", "multi", "mixed_res"].includes(k))) f.households = String(hh);
+
+  const input = {
+    ...EMPTY,
+    action: "new",
+    date,
+    grp: u ? u.no : "",
+    use: use || "",
+    area: tot ? String(r2(tot)) : sum ? String(r2(sum)) : "",
+    gf: String(gf),
+    bf: String(bf),
+    floors: fx,
+    f,
+    completed: title.useAprDay || "",
+    dec: {},
+  };
+  if (!use) notes.unshift("소방 용도를 정하지 못했습니다 — 기존 건축물 화면에서 대상물 분류를 직접 고르십시오.");
+  return { input, use, rows, notes, unsure };
+}

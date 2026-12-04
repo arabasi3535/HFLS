@@ -23,6 +23,7 @@ const ReportsTab = lazy(() => import("./components/Feedback").then((m) => ({ def
 const BugReportModal = lazy(() => import("./components/Feedback").then((m) => ({ default: m.BugReportModal })));
 const ProfileModal = lazy(() => import("./components/Profile"));
 const EtcTab = lazy(() => import("./components/EtcTab"));
+const BldRegTab = lazy(() => import("./components/BldRegTab")); // (v2.56.0) 건축물대장 조회 → 기존 건축물 입력
 const FireCityGame = lazy(() => import("./components/MiniGame/FireCityGame"));
 
 // 관리자 비밀번호
@@ -263,6 +264,7 @@ export default function App() {
   const tabs = [
     ["new", "신축 건축물"],
     ["existing", "기존 건축물"],
+    ["bldreg", "건축물대장"],
     ["tools", "보조 계산기"],
     ["etc", "기타 자료"],
     ["game", "미니게임"],
@@ -405,6 +407,19 @@ export default function App() {
               )}
             </section>
           </div>
+        )}
+        {tab === "bldreg" && (
+          <Suspense fallback={<div className="empty">불러오는 중…</div>}>
+            <BldRegTab
+              hasExisting={!!inputs.existing.use}
+              onApply={(input) => {
+                setInputs((p) => ({ ...p, existing: { ...EMPTY, ...input, f: input.f || {}, floors: input.floors || [] } }));
+                setSels((p) => ({ ...p, existing: {} }));
+                setTab("existing");
+                window.scrollTo(0, 0);
+              }}
+            />
+          </Suspense>
         )}
         {tab === "tools" && (
           <Suspense fallback={<div className="empty">불러오는 중…</div>}>

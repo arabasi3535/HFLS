@@ -1579,3 +1579,46 @@ details.olds[open] > summary { margin-bottom: 8px; }
 .cb-det-f { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 4px; font-size: 13px; }
 .w-ft.w-ft-mixed { max-height: 460px; }
 .w-span { grid-column: 1 / -1; }
+
+/* (v2.56.0) 건축물대장 탭 */
+.br { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.br-intro { font-size: 13px; color: var(--ink2); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
+.br-search { display: flex; gap: 8px; }
+.br-search input { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+.br-search button, .br-apply { font: inherit; font-weight: 700; border: 0; border-radius: 8px; padding: 10px 18px; background: var(--navy); color: #fff; cursor: pointer; white-space: nowrap; }
+.br-search button:disabled { opacity: 0.6; cursor: default; }
+.br-err { font-size: 13px; color: var(--req); background: var(--req-bg); border-radius: 8px; padding: 8px 12px; }
+.br-wait, .br-none { font-size: 13px; color: var(--muted); padding: 4px 2px; }
+.br-addrs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.br-addrs button { width: 100%; text-align: left; font: inherit; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+.br-addrs button:hover { border-color: var(--accent); }
+.br-addrs small, .br-pick small { color: var(--muted); font-size: 12px; width: 100%; }
+.br-bd { color: var(--accent); font-size: 13px; }
+.br-pick { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--m-bg); border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+.br-pick small { width: auto; margin-left: 6px; }
+.br-link { font: inherit; font-size: 12.5px; background: none; border: 0; color: var(--accent); cursor: pointer; text-decoration: underline; white-space: nowrap; }
+.br-h { font-weight: 700; font-size: 14.5px; margin-bottom: 8px; }
+.br-h small { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 4px; }
+.br-dong-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.br-dong-list button { font: inherit; text-align: left; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 7px 11px; cursor: pointer; display: flex; flex-direction: column; gap: 1px; font-size: 13px; }
+.br-dong-list button.on { border-color: var(--navy); box-shadow: inset 0 0 0 1px var(--navy); background: var(--m-bg); }
+.br-dong-list small { color: var(--muted); font-size: 11.5px; }
+.br-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.br-dl { display: grid; grid-template-columns: 92px 1fr; gap: 5px 10px; margin: 0; font-size: 13.5px; }
+.br-dl dt { color: var(--muted); }
+.br-dl dd { margin: 0; }
+.br-dl small { color: var(--muted); margin-left: 6px; }
+.br-tb { width: 100%; border-collapse: collapse; font-size: 13px; }
+.br-tb th, .br-tb td { border-bottom: 1px solid var(--line2); padding: 5px 6px; text-align: left; vertical-align: top; }
+.br-tb th { color: var(--muted); font-weight: 600; font-size: 12px; background: var(--bg); }
+.br-num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.br-raw { color: var(--ink2); font-size: 12px; }
+.br-park { color: var(--muted); }
+.br-chg td { background: var(--rc-bg); }
+.br-go { border-color: var(--navy); }
+.br-in { margin: 0 0 8px; padding-left: 18px; font-size: 13.5px; display: flex; flex-direction: column; gap: 3px; }
+.br-notes { margin: 0 0 10px; padding-left: 18px; font-size: 12.5px; color: var(--ink2); display: flex; flex-direction: column; gap: 3px; }
+.br-notes li.chk { color: var(--chk); font-weight: 600; }
+.br-apply { width: 100%; font-size: 15px; padding: 12px; background: var(--brand); }
+.br-foot { font-size: 12px; color: var(--muted); margin-top: 6px; }
+@media (max-width: 640px) { .br-dl { grid-template-columns: 76px 1fr; } .br-tb { font-size: 12px; } }
