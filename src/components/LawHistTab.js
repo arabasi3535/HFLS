@@ -98,7 +98,7 @@ export default function LawHistTab() {
       const j = await api({ ...sel(), ...(isStd && res && res.ty ? { ty: res.ty } : {}), date, ...p });
       setView(j.art ? { type: "art", title: j.art.label, text: j.art.text } : j.byl ? { type: "byl", title: `별표 ${lab(j.byl.k)} ${j.byl.title}`, text: j.byl.text, links: j.byl.links, k: j.byl.k } : { type: "q", title: `"${j.q}" 검색 결과 ${j.hits.length}건`, hits: j.hits });
     });
-  const history = () => run("list", async () => setVers((await api({ ...sel(), list: 1 })).versions));
+  const history = () => run("list", async () => setVers((await api({ ...sel(), list: 1, src: "hist" })).versions)); // src=hist: 서버 하루 보관분(현행 1건, 2026.12.) 피함
   const clearOut = () => {
     setRes(null);
     setVers(null);

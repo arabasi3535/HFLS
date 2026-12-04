@@ -17,7 +17,8 @@ const KINDS = [
   ["rule", "시행규칙"],
   ["std", "화재안전기준"],
 ];
-const CACHE = "hfls_lawtl_v1";
+// (v2.56.5) v1 → v2: 법제처 검색이 현행 1건만 주던 때(2026.12.) 받은 목록을 버림
+const CACHE = "hfls_lawtl_v2";
 const DAY = 24 * 3600 * 1000;
 const today = () => {
   const d = new Date(Date.now() + 9 * 3600 * 1000);
@@ -47,11 +48,12 @@ async function loadList(kind, std) {
   const key = kind === "std" ? `std:${std}` : `fire:${kind}`;
   const c = readCache(key);
   if (c) return c;
-  const q = kind === "std" ? `std=${encodeURIComponent(std)}&list=1` : `fam=fire&kind=${kind}&list=1`;
+  // src=hist: 연혁 목록(lsHistory)으로 바꾼 뒤 주소를 바꿔 서버 쪽 하루 보관분(현행 1건)을 피함
+  const q = kind === "std" ? `std=${encodeURIComponent(std)}&list=1` : `fam=fire&kind=${kind}&list=1&src=hist`;
   const r = await fetch(`/api/lawat?${q}&format=json`);
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.ok || !Array.isArray(j.versions)) throw new Error(j.error || (r.status === 429 ? "요청이 많습니다. 10분 뒤 다시 시도하십시오." : `응답 오류(${r.status})`));
-  writeCache(key, j.versions);
+  if (kind === "std" || j.versions.length > 1) writeCache(key, j.versions); // 1건뿐이면(연혁 조회 실패 의심) 보관하지 않음
   return j.versions;
 }
 

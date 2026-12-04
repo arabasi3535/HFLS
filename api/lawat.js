@@ -589,7 +589,8 @@ module.exports = async (req, res) => {
     if (qy.adm) return await handleAdm(qy, send, fail);
     if (qy.list) {
       const versions = await listAll(fam, kind);
-      return send(200, { ok: true, fam, kind, versions }, "public, s-maxage=86400, stale-while-revalidate=604800");
+      // 1건뿐이면 연혁 조회 실패일 수 있어 길게 보관하지 않음(2026.12. 현행 1건 사태)
+      return send(200, { ok: true, fam, kind, versions }, versions.length > 1 ? "public, s-maxage=86400, stale-while-revalidate=604800" : "public, s-maxage=300");
     }
     const date = toYmd(qy.date);
     if (!date) return fail(400, "date(기준일)를 YYYY-MM-DD 형식으로 넣으십시오.");
