@@ -170,3 +170,32 @@ describe("api/bld", () => {
     expect((await call({ op: "zzz" })).code).toBe(400);
   });
 });
+
+test("실제 응답 형식(2026.12.4. 확인) — 층별개요는 세부 용도명, 코드 앞 2자리로 분류", () => {
+  // 개포동 12 대치아파트 214동·노유자 건물 일부
+  const data = {
+    titles: [
+      T({ pk: "10241918", dongNm: "214", mainPurps: "공동주택", mainPurpsCd: "02000", etcPurps: "아파트", grnd: 2, ugrnd: 1, totArea: 1058.66, hhld: 149, pmsDay: "1990-08-18" }),
+      T({ pk: "102417005", mainPurps: "노유자시설", mainPurpsCd: "11000", etcPurps: "노유자시설", grnd: 2, totArea: 600 }),
+    ],
+    floors: [
+      F("10", 1, "부대시설", "지하실", 208.28, { pk: "10241918", mainPurpsCd: "02009" }),
+      F("20", 1, "아파트", "아파트", 425.19, { pk: "10241918", mainPurpsCd: "02001" }),
+      F("20", 2, "아파트", "아파트", 425.19, { pk: "10241918", mainPurpsCd: "02001" }),
+      F("20", 1, "영유아보육시설", "유아원,유희실", 291.93, { pk: "102417005", mainPurpsCd: "11101" }),
+      F("20", 1, "기타노유자시설", "관리사무소", 131.84, { pk: "102417005", mainPurpsCd: "11999" }),
+      F("20", 2, "기타노유자시설", "복도계단,화장실", 122.48, { pk: "102417005", mainPurpsCd: "11999" }),
+      F("20", 2, "이(미)용원", "미용실", 33.57, { pk: "102417005", mainPurpsCd: "03007" }),
+    ],
+    pms: [],
+  };
+  const a = toExisting(data, data.titles[0], EMPTY);
+  expect(a.use).toBe("apt");
+  expect(a.unsure).toEqual([]);
+  expect(a.input.floors.map((f) => f.area)).toEqual(["208.28", "425.19", "425.19"]);
+  const b = toExisting(data, data.titles[1], EMPTY);
+  expect(b.use).toBe("mixed"); // 노유자 + 근생(미용실)
+  expect(b.unsure).toEqual([]); // 영유아보육시설(이용시설)이 확인돼 기타노유자시설은 따로 묻지 않음
+  const c = toExisting({ ...data, floors: data.floors.filter((f) => f.mainPurps === "기타노유자시설") }, data.titles[1], EMPTY);
+  expect(c.unsure).toEqual(["1층·2층 기타노유자시설: 노유자시설 종류(생활시설·이용시설) 확인"]); // 같은 사유는 한 줄
+});

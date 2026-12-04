@@ -8,13 +8,30 @@ import { D } from "./sources";
 const N = (v) => String(v || "").replace(/[\s·ㆍ.,()]/g, "");
 const has = (re, ...xs) => xs.some((x) => re.test(N(x)));
 
-/**
- * 대장 용도 → HFLS 용도
- * @returns {{ id: string|null, sure: boolean, why?: string }}
- */
-export function mapUse(main, etc, fallbackEtc = "") {
+// 건축물대장 주용도코드 앞 2자리 → 건축법 시행령 별표1 분류(층별개요는 세부 용도명만 오므로 코드로 큰 분류를 찾음)
+//  · 01~11·14 등은 실제 응답으로 확인(2026.12.4.), 나머지는 별표1 순서 — 이름으로 분류가 보이면 이름이 우선
+const CAT = {
+  "01": "단독주택", "02": "공동주택", "03": "제1종근린생활시설", "04": "제2종근린생활시설", "05": "문화및집회시설",
+  "06": "종교시설", "07": "판매시설", "08": "운수시설", "09": "의료시설", "10": "교육연구시설", "11": "노유자시설",
+  "12": "수련시설", "13": "운동시설", "14": "업무시설", "15": "숙박시설", "16": "위락시설", "17": "공장", "18": "창고시설",
+  "19": "위험물저장및처리시설", "20": "자동차관련시설", "21": "동물및식물관련시설", "22": "자원순환관련시설",
+  "23": "교정및군사시설", "24": "방송통신시설", "25": "발전시설", "26": "묘지관련시설", "27": "관광휴게시설", "28": "장례시설",
+};
+const CAT_RE = /단독주택|공동주택|근린생활|문화및집회|종교시설|판매시설|운수시설|의료시설|교육연구|노유자|수련시설|운동시설|업무시설|숙박시설|위락시설|공장|창고시설|위험물|자동차관련|항공기|동물및식물|동식물|자원순환|분뇨|쓰레기|교정|군사|방송통신|발전시설|묘지|관광휴게|장례|야영장/;
+/** 큰 분류(별표1 이름) */
+export function categoryOf(main, code) {
+  if (CAT_RE.test(N(main))) return String(main);
+  const c = CAT[String(code || "").slice(0, 2)];
+  if (c) return c;
   const m = N(main);
-  const e = N(etc) || N(fallbackEtc);
+  if (/아파트|연립|다세대|기숙사/.test(m)) return "공동주택";
+  if (/다가구|다중주택|단독/.test(m)) return "단독주택";
+  return String(main || "");
+}
+
+/** 한 분류 안에서 세부 용도 고르기(e: 세부 용도명+기타용도) */
+function pick(cat, e, raw) {
+  const m = N(cat);
   const R = (id, sure = true, why = "") => ({ id, sure, why });
   if (!m && !e) return R(null, false, "용도 없음");
   if (/단독주택/.test(m)) return R("house");
@@ -40,7 +57,7 @@ export function mapUse(main, etc, fallbackEtc = "") {
   if (/종교/.test(m)) return R("religion");
   if (/판매/.test(m)) {
     if (/시장/.test(e) && !/도매|농수산/.test(e)) return R("market", false, "전통시장 해당 여부 확인");
-    return R("retail", true, "대규모점포(개설등록)면 「대규모점포」로 바꾸십시오");
+    return R("retail");
   }
   if (/운수/.test(m)) {
     if (/터미널|공항|항만|여객/.test(e)) return R("terminal");
@@ -62,9 +79,9 @@ export function mapUse(main, etc, fallbackEtc = "") {
   }
   if (/노유자/.test(m)) {
     if (/유치원/.test(e)) return R("kinder");
-    if (/어린이집|경로당|노인복지관|노인교실|지역아동|복지관|직업재활|보호작업|지역사회재활|센터/.test(e)) return R("noyu");
+    if (/어린이집|보육|경로당|노인복지관|노인교실|지역아동|복지관|직업재활|보호작업|지역사회재활|센터/.test(e)) return R("noyu");
     if (/요양원|노인요양|노인의료|양로|노인주거|노인공동생활|주야간|단기보호|재가|방문/.test(e)) return R("noyu_res");
-    if (/아동|그룹홈|공동생활가정|장애인거주|장애인생활|정신|노숙인|결핵|한센|쉼터/.test(e)) return R("noyu_res2");
+    if (/아동양육|아동복지시설|그룹홈|공동생활가정|장애인거주|장애인생활|정신요양|노숙인|결핵|한센|쉼터/.test(e)) return R("noyu_res2");
     return R("noyu", false, "노유자시설 종류(생활시설·이용시설) 확인");
   }
   if (/수련/.test(m)) {
@@ -75,7 +92,7 @@ export function mapUse(main, etc, fallbackEtc = "") {
   if (/운동/.test(m)) return R("sports");
   if (/업무/.test(m)) return /오피스텔/.test(e) ? R("officetel") : R("office");
   if (/숙박/.test(m)) return /관광호텔/.test(e) ? R("hotel") : R("lodging");
-  if (/위락/.test(m)) return R("entertain", true, "무대 있는 유흥주점이면 바꾸십시오");
+  if (/위락/.test(m)) return R("entertain");
   if (/공장/.test(m)) return R("factory");
   if (/창고/.test(m)) return /물류터미널/.test(e) ? R("logistics") : R("warehouse");
   if (/위험물/.test(m)) return /가스|충전/.test(e) && !/주유/.test(e) ? R("gas") : R("hazmat");
@@ -96,7 +113,26 @@ export function mapUse(main, etc, fallbackEtc = "") {
   if (/묘지/.test(m)) return R("cemetery");
   if (/관광휴게/.test(m)) return R("tourist");
   if (/장례/.test(m)) return R("funeral");
-  return R(null, false, `「${main}」 — 소방 용도 분류 확인`);
+  return R(null, false, `「${raw || cat}」 — 소방 용도 분류 확인`);
+}
+
+/**
+ * 대장 용도 → HFLS 용도
+ * @param main 주용도명(표제부: 별표1 분류 / 층별개요: 세부 용도명)
+ * @param etc 기타용도
+ * @param fallbackEtc 정하지 못하면 다시 볼 글(표제부 기타용도 등)
+ * @param code 주용도코드(5자리) — 앞 2자리로 큰 분류
+ * @returns {{ id: string|null, sure: boolean, why?: string }}
+ */
+export function mapUse(main, etc, fallbackEtc = "", code = "") {
+  const cat = categoryOf(main, code);
+  const detail = N(main) === N(cat) ? "" : N(main);
+  const r = pick(cat, detail + N(etc), main);
+  if ((!r.sure || !r.id) && N(fallbackEtc)) {
+    const r2 = pick(cat, detail + N(etc) + N(fallbackEtc), main);
+    if (r2.id && r2.sure) return r2;
+  }
+  return r;
 }
 
 /** 주차장 층·부분(부속 용도) — 복합건축물 용도 판단에서 빼고 차고·주차장 면적으로 */
@@ -141,7 +177,9 @@ export function toExisting(data, title, EMPTY) {
   let roof = 0;
   let parkAll = 0;
   let parkUg = 0;
-  const unsure = [];
+  const unsureMap = new Map(); // 같은 사유는 한 줄로(층만 모음)
+  const addUnsure = (k, L, id) => unsureMap.set(k, { id, ls: [...((unsureMap.get(k) || {}).ls || []), L] });
+  const sureIds = new Set();
   for (const f of fl) {
     const L = levelOf(f);
     const a = f.exct ? 0 : f.area || 0;
@@ -157,18 +195,22 @@ export function toExisting(data, title, EMPTY) {
       parkAll += a;
       if (L < 0) parkUg += a;
     } else {
-      const mu = mapUse(f.mainPurps, f.etcPurps, title.etcPurps);
+      const mu = mapUse(f.mainPurps, f.etcPurps, title.etcPurps, f.mainPurpsCd);
       if (mu.id) row.uses.set(mu.id, (row.uses.get(mu.id) || 0) + a);
-      if (!mu.sure) unsure.push(`${levelName(L)} ${f.mainPurps}${f.etcPurps ? `(${f.etcPurps})` : ""}: ${mu.why}`);
+      if (!mu.sure) addUnsure(`${f.mainPurps}: ${mu.why}`, L, mu.id);
+      else if (mu.id) sureIds.add(mu.id);
     }
     lv.set(L, row);
   }
+
+  // 같은 건물에 세부 종류가 확인된 같은 용도가 있으면(예: 영유아보육시설 + 기타노유자시설 관리사무소) 따로 묻지 않음
+  const unsure = [...unsureMap.entries()].filter(([, v]) => !(v.id && sureIds.has(v.id))).map(([k, v]) => `${[...new Set(v.ls)].sort((a, b) => a - b).map(levelName).join("·")} ${k}`);
 
   // 건축물 용도
   const ids = [];
   for (const r of lv.values()) for (const id of r.uses.keys()) if (!ids.includes(id)) ids.push(id);
   let use;
-  const tm = mapUse(title.mainPurps, title.etcPurps);
+  const tm = mapUse(title.mainPurps, title.etcPurps, "", title.mainPurpsCd);
   if (!ids.length) {
     use = parkAll > 0 && !tm.id ? "parking" : tm.id;
     if (!tm.sure) unsure.push(`주용도 ${title.mainPurps}${title.etcPurps ? `(${title.etcPurps})` : ""}: ${tm.why}`);

@@ -83,7 +83,9 @@ async function hubAll(svc, op, loc) {
   let total = 0;
   for (let page = 1; page <= 10; page++) {
     const p = new URLSearchParams({ serviceKey: bldKey(), ...loc, _type: "json", numOfRows: "100", pageNo: String(page) });
-    const { status, text } = await getText(`${HUB}/${svc}/${op}?${p.toString()}`);
+    const url = `${HUB}/${svc}/${op}?${p.toString()}`;
+    let { status, text } = await getText(url);
+    if (status >= 500) ({ status, text } = await getText(url)); // 포털 일시 오류 — 한 번 다시
     if (status >= 500) throw new Error(`포털 응답 ${status}`);
     const r = parseHub(text);
     total = r.total;
@@ -145,7 +147,8 @@ const floorOf = (x) => ({
   no: parseInt(x.flrNo, 10) || 0,
   noNm: s(x.flrNoNm),
   mainAtch: s(x.mainAtchGbCdNm),
-  mainPurps: s(x.mainPurpsCdNm),
+  mainPurps: s(x.mainPurpsCdNm), // 층별개요는 세부 용도명(아파트·영유아보육시설 등) — 큰 분류는 코드 앞 2자리
+  mainPurpsCd: s(x.mainPurpsCd),
   etcPurps: s(x.etcPurps),
   area: num(x.area),
   exct: s(x.areaExctYn) === "1" || s(x.areaExctYn).toUpperCase() === "Y",
