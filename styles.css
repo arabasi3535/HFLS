@@ -1582,11 +1582,11 @@ details.olds[open] > summary { margin-bottom: 8px; }
 
 /* (v2.56.0) 건축물대장 탭 */
 .br { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
-.br-intro { font-size: 13px; color: var(--ink2); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
 .br-search { display: flex; gap: 8px; }
 .br-search input { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
 .br-search button, .br-apply { font: inherit; font-weight: 700; border: 0; border-radius: 8px; padding: 10px 18px; background: var(--navy); color: #fff; cursor: pointer; white-space: nowrap; }
 .br-search button:disabled { opacity: 0.6; cursor: default; }
+.br-search .br-reset { background: var(--panel); color: var(--ink2); border: 1px solid var(--line); font-weight: 600; }
 .br-err { font-size: 13px; color: var(--req); background: var(--req-bg); border-radius: 8px; padding: 8px 12px; }
 .br-wait, .br-none { font-size: 13px; color: var(--muted); padding: 4px 2px; }
 .br-addrs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -1622,3 +1622,23 @@ details.olds[open] > summary { margin-bottom: 8px; }
 .br-apply { width: 100%; font-size: 15px; padding: 12px; background: var(--brand); }
 .br-foot { font-size: 12px; color: var(--muted); margin-top: 6px; }
 @media (max-width: 640px) { .br-dl { grid-template-columns: 76px 1fr; } .br-tb { font-size: 12px; } }
+.br-warn { font-size: 12.5px; color: var(--rc); background: var(--rc-bg); border-radius: 8px; padding: 7px 11px; margin-bottom: 8px; }
+.br-sub { font-size: 12.5px; color: var(--muted); margin: 10px 0 6px; }
+.br-dong-list button.other { border-style: dashed; }
+.lwt-sum { font-size: 12px; color: #78350f; margin: 2px 0 4px 2px; line-height: 1.5; }
+.lwt-list .lwt-sum { color: var(--ink2); }
+@media (prefers-color-scheme: dark) { .lwt-sum { color: #fde68a; } }
+
+/* (v2.57.0) 설치 제외 — 설비명(제외) + 사유 줄(요약본에도 인쇄) */
+.it.exd { border-left-color: var(--muted); border-left-style: dotted; }
+.it.exd .it-name { color: var(--muted); }
+.it-ex { padding: 0 12px 8px; font-size: 12.5px; color: var(--ink2); }
+.legend-ex { color: var(--muted); font-weight: 600; }
+.excl { border-left: 4px solid var(--muted); }
+details.excl[open] > summary { margin-bottom: 8px; }
+.ex-why { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; font-size: 12.5px; }
+.ex-why > span { font-weight: 600; }
+.ex-why input { width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 13px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+@media print {
+  .it-ex { padding: 0 8px 4px; font-size: 10.5pt; }
+}
