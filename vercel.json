@@ -4,7 +4,7 @@
       "maxDuration": 30
     },
     "api/bld.js": {
-      "maxDuration": 30
+      "maxDuration": 60
     }
   }
 }

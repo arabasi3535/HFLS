@@ -403,7 +403,11 @@ function parseMois(status, text) {
 async function biz(qy, debug) {
   // (v2.60.0) grp=multi(다중이용업, 기본) · use(용도 판정 참고) · haz(위험물·가스)
   const grp = ["multi", "use", "haz"].includes(s(qy.grp)) ? s(qy.grp) : "multi";
-  const LIST = BIZ.filter((b) => b.grp === grp);
+  // (v2.60.1) only=업종 하나만 — 시간 초과된 업종을 따로 다시 부를 때(함수 시간을 혼자 씀)
+  const only = s(qy.only);
+  const LIST = BIZ.filter((b) => b.grp === grp && (!only || b.slug === only));
+  if (only && !LIST.length) return { error: "업종 이름이 맞지 않습니다.", code: 400 };
+  const zip = /^\d{5}$/.test(s(qy.zip)) ? s(qy.zip) : "";
   const rn = s(qy.rn).replace(/[%=><[\]{}'"`;\\]/g, "").slice(0, 40);
   const mn = parseInt(qy.mn, 10) || 0;
   const sn = parseInt(qy.sn, 10) || 0;
@@ -414,14 +418,39 @@ async function biz(qy, debug) {
   // 「가나로 1」이 「가나로 10」·「가나로 1-2」에 걸리지 않게 다시 거름 + 시군구 확인
   const re = new RegExp(`${rn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*${no}(?![0-9-])`);
   const lastSgg = sgg.split(" ").pop();
+  // 일반음식점(전국 수백만 건)은 「포함」 검색이 20초를 넘김(2026.12.5. 실측) —
+  // 우편번호(같음 조건) 조회를 함께 보내 먼저 오는 쪽·둘 다를 합침(우편번호가 없거나 옛 번호인 업소는 주소 조회로만 잡힘)
+  const BIG = new Set(["general_restaurants", "rest_cafes"]);
+  const wait = only ? 50000 : 25000;
+  const one = async (b, cond) => {
+    const p = new URLSearchParams({ serviceKey: bldKey(), pageNo: "1", numOfRows: "100", returnType: "json", ...cond, "cond[SALS_STTS_CD::EQ]": "01" });
+    const t0 = Date.now();
+    const { status, text } = await getText(`${MOIS}/${b.slug}/info?${p.toString()}`, wait);
+    return { items: parseMois(status, text), ms: Date.now() - t0 };
+  };
   const rs = await Promise.allSettled(
     LIST.map(async (b) => {
-      const p = new URLSearchParams({ serviceKey: bldKey(), pageNo: "1", numOfRows: "100", returnType: "json", "cond[ROAD_NM_ADDR::LIKE]": like, "cond[SALS_STTS_CD::EQ]": "01" });
-      const { status, text } = await getText(`${MOIS}/${b.slug}/info?${p.toString()}`, 20000); // 일반음식점 등 큰 자료는 8초로는 모자람(2026.12.5. 실측)
-      return parseMois(status, text);
+      const tries = [one(b, { "cond[ROAD_NM_ADDR::LIKE]": like })];
+      if (zip && BIG.has(b.slug)) tries.push(one(b, { "cond[ROAD_NM_ZIP::EQ]": zip }));
+      const got = await Promise.allSettled(tries);
+      const okk = got.filter((g) => g.status === "fulfilled").map((g) => g.value);
+      if (!okk.length) throw got[0].reason;
+      const seen = new Set();
+      const items = [];
+      for (const g of okk)
+        for (const x of g.items) {
+          const k = `${s(x.BPLC_NM)}|${s(x.ROAD_NM_ADDR)}|${s(x.LCPMT_YMD)}`; // 두 조회에 같은 업소가 겹치면 하나만
+          if (!seen.has(k)) {
+            seen.add(k);
+            items.push(x);
+          }
+        }
+      // 주소 조회가 실패하고 우편번호 조회만 된 경우 — 일부만 찾았을 수 있음
+      const partial = got[0].status === "rejected";
+      return { items, ms: Math.max(...okk.map((g) => g.ms)), partial, likeErr: partial ? (got[0].reason && got[0].reason.message) || "" : "" };
     })
   );
-  const out = { ok: true, grp, like, list: [], kinds: [] };
+  const out = { ok: true, grp, like, only: only || undefined, list: [], kinds: [] };
   rs.forEach((r, i) => {
     const b = LIST[i];
     if (r.status === "rejected") {
@@ -429,8 +458,8 @@ async function biz(qy, debug) {
       out.kinds.push({ slug: b.slug, id: b.id, name: b.name, law: b.law, state: notApproved(msg) ? "미신청" : "오류", msg: notApproved(msg) ? "" : msg });
       return;
     }
-    const items = r.value.filter((x) => re.test(s(x.ROAD_NM_ADDR)) && (!lastSgg || s(x.ROAD_NM_ADDR).includes(lastSgg)));
-    out.kinds.push({ slug: b.slug, id: b.id, name: b.name, law: b.law, state: "ok", n: items.length, keys: debug ? keysOf(r.value) : undefined, raw: debug ? r.value.length : undefined });
+    const items = r.value.items.filter((x) => re.test(s(x.ROAD_NM_ADDR)) && (!lastSgg || s(x.ROAD_NM_ADDR).includes(lastSgg)));
+    out.kinds.push({ slug: b.slug, id: b.id, name: b.name, law: b.law, state: "ok", n: items.length, partial: r.value.partial || undefined, ms: debug ? r.value.ms : undefined, likeErr: debug ? r.value.likeErr : undefined, keys: debug ? keysOf(r.value.items) : undefined, raw: debug ? r.value.items.length : undefined });
     out.list.push(...items.map((x) => bizOf(x, b)));
   });
   return out;
@@ -612,7 +641,7 @@ module.exports = async (req, res) => {
     if (r.error) return send(r.code || 400, { ok: false, error: r.error });
     // 대장 자료는 월 단위 갱신 — 같은 지번은 하루 동안 캐시
     // 인허가(업소)는 매일 갱신 — 반나절 캐시, 미신청 업종이 있으면 짧게(신청 직후 반영)
-    const bizCache = op === "biz" && !s(qy.debug) ? (r.kinds.some((k) => k.state !== "ok") ? "public, s-maxage=300" : "public, s-maxage=43200") : "";
+    const bizCache = op === "biz" && !s(qy.debug) ? (r.kinds.some((k) => k.state !== "ok" || k.partial) ? "public, s-maxage=300" : "public, s-maxage=43200") : "";
     return send(200, r, bizCache || (op === "bld" && !r.debug ? "public, s-maxage=86400, stale-while-revalidate=86400" : "no-store"));
   } catch (e) {
     const msg = e && e.name === "AbortError" ? "응답 시간 초과" : (e && e.message) || "오류";

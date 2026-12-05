@@ -162,10 +162,25 @@ export default function BldRegTab({ hasExisting, onApply }) {
     if (!pick || !pick.rn || !pick.mn) return setE("도로명주소가 있는 주소에서만 조회할 수 있습니다 — 주소를 다시 검색해 고르십시오.");
     setBizBusy((o) => ({ ...o, [grp]: true }));
     setE("");
-    const r = await api({ op: "biz", grp, rn: pick.rn, mn: pick.mn, sn: pick.sn || "", sgg: pick.sgg || "" });
-    setBizBusy((o) => ({ ...o, [grp]: false }));
-    if (!r.ok) return setE(r.error || "업소 자료를 받지 못했습니다.");
+    const q0 = { op: "biz", grp, rn: pick.rn, mn: pick.mn, sn: pick.sn || "", sgg: pick.sgg || "", zip: pick.zip || "" };
+    const r = await api(q0);
+    if (!r.ok) {
+      setBizBusy((o) => ({ ...o, [grp]: false }));
+      return setE(r.error || "업소 자료를 받지 못했습니다.");
+    }
     setBiz((o) => ({ ...o, [grp]: r }));
+    // (v2.60.1) 시간 초과(일반음식점 등 큰 자료)된 업종은 하나씩 다시 — 함수 시간을 혼자 씀
+    const late = r.kinds.filter((k) => k.state === "오류");
+    if (late.length) {
+      const again = await Promise.all(late.map((k) => api({ ...q0, only: k.slug })));
+      const kinds = r.kinds.map((k) => {
+        const a = again[late.findIndex((x) => x.slug === k.slug)];
+        return a && a.ok && a.kinds[0] ? a.kinds[0] : k;
+      });
+      const list = [...r.list, ...again.filter((a) => a && a.ok).flatMap((a) => a.list)];
+      setBiz((o) => ({ ...o, [grp]: { ...r, kinds, list } }));
+    }
+    setBizBusy((o) => ({ ...o, [grp]: false }));
   };
   const fl = data && title ? floorsOf(data, title) : [];
   // (v2.60.0) 위험물저장및처리시설 용도(용도코드 19… 또는 용도명) — 제조소등 확인 안내
@@ -724,7 +739,7 @@ function BizCard({ g, r, busy, err, onFind }) {
             <ul>
               {r.kinds.map((k) => (
                 <li key={k.slug} className={k.state !== "ok" ? "off" : ""}>
-                  <b>{k.name}</b> {k.state === "ok" ? `${k.n}곳` : k.state === "미신청" ? "— 활용신청 필요" : `— 오류: ${k.msg}`}
+                  <b>{k.name}</b> {k.state === "ok" ? `${k.n}곳${k.partial ? "(우편번호로만 찾음 — 일부일 수 있음)" : ""}` : k.state === "미신청" ? "— 활용신청 필요" : /aborted|시간/.test(k.msg || "") ? "— 응답이 늦어 받지 못함(다시 조회)" : `— 오류: ${k.msg}`}
                   <small> {k.law}</small>
                 </li>
               ))}

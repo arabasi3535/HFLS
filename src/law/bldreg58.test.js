@@ -65,7 +65,14 @@ describe("api/bld — v2.58.0", () => {
     const svc = u.pathname.split("/").slice(-2)[0];
     const R = (status, body) => Promise.resolve({ status, text: () => Promise.resolve(typeof body === "string" ? body : JSON.stringify(body)) });
     if (u.pathname.startsWith("/1741000/")) {
+      const zipQ = u.searchParams.get("cond[ROAD_NM_ZIP::EQ]");
+      if (zipQ) {
+        expect(zipQ).toBe("36666");
+        if (svc === "general_restaurants") return R(200, ok([{ MNG_NO: "A1", BPLC_NM: "가나식당", ROAD_NM_ADDR: "경상북도 안동시 가나로 1, 2층 (옥동)", LCTN_AREA: "132.5", LCPMT_YMD: "20190301" }, { MNG_NO: "A2", BPLC_NM: "우편번호같은옆집", ROAD_NM_ADDR: "경상북도 안동시 가나로 3", LCTN_AREA: "50" }]));
+        return R(200, ok([]));
+      }
       expect(u.searchParams.get("cond[ROAD_NM_ADDR::LIKE]")).toBe("가나로 1");
+      if (process.env.LIKE_FAIL && svc === "general_restaurants") return R(503, "");
       expect(u.searchParams.get("cond[SALS_STTS_CD::EQ]")).toBe("01");
       if (svc === "general_restaurants")
         return R(200, ok([
@@ -101,6 +108,7 @@ describe("api/bld — v2.58.0", () => {
     process.env.BLD_KEY = "K";
     delete process.env.NO_TITLE;
     delete process.env.HP_OFF;
+    delete process.env.LIKE_FAIL;
     delete process.env.KV_REST_API_URL;
     delete process.env.UPSTASH_REDIS_REST_URL;
     global.fetch = jest.fn(fake);
@@ -168,6 +176,18 @@ describe("api/bld — v2.58.0", () => {
     expect(h.list[0]).toMatchObject({ kind: "석유판매업", type: "주유소" });
     const m = (await call({ op: "biz", grp: "x", rn: "가나로", mn: "1", sgg: "안동시" })).j;
     expect(m.grp).toBe("multi");
+  });
+  test("일반음식점 — 주소 조회가 늦거나 실패해도 우편번호 조회로 찾고(일부 표시), 한 업종만 다시 조회", async () => {
+    process.env.LIKE_FAIL = "1";
+    const { j } = await call({ op: "biz", rn: "가나로", mn: "1", sgg: "안동시", zip: "36666" });
+    const g = j.kinds.find((k) => k.slug === "general_restaurants");
+    expect(g).toMatchObject({ state: "ok", n: 1, partial: true });
+    expect(j.list.filter((x) => x.slug === "general_restaurants").map((x) => x.name)).toEqual(["가나식당"]); // 우편번호만 같은 옆 건물은 걸러짐
+    delete process.env.LIKE_FAIL;
+    const o = (await call({ op: "biz", rn: "가나로", mn: "1", sgg: "안동시", zip: "36666", only: "general_restaurants" })).j;
+    expect(o.kinds).toHaveLength(1);
+    expect(o.list.map((x) => x.name)).toEqual(["가나식당"]); // 주소·우편번호 결과 중복 없이
+    expect((await call({ op: "biz", rn: "가나로", mn: "1", only: "nope" })).code).toBe(400);
   });
   test("다중이용업 — 도로명 없으면 400", async () => {
     const { code } = await call({ op: "biz", rn: "", mn: "" });
