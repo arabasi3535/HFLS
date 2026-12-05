@@ -375,6 +375,8 @@ export default function BldRegTab({ hasExisting, onApply }) {
                     const k = p.pk || String(i);
                     const nf = (p.floors || []).length;
                     const open = !!pmsOpen[k];
+                    // 신축 허가만 산정 기준으로 — 증축·용도변경·대수선 허가의 층별개요는 바뀐 부분만 담김(2026.12.5. 실제 자료)
+                    const whole = /신축/.test(p.archGb) || (!p.archGb && (p.floors || []).length > 0 && p.floors.every((f) => /신축/.test(f.archGb)));
                     const on = basis && basis.pmsPk === p.pk;
                     // 허가 안의 동 — 층별개요를 동(mgmDongOulnPk)으로 묶음
                     const groups = [];
@@ -421,9 +423,13 @@ export default function BldRegTab({ hasExisting, onApply }) {
                                         {/부속/.test(g.d.mainAtch) ? " · 부속" : ""}
                                       </small>
                                     )}
-                                    <button type="button" className="br-use" onClick={() => setBasis({ pmsPk: p.pk, dongPk: groups.length > 1 ? g.dongPk : "" })} disabled={!title}>
-                                      {basis && basis.pmsPk === p.pk && (basis.dongPk || "") === (groups.length > 1 ? g.dongPk : "") ? "산정 기준으로 쓰는 중" : "이 허가 기준으로 산정"}
-                                    </button>
+                                    {whole ? (
+                                      <button type="button" className="br-use" onClick={() => setBasis({ pmsPk: p.pk, dongPk: groups.length > 1 ? g.dongPk : "" })} disabled={!title}>
+                                        {basis && basis.pmsPk === p.pk && (basis.dongPk || "") === (groups.length > 1 ? g.dongPk : "") ? "산정 기준으로 쓰는 중" : "이 허가 기준으로 산정"}
+                                      </button>
+                                    ) : (
+                                      <small className="br-pf-note">이 허가에서 바뀐 부분만(면적 0은 바뀌지 않은 층) — 참고용</small>
+                                    )}
                                   </div>
                                   <table className="br-tb br-tb-s">
                                     <tbody>

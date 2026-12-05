@@ -293,7 +293,8 @@ const dot = (d) => (d ? `${d.replace(/-/g, ".")}.` : "");
  * @param {string} dongPk 허가 안의 동(mgmDongOulnPk) — 동이 하나면 ""
  */
 export function fromPermit(data, title, p, dongPk, EMPTY) {
-  const fl = (p.floors || []).filter((f) => !dongPk || f.dongPk === dongPk);
+  // 면적 0인 줄은 「이 허가에서 바뀌지 않은 층」 표시라 뺌(2026.12.5. 실제 자료)
+  const fl = (p.floors || []).filter((f) => (!dongPk || f.dongPk === dongPk) && f.area > 0);
   const dongs = p.dongs || [];
   const d = dongs.find((x) => x.dongPk === dongPk) || (dongs.length === 1 ? dongs[0] : null);
   const sum = fl.reduce((t, f) => t + (f.area || 0), 0);
@@ -321,6 +322,6 @@ export function fromPermit(data, title, p, dongPk, EMPTY) {
   const r = toExisting(data2, t2, EMPTY);
   r.notes = r.notes.filter((n) => !/^기준일은 대장의|^이 지번에 증축/.test(n));
   r.notes.unshift(`${p.archGb || "허가"}(${dot(p.pmsDay)}) 당시 건축인허가 층별개요로 넣었습니다. 기준일은 이 허가일이며 HFLS는 「신청일」 기준이므로 신청일을 확인해 고치십시오.`);
-  if (/증축|용도변경|대수선|개축|재축/.test(p.archGb || "")) r.notes.push(`${p.archGb} 허가의 층별개요가 바뀐 부분만인지 건축물 전체인지는 자료마다 다릅니다 — 층별 면적 합계와 허가 연면적을 대장 원본으로 확인하십시오.`);
+  if (/증축|용도변경|대수선|개축|재축/.test(p.archGb || "")) r.notes.push(`${p.archGb} 허가의 층별개요는 그 허가에서 바뀐 부분만 담고 있습니다 — 건축물 전체가 아니므로 산정 전에 대장 원본으로 확인하십시오.`);
   return r;
 }

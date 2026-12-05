@@ -52,7 +52,7 @@ describe("허가 당시 층별개요로 넣기", () => {
     };
     const r = fromPermit(data, data.titles[0], p2, "D1", EMPTY);
     expect(r.input.area).toBe("200");
-    expect(r.notes.some((n) => /바뀐 부분만인지/.test(n))).toBe(true);
+    expect(r.notes.some((n) => /바뀐 부분만/.test(n))).toBe(true);
   });
 });
 
@@ -141,6 +141,18 @@ describe("api/bld — v2.58.0", () => {
     expect(k.pc_bangs).toBe("미신청");
     expect(j.kinds).toHaveLength(20);
     expect(headers["Cache-Control"]).toBe("public, s-maxage=300");
+  });
+  test("16자리 넘는 관리 PK는 문자열로(허가끼리 섞이지 않게), 업소 층은 주소 상세에서", () => {
+    const t = api._t;
+    const j = t.parseHub('{"response":{"header":{"resultCode":"00"},"body":{"items":{"item":[{"mgmPmsrgstPk":1000000000000001234567,"flrArea":12.5},{"mgmPmsrgstPk":1000000000000001234568}]},"totalCount":2}}}');
+    expect(j.items.map((x) => x.mgmPmsrgstPk)).toEqual(["1000000000000001234567", "1000000000000001234568"]);
+    expect(j.items[0].flrArea).toBe(12.5);
+    const b = t.BIZ[0];
+    expect(t.bizOf({ ROAD_NM_ADDR: "서울특별시 강남구 테헤란로 152, 강남파이낸스센터 지하2층 S14호 (역삼동)" }, b).floors).toBe("지하 2층");
+    expect(t.bizOf({ ROAD_NM_ADDR: "서울특별시 강남구 테헤란로 152 (역삼동,B1-F)" }, b).floors).toBe("지하 1층");
+    expect(t.bizOf({ ROAD_NM_ADDR: "서울특별시 강남구 테헤란로 152 (역삼동,스타타워지1층)" }, b).floors).toBe("지하 1층");
+    expect(t.bizOf({ ROAD_NM_ADDR: "서울특별시 강남구 테헤란로 152, 지상39층 (역삼동)" }, b).floors).toBe("39층");
+    expect(t.bizOf({ ROAD_NM_ADDR: "서울특별시 강남구 테헤란로 152 (역삼동, 강남파이낸스센터)" }, b).floors).toBe("");
   });
   test("다중이용업 — 도로명 없으면 400", async () => {
     const { code } = await call({ op: "biz", rn: "", mn: "" });

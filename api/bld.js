@@ -53,6 +53,9 @@ const ymd = (v) => {
   return m && m[1] !== "0000" && +m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31 ? `${m[1]}-${m[2]}-${m[3]}` : "";
 };
 
+/** (v2.58.1) 16자리 넘는 숫자(관리 PK 등)는 문자열로 — JSON 숫자로 읽으면 1.000000000000001e+21처럼 뭉개져 허가끼리 섞임 */
+const safeBig = (t) => t.replace(/([:[,]\s*)(-?\d{16,})(?=\s*[,}\]])/g, '$1"$2"');
+
 /** 공공데이터포털 응답 → { items, total } (오류면 throw — 메시지는 포털 오류 코드 그대로) */
 function parseHub(text) {
   const t = String(text || "").trim();
@@ -68,7 +71,7 @@ function parseHub(text) {
   }
   let j;
   try {
-    j = JSON.parse(t);
+    j = JSON.parse(safeBig(t));
   } catch (e) {
     throw new Error(`응답 해석 실패: ${t.slice(0, 80)}`);
   }
@@ -298,6 +301,11 @@ const bizOf = (x, b) => {
   const u2 = parseInt(x.USE_ED_UDGD_FLR, 10);
   if (u > 0) flr.push(`지하 ${u}${u2 > u ? `~${u2}` : ""}층`);
   if (g > 0) flr.push(`${g}${g2 > g ? `~${g2}` : ""}층`);
+  // 층 필드가 없는 업종 — 주소 뒤 상세(「…, 지하2층 S14호」)에서 층을 읽음
+  if (!flr.length) {
+    const m = /(지하|지상|지|B)?\s*-?(\d{1,3})\s*-?\s*(층|F)(?![가-힣])/i.exec(s(x.ROAD_NM_ADDR).replace(/^[^,(]*?\d+(-\d+)?/, "") || s(x.LOTNO_ADDR).replace(/^.*?\d+(-\d+)?\s/, ""));
+    if (m) flr.push(/^(지하|지|B)$/i.test(m[1] || "") ? `지하 ${m[2]}층` : `${m[2]}층`); // 「지1층」은 지하 1층 표기
+  }
   return {
     kind: b.name,
     slug: b.slug,
@@ -327,7 +335,7 @@ function parseMois(status, text) {
   }
   let j;
   try {
-    j = JSON.parse(t);
+    j = JSON.parse(safeBig(t));
   } catch (e) {
     throw new Error(`응답 해석 실패: ${t.slice(0, 60)}`);
   }
@@ -354,7 +362,7 @@ async function biz(qy, debug) {
   const rs = await Promise.allSettled(
     BIZ.map(async (b) => {
       const p = new URLSearchParams({ serviceKey: bldKey(), pageNo: "1", numOfRows: "100", returnType: "json", "cond[ROAD_NM_ADDR::LIKE]": like, "cond[SALS_STTS_CD::EQ]": "01" });
-      const { status, text } = await getText(`${MOIS}/${b.slug}/info?${p.toString()}`, 8000);
+      const { status, text } = await getText(`${MOIS}/${b.slug}/info?${p.toString()}`, 20000); // 일반음식점 등 큰 자료는 8초로는 모자람(2026.12.5. 실측)
       return parseMois(status, text);
     })
   );
@@ -477,17 +485,17 @@ async function bld(qy, debug) {
   if (!titles.length) {
     try {
       const w = await hubWide("BldRgstHubService", "getBrAtchJibunInfo", { sigunguCd: loc.sigunguCd, bjdongCd: loc.bjdongCd });
-      const seen = new Set();
-      hosts = w.items
+      const seen = new Map(); // 대표 지번 하나에 일반·총괄표제부가 함께 걸리면 한 번만(건물명 있는 쪽)
+      w.items
         .filter((x) => lot4(x.atchBun) === loc.bun && lot4(x.atchJi) === loc.ji && (s(x.atchPlatGbCd) || "0") === loc.platGbCd && (!s(x.atchBjdongCd) || s(x.atchBjdongCd) === loc.bjdongCd))
         .map(hostOf)
-        .filter((h) => {
-          const k = `${h.loc.bun}-${h.loc.ji}-${h.pk}`;
-          if (seen.has(k) || (h.loc.bun === loc.bun && h.loc.ji === loc.ji)) return false;
-          seen.add(k);
-          return true;
-        })
-        .slice(0, 20);
+        .forEach((h) => {
+          if (h.loc.bun === loc.bun && h.loc.ji === loc.ji && h.loc.bjdongCd === loc.bjdongCd) return;
+          const k = `${h.loc.bjdongCd}-${h.loc.platGbCd}-${h.loc.bun}-${h.loc.ji}`;
+          const o = seen.get(k);
+          if (!o || (!o.bldNm && h.bldNm) || (/총괄/.test(o.regstrKind) && !/총괄/.test(h.regstrKind))) seen.set(k, h);
+        });
+      hosts = [...seen.values()].slice(0, 20);
       hostsPartial = w.partial;
     } catch (e) {
       hostsErr = e.message;

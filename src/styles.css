@@ -1660,3 +1660,4 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .br-kinds li { margin: 2px 0; }
 .br-kinds li small { color: var(--muted); }
 .br-kinds li.off b { color: var(--muted); }
+.br-pf-note { margin-left: auto; color: var(--muted); }
