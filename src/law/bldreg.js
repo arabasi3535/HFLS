@@ -283,3 +283,44 @@ export function toExisting(data, title, EMPTY) {
   if (!use) notes.unshift("소방 용도를 정하지 못했습니다 — 기존 건축물 화면에서 대상물 분류를 직접 고르십시오.");
   return { input, use, rows, notes, unsure };
 }
+
+const dot = (d) => (d ? `${d.replace(/-/g, ".")}.` : "");
+/**
+ * (v2.58.0) 건축인허가 층별개요(허가 당시) → 기존 건축물 입력값
+ * @param {object} data   api/bld op=bld 응답
+ * @param {object} title  고른 표제부(위치·구조 등 참고)
+ * @param {object} p      data.pms 중 하나(floors·dongs 포함)
+ * @param {string} dongPk 허가 안의 동(mgmDongOulnPk) — 동이 하나면 ""
+ */
+export function fromPermit(data, title, p, dongPk, EMPTY) {
+  const fl = (p.floors || []).filter((f) => !dongPk || f.dongPk === dongPk);
+  const dongs = p.dongs || [];
+  const d = dongs.find((x) => x.dongPk === dongPk) || (dongs.length === 1 ? dongs[0] : null);
+  const sum = fl.reduce((t, f) => t + (f.area || 0), 0);
+  const t2 = {
+    ...title,
+    pk: "__pms",
+    dongNm: "",
+    pmsDay: p.pmsDay,
+    useAprDay: p.useAprDay || "",
+    totArea: (d && d.totArea) || (dongs.length <= 1 ? p.totArea : 0) || sum || 0,
+    grnd: 0,
+    ugrnd: 0,
+    mainPurps: (d && d.purps) || p.mainPurps || title.mainPurps,
+    mainPurpsCd: (d && d.purpsCd) || "",
+    etcPurps: "",
+    hhld: (d && d.hhld) || 0,
+  };
+  const data2 = {
+    ...data,
+    titles: [t2],
+    recap: null,
+    pms: [],
+    floors: fl.map((f) => ({ pk: "__pms", dongNm: "", gb: f.gb, no: f.no, noNm: f.noNm || "", mainAtch: "주건축물", mainPurps: f.purps, mainPurpsCd: f.purpsCd, etcPurps: f.etcPurps || "", area: f.area, exct: false })),
+  };
+  const r = toExisting(data2, t2, EMPTY);
+  r.notes = r.notes.filter((n) => !/^기준일은 대장의|^이 지번에 증축/.test(n));
+  r.notes.unshift(`${p.archGb || "허가"}(${dot(p.pmsDay)}) 당시 건축인허가 층별개요로 넣었습니다. 기준일은 이 허가일이며 HFLS는 「신청일」 기준이므로 신청일을 확인해 고치십시오.`);
+  if (/증축|용도변경|대수선|개축|재축/.test(p.archGb || "")) r.notes.push(`${p.archGb} 허가의 층별개요가 바뀐 부분만인지 건축물 전체인지는 자료마다 다릅니다 — 층별 면적 합계와 허가 연면적을 대장 원본으로 확인하십시오.`);
+  return r;
+}

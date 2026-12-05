@@ -6,6 +6,11 @@
 //  · 키는 서버 환경변수에만: BLD_KEY(공공데이터포털 일반 인증키 Decoding), JUSO_KEY(주소검색 승인키)
 //  · 소유자·건축주 등 개인 정보는 받지도 돌려주지도 않음 — 건축물 개요 항목만 골라 돌려줌
 //  · 자료 갱신: 건축HUB는 세움터 자료를 매월 수집(실시간 아님)
+//      - (v2.58.0) 건축물대장 부속지번 — 이 대장에 묶인 다른 필지 / 표제부가 없으면 법정동 부속지번에서 「이 지번을 부속지번으로 둔 대장」을 찾음
+//      - (v2.58.0) 건축인허가 동별·층별개요 — 허가(신축·증축·용도변경 등) 당시 층별 용도·면적
+//      - (v2.58.0) 주택인허가정보 서비스(HsPmsHubService) 기본개요 — 주택건설사업계획승인(공동주택) — 활용신청 안 했으면 hpErr만
+//  · (v2.58.0) op=biz&rn=도로명&mn=본번&sn=부번&sgg=시군구 : 행정안전부 지방행정 인허가(apis.data.go.kr/1741000) —
+//      다중이용업 업종(BIZ) 영업 중인 업소를 도로명주소로 찾음. 업종마다 활용신청이 따로 필요(안 했으면 「미신청」으로 표시)
 //  · debug=1: 각 서비스 첫 항목의 필드 이름만(값 없음) — 필드 확인용
 const { configured, pipeline, clientIp } = require("./_redis");
 
@@ -87,12 +92,35 @@ async function hubAll(svc, op, loc) {
     let { status, text } = await getText(url);
     if (status >= 500 || !String(text || "").trim()) ({ status, text } = await getText(url)); // 포털 일시 오류·빈 응답 — 한 번 다시
     if (status >= 500) throw new Error(`포털 응답 ${status}`);
+    if (status === 401 || status === 403) throw new Error(`활용신청 필요(${status})`);
     const r = parseHub(text);
     total = r.total;
     out.push(...r.items);
     if (!r.items.length || out.length >= total) break;
   }
   return { items: out, total };
+}
+
+/** 법정동 전체 부속지번(최대 30쪽 × 100건, 2쪽부터 10쪽씩 동시에) */
+async function hubWide(svc, op, loc, maxPages = 30) {
+  const one = async (page) => {
+    const p = new URLSearchParams({ serviceKey: bldKey(), ...loc, _type: "json", numOfRows: "100", pageNo: String(page) });
+    const url = `${HUB}/${svc}/${op}?${p.toString()}`;
+    let { status, text } = await getText(url);
+    if (status >= 500 || !String(text || "").trim()) ({ status, text } = await getText(url));
+    if (status >= 500) throw new Error(`포털 응답 ${status}`);
+    if (status === 401 || status === 403) throw new Error(`활용신청 필요(${status})`);
+    return parseHub(text);
+  };
+  const first = await one(1);
+  const pages = Math.min(Math.ceil(first.total / 100), maxPages);
+  const out = [...first.items];
+  for (let p0 = 2; p0 <= pages; p0 += 10) {
+    const batch = [];
+    for (let pg = p0; pg < p0 + 10 && pg <= pages; pg++) batch.push(one(pg));
+    for (const r of await Promise.all(batch)) out.push(...r.items);
+  }
+  return { items: out, total: first.total, partial: first.total > maxPages * 100 };
 }
 
 // ---------- 필드 고르기(개인 정보 없음) ----------
@@ -168,6 +196,183 @@ const pmsOf = (x) => ({
   stcnsDay: ymd(x.realStcnsDay || x.stcnsDay || x.stcnsSchedDay),
   useAprDay: ymd(x.useAprDay),
 });
+// (v2.58.0) 부속지번 — 대장(mgmBldrgstPk)에 묶인 다른 필지
+const lot4 = (v) => (s(v) || "0").padStart(4, "0");
+const atchOf = (x) => ({
+  pk: s(x.mgmBldrgstPk),
+  loc: { sigunguCd: s(x.atchSigunguCd) || s(x.sigunguCd), bjdongCd: s(x.atchBjdongCd) || s(x.bjdongCd), platGbCd: s(x.atchPlatGbCd) || "0", bun: lot4(x.atchBun), ji: lot4(x.atchJi) },
+  etc: s(x.atchEtcJibunNm), // 블록·로트 등 지번 외 표기
+  regstr: s(x.atchRegstrGbCdNm),
+});
+// 이 지번을 부속지번으로 둔 대장(대표 지번)
+const hostOf = (x) => ({
+  pk: s(x.mgmBldrgstPk),
+  loc: { sigunguCd: s(x.sigunguCd), bjdongCd: s(x.bjdongCd), platGbCd: s(x.platGbCd) || "0", bun: lot4(x.bun), ji: lot4(x.ji) },
+  bldNm: s(x.bldNm),
+  platPlc: s(x.platPlc),
+  newPlatPlc: s(x.newPlatPlc),
+  regstrKind: s(x.regstrKindCdNm),
+});
+// (v2.58.0) 건축인허가 동별·층별개요 — 허가(mgmPmsrgstPk)별
+const apDongOf = (x) => ({
+  pmsPk: s(x.mgmPmsrgstPk),
+  dongPk: s(x.mgmDongOulnPk),
+  dongNm: s(x.dongNm),
+  bldNm: s(x.bldNm),
+  mainAtch: s(x.mainAtchGbCdNm),
+  purps: s(x.mainPurpsCdNm),
+  purpsCd: s(x.mainPurpsCd),
+  totArea: num(x.totArea),
+  hhld: parseInt(x.hhldCnt, 10) || 0,
+});
+const apFloorOf = (x) => ({
+  pmsPk: s(x.mgmPmsrgstPk),
+  dongPk: s(x.mgmDongOulnPk),
+  archGb: s(x.archGbCdNm) || ARCH_GB[s(x.archGbCd)] || "",
+  gb: s(x.flrGbCd),
+  gbNm: s(x.flrGbCdNm),
+  no: parseInt(x.flrNo, 10) || 0,
+  noNm: s(x.flrNoNm),
+  purps: s(x.mainPurpsCdNm),
+  purpsCd: s(x.mainPurpsCd),
+  etcPurps: s(x.etcPurps),
+  area: num(x.flrArea != null ? x.flrArea : x.area),
+});
+// (v2.58.0) 주택인허가 기본개요 — 주택건설사업계획승인
+const hpOf = (x) => ({
+  pk: s(x.mgmHsrgstPk),
+  bldNm: s(x.bldNm),
+  purps: s(x.purpsCdNm),
+  totArea: num(x.totArea),
+  hhld: parseInt(x.totHhldCnt, 10) || 0,
+  dongCnt: parseInt(x.mainBldCnt, 10) || 0,
+  apprvDay: ymd(x.apprvDay),
+  stcnsDay: ymd(x.stcnsDay),
+  useInsptDay: ymd(x.useInsptDay),
+  demol: s(x.demolExtngGbCdNm),
+});
+/** 공공데이터포털 「활용신청 안 함」 계열 오류인지 */
+const notApproved = (msg) => /SERVICE_ACCESS_DENIED|PERMISSION_DENIED|NOT_REGISTERED|등록되지 않은|승인|권한|Forbidden|Unauthorized|403|401/i.test(String(msg || ""));
+
+// ---------- (v2.58.0) 행정안전부 지방행정 인허가 — 다중이용업 업종 ----------
+//  다중이용업소법 시행령 제2조·시행규칙 제2조의 업종 중 인허가 자료(OpenAPI)가 있는 것 전부.
+//  학원·고시원·권총사격장·공유주방·전화방·화상대화방·수면방·방탈출카페·만화카페는 이 자료에 없음.
+//  id: 공공데이터포털 데이터 번호(활용신청 주소 https://www.data.go.kr/data/{id}/openapi.do)
+const MOIS = "https://apis.data.go.kr/1741000";
+const BIZ = [
+  { slug: "general_restaurants", id: "15154916", name: "일반음식점", law: "영 제2조제1호 — 영업장 바닥면적 합계 100㎡(지하층 66㎡) 이상, 지상 1층·지상과 직접 접한 층의 영업장은 제외(주된 출입구가 외부 지면과 직접 연결)" },
+  { slug: "rest_cafes", id: "15154921", name: "휴게음식점", law: "영 제2조제1호 — 일반음식점과 같은 면적 기준" },
+  { slug: "bakeries", id: "15155252", name: "제과점", law: "영 제2조제1호 — 일반음식점과 같은 면적 기준" },
+  { slug: "singing_bars", id: "15154883", name: "단란주점", law: "영 제2조제1호 — 면적 관계없이 해당" },
+  { slug: "entertainment_bars", id: "15154890", name: "유흥주점", law: "영 제2조제1호 — 면적 관계없이 해당" },
+  { slug: "movie_theaters", id: "15154848", name: "영화상영관", law: "영 제2조제2호" },
+  { slug: "video_viewing_rooms", id: "15155128", name: "비디오물감상실업", law: "영 제2조제2호" },
+  { slug: "video_mini_theaters", id: "15155043", name: "비디오물소극장업", law: "영 제2조제2호" },
+  { slug: "mixed_video_content_providers", id: "15154937", name: "복합영상물제공업", law: "영 제2조제2호" },
+  { slug: "public_baths", id: "15155091", name: "목욕장업", law: "영 제2조 — 찜질방 등 일부만 해당(수용인원 등 조건 확인)" },
+  { slug: "general_game_providers", id: "15154955", name: "일반게임제공업", law: "영 제2조 — 피난층에 있고 주된 출입구가 외부 지면과 직접 연결되면 제외" },
+  { slug: "youth_game_providers", id: "15154958", name: "청소년게임제공업", law: "영 제2조 — 피난층·외부 직접 연결 영업장 제외" },
+  { slug: "pc_bangs", id: "15154951", name: "인터넷컴퓨터게임시설제공업(PC방)", law: "영 제2조 — 피난층·외부 직접 연결 영업장 제외" },
+  { slug: "mixed_game_providers", id: "15154945", name: "복합유통게임제공업", law: "영 제2조" },
+  { slug: "karaoke_rooms", id: "15155135", name: "노래연습장업", law: "영 제2조" },
+  { slug: "postpartum_care", id: "15154981", name: "산후조리업", law: "영 제2조" },
+  { slug: "golf_practice_ranges", id: "15154975", name: "골프연습장업(스크린골프 확인용)", law: "영 제2조 가상체험 체육시설업(실내 구획 실의 골프) — 골프연습장업으로 등록된 업소 중 스크린골프인지 확인" },
+  { slug: "medical_related_businesses", id: "15154864", name: "의료유사업(안마시술소 확인용)", law: "영 제2조 안마시술소 — 업종별명이 안마시술소인지 확인" },
+  { slug: "amusement_facilities_other", id: "15155250", name: "테마파크업(기타)(키즈카페 확인용)", law: "규칙 제2조 키즈카페업 — 실내에서 어린이에게 놀이를 제공하는 기타유원시설업" },
+  { slug: "dance_halls", id: "15155022", name: "무도장업(콜라텍 확인용)", law: "규칙 제2조 콜라텍업 — 무도장업으로 등록된 업소 중 콜라텍인지 확인" },
+];
+// 면적·규모 필드(업종마다 다름) — 응답변수 매핑표(행정안전부, 2026.4.7.) 기준
+const AREA_KEYS = [
+  ["LCTN_AREA", "소재지면적"],
+  ["FCLT_TOTAL_SCL", "시설총규모"],
+  ["FCAR", "시설면적"],
+  ["GFA", "총면적"],
+  ["BDST_TFA", "건축물연면적"],
+];
+const bizOf = (x, b) => {
+  const areas = AREA_KEYS.map(([k, label]) => [label, num(x[k])]).filter(([, v]) => v != null && v > 0);
+  const flr = [];
+  const g = parseInt(x.USE_BGNG_GRND_FLR, 10);
+  const g2 = parseInt(x.USE_ED_GRND_FLR, 10);
+  const u = parseInt(x.USE_BGNG_UDGD_FLR, 10);
+  const u2 = parseInt(x.USE_ED_UDGD_FLR, 10);
+  if (u > 0) flr.push(`지하 ${u}${u2 > u ? `~${u2}` : ""}층`);
+  if (g > 0) flr.push(`${g}${g2 > g ? `~${g2}` : ""}층`);
+  return {
+    kind: b.name,
+    slug: b.slug,
+    name: s(x.BPLC_NM),
+    status: [s(x.SALS_STTS_NM), s(x.DTL_SALS_STTS_NM)].filter((v, i, a) => v && a.indexOf(v) === i).join(" · "),
+    permit: ymd(x.LCPMT_YMD),
+    road: s(x.ROAD_NM_ADDR),
+    lot: s(x.LOTNO_ADDR),
+    type: s(x.SNTTN_BZSTAT_NM) || s(x.BZSTAT_SE_NM) || s(x.CULTR_SPTS_TPBIZ_NM) || s(x.MDLCR_SMLR_BBTY_NM),
+    areas,
+    multi: s(x.MLT_UTZTN_BSNSSP_YN), // 다중이용업소여부(식품·목욕장 등 일부 업종만)
+    floors: flr.join(" · "),
+    bldgUse: s(x.BLDG_USG_NM),
+  };
+};
+/** 인허가 OpenAPI 응답 → items(오류면 throw) */
+function parseMois(status, text) {
+  const t = String(text || "").trim();
+  if (status === 401 || status === 403) throw new Error(`활용신청 필요(${status})`);
+  if (status >= 500) throw new Error(`포털 응답 ${status}`);
+  if (!t) throw new Error("빈 응답");
+  if (t.startsWith("<")) {
+    const m = /<(returnAuthMsg|errMsg|resultMsg)>([^<]*)</.exec(t);
+    const items = [...t.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((mm) => Object.fromEntries([...mm[1].matchAll(/<([A-Z0-9_]+)>([^<]*)<\/\1>/g)].map((x) => [x[1], x[2]])));
+    if (items.length || /<resultCode>0+<\/resultCode>/.test(t)) return items;
+    throw new Error(m ? m[2] : "XML 오류");
+  }
+  let j;
+  try {
+    j = JSON.parse(t);
+  } catch (e) {
+    throw new Error(`응답 해석 실패: ${t.slice(0, 60)}`);
+  }
+  const env = j.response || j;
+  const hd = env.header || {};
+  const code = s(hd.resultCode);
+  if (code && !/^0+$/.test(code)) throw new Error(s(hd.resultMsg) || `오류 코드 ${code}`);
+  const body = env.body || env;
+  const src = body.items != null ? body.items : body.item != null ? body.item : body.data;
+  return arr(src && !Array.isArray(src) && src.item != null ? src.item : src);
+}
+/** 도로명주소 한 곳의 영업 중 다중이용업 업종 업소 */
+async function biz(qy, debug) {
+  const rn = s(qy.rn).replace(/[%=><[\]{}'"`;\\]/g, "").slice(0, 40);
+  const mn = parseInt(qy.mn, 10) || 0;
+  const sn = parseInt(qy.sn, 10) || 0;
+  const sgg = s(qy.sgg).replace(/[%=><[\]{}'"`;\\]/g, "").slice(0, 30);
+  if (!rn || !mn) return { error: "도로명주소(도로명·건물번호)가 필요합니다.", code: 400 };
+  const no = `${mn}${sn ? `-${sn}` : ""}`;
+  const like = `${rn} ${no}`;
+  // 「가나로 1」이 「가나로 10」·「가나로 1-2」에 걸리지 않게 다시 거름 + 시군구 확인
+  const re = new RegExp(`${rn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*${no}(?![0-9-])`);
+  const lastSgg = sgg.split(" ").pop();
+  const rs = await Promise.allSettled(
+    BIZ.map(async (b) => {
+      const p = new URLSearchParams({ serviceKey: bldKey(), pageNo: "1", numOfRows: "100", returnType: "json", "cond[ROAD_NM_ADDR::LIKE]": like, "cond[SALS_STTS_CD::EQ]": "01" });
+      const { status, text } = await getText(`${MOIS}/${b.slug}/info?${p.toString()}`, 8000);
+      return parseMois(status, text);
+    })
+  );
+  const out = { ok: true, like, list: [], kinds: [] };
+  rs.forEach((r, i) => {
+    const b = BIZ[i];
+    if (r.status === "rejected") {
+      const msg = (r.reason && r.reason.message) || "오류";
+      out.kinds.push({ slug: b.slug, id: b.id, name: b.name, law: b.law, state: notApproved(msg) ? "미신청" : "오류", msg: notApproved(msg) ? "" : msg });
+      return;
+    }
+    const items = r.value.filter((x) => re.test(s(x.ROAD_NM_ADDR)) && (!lastSgg || s(x.ROAD_NM_ADDR).includes(lastSgg)));
+    out.kinds.push({ slug: b.slug, id: b.id, name: b.name, law: b.law, state: "ok", n: items.length, keys: debug ? keysOf(r.value) : undefined, raw: debug ? r.value.length : undefined });
+    out.list.push(...items.map((x) => bizOf(x, b)));
+  });
+  return out;
+}
+
 /** 필드 이름만(값 없음) — debug */
 const keysOf = (items) => (items[0] ? Object.keys(items[0]).sort() : []);
 
@@ -215,6 +420,11 @@ async function addr(q) {
       platGbCd: s(x.mtYn) === "1" ? "1" : "0",
       bun: s(x.lnbrMnnm).padStart(4, "0"),
       ji: (s(x.lnbrSlno) || "0").padStart(4, "0"),
+      // (v2.58.0) 인허가(업소) 조회용 도로명 요소
+      sgg: s(x.sggNm),
+      rn: s(x.rn),
+      mn: s(x.buldMnnm),
+      sn: s(x.buldSlno) === "0" ? "" : s(x.buldSlno),
     };
   });
   return { ok: true, total: parseInt(cm.totalCount, 10) || list.length, list };
@@ -230,16 +440,20 @@ async function bld(qy, debug) {
     ji: (s(qy.ji) || "0").padStart(4, "0"),
   };
   if (!/^\d{5}$/.test(loc.sigunguCd) || !/^\d{5}$/.test(loc.bjdongCd) || !/^\d{4}$/.test(loc.bun) || !/^\d{4}$/.test(loc.ji)) return { error: "지번 코드(시군구·법정동·번·지)를 확인하십시오.", code: 400 };
-  const [ti, re, fl, pm] = await Promise.allSettled([
+  const [ti, re, fl, pm, at, af, ad, hp] = await Promise.allSettled([
     hubAll("BldRgstHubService", "getBrTitleInfo", loc),
     hubAll("BldRgstHubService", "getBrRecapTitleInfo", loc),
     hubAll("BldRgstHubService", "getBrFlrOulnInfo", loc),
     hubAll("ArchPmsHubService", "getApBasisOulnInfo", loc),
+    hubAll("BldRgstHubService", "getBrAtchJibunInfo", loc),
+    hubAll("ArchPmsHubService", "getApFlrOulnInfo", loc),
+    hubAll("ArchPmsHubService", "getApDongOulnInfo", loc),
+    hubAll("HsPmsHubService", "getHpBasisOulnInfo", loc),
   ]);
   if (ti.status === "rejected") return { error: `건축물대장 조회 실패: ${ti.reason.message}`, code: 502 };
   if (debug) {
     const k = (r) => (r.status === "fulfilled" ? keysOf(r.value.items) : `오류: ${r.reason.message}`);
-    return { ok: true, debug: { title: k(ti), recap: k(re), floor: k(fl), pms: k(pm) } };
+    return { ok: true, debug: { title: k(ti), recap: k(re), floor: k(fl), pms: k(pm), atch: k(at), apFloor: k(af), apDong: k(ad), hp: k(hp) } };
   }
   const titles = ti.value.items.map(titleOf);
   const recap = re.status === "fulfilled" && re.value.items.length ? recapOf(re.value.items[0]) : null;
@@ -256,16 +470,55 @@ async function bld(qy, debug) {
       others = [];
     }
   }
+  // (v2.58.0) 이 지번에 표제부가 없으면 — 이 지번을 부속지번으로 둔 대장을 법정동 전체 부속지번에서 찾음
+  let hosts = [];
+  let hostsPartial = false;
+  let hostsErr = "";
+  if (!titles.length) {
+    try {
+      const w = await hubWide("BldRgstHubService", "getBrAtchJibunInfo", { sigunguCd: loc.sigunguCd, bjdongCd: loc.bjdongCd });
+      const seen = new Set();
+      hosts = w.items
+        .filter((x) => lot4(x.atchBun) === loc.bun && lot4(x.atchJi) === loc.ji && (s(x.atchPlatGbCd) || "0") === loc.platGbCd && (!s(x.atchBjdongCd) || s(x.atchBjdongCd) === loc.bjdongCd))
+        .map(hostOf)
+        .filter((h) => {
+          const k = `${h.loc.bun}-${h.loc.ji}-${h.pk}`;
+          if (seen.has(k) || (h.loc.bun === loc.bun && h.loc.ji === loc.ji)) return false;
+          seen.add(k);
+          return true;
+        })
+        .slice(0, 20);
+      hostsPartial = w.partial;
+    } catch (e) {
+      hostsErr = e.message;
+    }
+  }
+  // 허가별 동·층(같은 허가 키로 묶음)
+  const apFloors = af.status === "fulfilled" ? af.value.items.map(apFloorOf) : [];
+  const apDongs = ad.status === "fulfilled" ? ad.value.items.map(apDongOf) : [];
+  const pms = pm.status === "fulfilled" ? pm.value.items.map(pmsOf).sort((a, b) => (a.pmsDay < b.pmsDay ? -1 : a.pmsDay > b.pmsDay ? 1 : 0)) : [];
+  for (const p of pms) {
+    p.floors = p.pk ? apFloors.filter((f) => f.pmsPk === p.pk) : [];
+    p.dongs = p.pk ? apDongs.filter((d) => d.pmsPk === p.pk) : [];
+  }
+  const hpMsg = hp.status === "rejected" ? hp.reason.message : "";
   const out = {
     ok: true,
     loc,
     titles,
     recap,
     others,
+    hosts,
+    hostsPartial,
+    hostsErr,
+    atch: at.status === "fulfilled" ? at.value.items.map(atchOf).filter((a) => !(a.loc.bun === loc.bun && a.loc.ji === loc.ji && a.loc.bjdongCd === loc.bjdongCd)) : [],
     floors: fl.status === "fulfilled" ? fl.value.items.map(floorOf) : [],
     floorErr: fl.status === "rejected" ? fl.reason.message : "",
-    pms: pm.status === "fulfilled" ? pm.value.items.map(pmsOf).sort((a, b) => (a.pmsDay < b.pmsDay ? -1 : a.pmsDay > b.pmsDay ? 1 : 0)) : [],
+    pms,
     pmsErr: pm.status === "rejected" ? pm.reason.message : "",
+    apFloorErr: af.status === "rejected" ? af.reason.message : "",
+    hp: hp.status === "fulfilled" ? hp.value.items.map(hpOf).sort((a, b) => (a.apprvDay < b.apprvDay ? -1 : 1)) : [],
+    hpErr: hpMsg ? (notApproved(hpMsg) ? "미신청" : hpMsg) : "",
     crtnDay: titles.map((t) => t.crtnDay).filter(Boolean).sort().pop() || "",
   };
   return out;
@@ -279,18 +532,20 @@ module.exports = async (req, res) => {
     return res.status(code).send(JSON.stringify(out));
   };
   const op = s(qy.op);
-  if (op !== "addr" && op !== "bld") return send(400, { ok: false, error: "op=addr(주소 검색) 또는 op=bld(대장 조회)" });
+  if (op !== "addr" && op !== "bld" && op !== "biz") return send(400, { ok: false, error: "op=addr(주소 검색) · op=bld(대장 조회) · op=biz(다중이용업 업소)" });
   if (op === "addr" && !jusoKey()) return send(503, { ok: false, error: "서버에 주소검색 승인키(JUSO_KEY)가 설정되지 않았습니다." });
-  if (op === "bld" && !bldKey()) return send(503, { ok: false, error: "서버에 공공데이터포털 인증키(BLD_KEY)가 설정되지 않았습니다." });
+  if ((op === "bld" || op === "biz") && !bldKey()) return send(503, { ok: false, error: "서버에 공공데이터포털 인증키(BLD_KEY)가 설정되지 않았습니다." });
   if (!(await rateOk(req))) return send(429, { ok: false, error: "요청이 너무 많습니다. 10분 뒤 다시 시도하십시오." });
   try {
-    const r = op === "addr" ? await addr(qy.q) : await bld(qy, s(qy.debug) === "1");
+    const r = op === "addr" ? await addr(qy.q) : op === "biz" ? await biz(qy, s(qy.debug) === "1") : await bld(qy, s(qy.debug) === "1");
     if (r.error) return send(r.code || 400, { ok: false, error: r.error });
     // 대장 자료는 월 단위 갱신 — 같은 지번은 하루 동안 캐시
-    return send(200, r, op === "bld" && !r.debug ? "public, s-maxage=86400, stale-while-revalidate=86400" : "no-store");
+    // 인허가(업소)는 매일 갱신 — 반나절 캐시, 미신청 업종이 있으면 짧게(신청 직후 반영)
+    const bizCache = op === "biz" && !s(qy.debug) ? (r.kinds.some((k) => k.state !== "ok") ? "public, s-maxage=300" : "public, s-maxage=43200") : "";
+    return send(200, r, bizCache || (op === "bld" && !r.debug ? "public, s-maxage=86400, stale-while-revalidate=86400" : "no-store"));
   } catch (e) {
     const msg = e && e.name === "AbortError" ? "응답 시간 초과" : (e && e.message) || "오류";
-    return send(502, { ok: false, error: `${op === "addr" ? "주소검색" : "건축물대장"} 서버 응답을 받지 못했습니다(${msg}).` });
+    return send(502, { ok: false, error: `${op === "addr" ? "주소검색" : op === "biz" ? "인허가(업소)" : "건축물대장"} 서버 응답을 받지 못했습니다(${msg}).` });
   }
 };
-module.exports._t = { parseHub, titleOf, floorOf, pmsOf, ymd };
+module.exports._t = { parseHub, titleOf, floorOf, pmsOf, ymd, parseMois, bizOf, BIZ, atchOf, hostOf, apFloorOf, hpOf, notApproved };

@@ -1,9 +1,11 @@
 // 「건축물대장」 탭(v2.56.0) — 주소로 건축물대장(건축HUB)을 조회해 기존 건축물 산정 입력으로 넘김
 //  · 서버: /api/bld (op=addr 주소검색 → op=bld 표제부·총괄표제부·층별개요·인허가 이력)
 //  · 건축주·소유자 정보는 다루지 않음, 대장 출력 기능 없음
-import { useEffect, useMemo, useState } from "react";
+//  · (v2.58.0) 부속지번(이 대장에 묶인 필지·이 지번을 부속지번으로 둔 대장), 허가 당시 층별개요로 넣기,
+//    주택건설사업계획승인(주택인허가), 다중이용업 업종 업소(행정안전부 인허가 — 버튼을 눌러 조회)
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { EMPTY } from "./Wizard";
-import { toExisting, floorsOf } from "../law/bldreg";
+import { toExisting, floorsOf, fromPermit, levelName } from "../law/bldreg";
 import { getUse, USE_SHORT } from "../law/uses";
 
 const KEY = "hfls_bld_v1";
@@ -16,6 +18,9 @@ const load = () => {
 };
 const fmt = (n) => (n == null || n === "" ? "-" : Number(n).toLocaleString("ko-KR", { maximumFractionDigits: 2 }));
 const dt = (s) => (s ? s.replace(/-/g, ".") + "." : "-");
+const lotTxt = (l) => `${l.platGbCd === "1" ? "산 " : ""}${parseInt(l.bun, 10) || 0}${parseInt(l.ji, 10) ? `-${parseInt(l.ji, 10)}` : ""}`;
+const flName = (f) => (f.gb === "30" ? `옥탑${f.no ? ` ${f.no}` : ""}` : f.gb === "10" ? levelName(-Math.abs(f.no || 0)) : f.gb === "20" ? levelName(f.no || 0) : f.noNm || f.gbNm || "-");
+const flOrder = (f) => (f.gb === "30" ? 1000 + (f.no || 0) : f.gb === "10" ? -(f.no || 0) : f.no || 0);
 
 async function api(params) {
   const p = new URLSearchParams(params);
@@ -42,15 +47,21 @@ export default function BldRegTab({ hasExisting, onApply }) {
   const [pk, setPk] = useState(saved.pk || ""); // 고른 동(표제부)
   const [busy, setBusy] = useState("");
   const [pmsAll, setPmsAll] = useState(false); // 인허가 이력 — 신축·증축 등 외(가설건축물·허가사항 변경 등)도 보기
+  const [basis, setBasis] = useState(saved.basis || null); // (v2.58.0) { pmsPk, dongPk } — 허가 당시 층별개요로 넣기
+  const [hpDate, setHpDate] = useState(saved.hpDate || ""); // (v2.58.0) 사업계획승인일을 기준일로
+  const [pmsOpen, setPmsOpen] = useState({}); // 인허가 이력 — 층별 펼침
+  const [biz, setBiz] = useState(saved.biz || null); // (v2.58.0) 다중이용업 업소 조회 결과
+  const [bizBusy, setBizBusy] = useState(false);
+  const [bizErr, setBizErr] = useState("");
   const [err, setErr] = useState("");
 
   useEffect(() => {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ q, list, pick, data, pk }));
+      localStorage.setItem(KEY, JSON.stringify({ q, list, pick, data, pk, basis, hpDate, biz }));
     } catch (e) {
       /* 저장 불가·용량 초과 무시 */
     }
-  }, [q, list, pick, data, pk]);
+  }, [q, list, pick, data, pk, basis, hpDate, biz]);
 
   const search = async (e) => {
     if (e) e.preventDefault();
@@ -76,6 +87,10 @@ export default function BldRegTab({ hasExisting, onApply }) {
     setPk("");
     setErr("");
     setPmsAll(false);
+    setBasis(null);
+    setHpDate("");
+    setBiz(null);
+    setBizErr("");
     try {
       localStorage.removeItem(KEY);
     } catch (e) {
@@ -87,12 +102,24 @@ export default function BldRegTab({ hasExisting, onApply }) {
     setPick(a);
     setData(null);
     setPk("");
+    setBasis(null);
+    setHpDate("");
+    setPmsOpen({});
+    setBiz(null);
+    setBizErr("");
     setBusy("bld");
     setErr("");
     const r = await api({ op: "bld", sigunguCd: a.sigunguCd, bjdongCd: a.bjdongCd, platGbCd: a.platGbCd, bun: a.bun, ji: a.ji });
     setBusy("");
     if (!r.ok) return setErr(r.error || "건축물대장을 받지 못했습니다.");
-    if (!r.titles.length) return setErr("이 지번에 건축물대장(표제부)이 없습니다. 신축 중이거나 무허가·멸실 건축물일 수 있습니다.");
+    if (!r.titles.length) {
+      if ((r.hosts || []).length || (r.hp || []).length) setData(r); // 다른 대장의 부속지번이거나 주택인허가만 있는 경우
+      return setErr(
+        (r.hosts || []).length
+          ? "이 지번에는 표제부가 없고, 아래 대장이 이 지번을 부속지번으로 두고 있습니다 — 눌러서 그 대장을 조회하십시오."
+          : `이 지번에 건축물대장(표제부)이 없습니다. 신축 중이거나 무허가·멸실 건축물일 수 있습니다.${r.hostsPartial ? " (법정동 부속지번이 많아 일부만 찾아봤습니다)" : ""}${r.hostsErr ? ` (부속지번 확인 실패: ${r.hostsErr})` : ""}`
+      );
+    }
     setData(r);
     const mains = r.titles.filter((t) => !/부속/.test(t.mainAtch));
     if ((mains.length || r.titles.length) === 1) setPk((mains[0] || r.titles[0]).pk || "0");
@@ -109,7 +136,31 @@ export default function BldRegTab({ hasExisting, onApply }) {
   const goOther = (t) =>
     choose({ road: t.newPlatPlc || t.platPlc, jibun: t.platPlc, bdNm: t.bldNm, sigunguCd: t.loc.sigunguCd, bjdongCd: t.loc.bjdongCd, platGbCd: t.loc.platGbCd || "0", bun: t.loc.bun, ji: t.loc.ji || "0000" });
   const title = data ? titles.find((t, i) => (t.pk || String(i)) === pk) || null : null;
-  const conv = useMemo(() => (data && title ? toExisting(data, title, EMPTY) : null), [data, title]);
+  const basisP = data && basis ? (data.pms || []).find((p) => p.pk === basis.pmsPk) || null : null;
+  const hp = (data && data.hp) || [];
+  const conv = useMemo(() => {
+    if (!data || !title) return null;
+    const c = basisP ? fromPermit(data, title, basisP, basis.dongPk, EMPTY) : toExisting(data, title, EMPTY);
+    if (!hpDate) return c;
+    return {
+      ...c,
+      input: { ...c.input, date: hpDate },
+      notes: [`기준일을 주택건설사업계획승인일(${dt(hpDate)})로 바꿨습니다 — 공동주택은 사업계획승인 「신청일」이 기준이므로 신청일을 확인해 고치십시오.`, ...c.notes.filter((n) => !/^기준일은 대장의/.test(n))],
+    };
+  }, [data, title, basisP, basis, hpDate]);
+  const atch = data && title ? (data.atch || []).filter((a) => !a.pk || !title.pk || a.pk === title.pk) : [];
+  const goHost = (h) => choose({ road: h.newPlatPlc || h.platPlc, jibun: h.platPlc, bdNm: h.bldNm, sigunguCd: h.loc.sigunguCd, bjdongCd: h.loc.bjdongCd, platGbCd: h.loc.platGbCd || "0", bun: h.loc.bun, ji: h.loc.ji || "0000" });
+
+  /** (v2.58.0) 다중이용업 업종 업소 — 도로명주소로 행정안전부 인허가 자료 조회 */
+  const findBiz = async () => {
+    if (!pick || !pick.rn || !pick.mn) return setBizErr("도로명주소가 있는 주소에서만 조회할 수 있습니다 — 주소를 다시 검색해 고르십시오.");
+    setBizBusy(true);
+    setBizErr("");
+    const r = await api({ op: "biz", rn: pick.rn, mn: pick.mn, sn: pick.sn || "", sgg: pick.sgg || "" });
+    setBizBusy(false);
+    if (!r.ok) return setBizErr(r.error || "업소 자료를 받지 못했습니다.");
+    setBiz(r);
+  };
   const fl = data && title ? floorsOf(data, title) : [];
 
   const apply = () => {
@@ -156,6 +207,23 @@ export default function BldRegTab({ hasExisting, onApply }) {
         </div>
       )}
       {busy === "bld" && <div className="br-wait">건축물대장을 받는 중…</div>}
+
+      {data && !titles.length && (data.hosts || []).length > 0 && (
+        <div className="br-dongs">
+          <div className="br-h">
+            이 지번을 부속지번으로 둔 대장 <small>— 누르면 그 대표 지번으로 다시 조회</small>
+          </div>
+          <div className="br-dong-list">
+            {data.hosts.map((h, i) => (
+              <button key={`${h.pk}${i}`} type="button" className="other" onClick={() => goHost(h)}>
+                <b>{h.bldNm || "건축물"}</b>
+                <span>{h.newPlatPlc || h.platPlc}</span>
+                <small>대표 지번 {lotTxt(h.loc)}{h.regstrKind ? ` · ${h.regstrKind}` : ""}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {data && (titles.length > 1 || others.length > 0 || short > 0) && (
         <div className="br-dongs">
@@ -228,11 +296,33 @@ export default function BldRegTab({ hasExisting, onApply }) {
               <dd>{dt(title.stcnsDay)}</dd>
               <dt>사용승인일</dt>
               <dd>{dt(title.useAprDay)}</dd>
+              {atch.length > 0 && (
+                <>
+                  <dt>부속지번</dt>
+                  <dd>
+                    {atch.map((a) => `${a.loc.bjdongCd !== (data.loc || {}).bjdongCd ? "(다른 법정동) " : ""}${lotTxt(a.loc)}${a.etc ? ` ${a.etc}` : ""}`).join(", ")}
+                    <small> — 이 대장에 함께 묶인 필지</small>
+                  </dd>
+                </>
+              )}
             </dl>
           </section>
 
           <section className="br-card">
-            <div className="br-h">층별 개요 <small>대장 용도 → 소방 용도(별표2)</small></div>
+            <div className="br-h">
+              층별 개요{" "}
+              <small>
+                {basisP ? `${basisP.archGb} 허가(${dt(basisP.pmsDay)}) 당시 — 건축인허가 층별개요` : "현재 대장"} · 대장 용도 → 소방 용도(별표2)
+              </small>
+            </div>
+            {basisP && (
+              <div className="br-warn">
+                허가 당시 층별개요로 산정합니다.{" "}
+                <button type="button" className="br-link" onClick={() => setBasis(null)}>
+                  현재 대장으로 되돌리기
+                </button>
+              </div>
+            )}
             {data.floorErr && <div className="br-err">층별개요를 받지 못했습니다: {data.floorErr}</div>}
             {conv.rows.length ? (
               <table className="br-tb">
@@ -277,19 +367,87 @@ export default function BldRegTab({ hasExisting, onApply }) {
                     <th>사용승인일</th>
                     <th>연면적(㎡)</th>
                     <th>주용도</th>
+                    <th>허가 당시 층별</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(pmsAll ? data.pms : pmsMain).map((p, i) => (
-                    <tr key={p.pk || i} className={/증축|용도변경|대수선/.test(p.archGb) ? "br-chg" : ""}>
-                      <td>{p.archGb || "-"}</td>
-                      <td>{dt(p.pmsDay)}</td>
-                      <td>{dt(p.stcnsDay)}</td>
-                      <td>{dt(p.useAprDay)}</td>
-                      <td className="br-num">{fmt(p.totArea)}</td>
-                      <td>{p.mainPurps || "-"}</td>
-                    </tr>
-                  ))}
+                  {(pmsAll ? data.pms : pmsMain).map((p, i) => {
+                    const k = p.pk || String(i);
+                    const nf = (p.floors || []).length;
+                    const open = !!pmsOpen[k];
+                    const on = basis && basis.pmsPk === p.pk;
+                    // 허가 안의 동 — 층별개요를 동(mgmDongOulnPk)으로 묶음
+                    const groups = [];
+                    for (const f of p.floors || []) {
+                      let g = groups.find((x) => x.dongPk === f.dongPk);
+                      if (!g) {
+                        const d = (p.dongs || []).find((x) => x.dongPk === f.dongPk);
+                        g = { dongPk: f.dongPk, d, rows: [] };
+                        groups.push(g);
+                      }
+                      g.rows.push(f);
+                    }
+                    return (
+                      <Fragment key={k}>
+                        <tr className={`${/증축|용도변경|대수선/.test(p.archGb) ? "br-chg" : ""}${on ? " br-on" : ""}`}>
+                          <td>{p.archGb || "-"}</td>
+                          <td>{dt(p.pmsDay)}</td>
+                          <td>{dt(p.stcnsDay)}</td>
+                          <td>{dt(p.useAprDay)}</td>
+                          <td className="br-num">{fmt(p.totArea)}</td>
+                          <td>{p.mainPurps || "-"}</td>
+                          <td>
+                            {nf ? (
+                              <button type="button" className="br-link" onClick={() => setPmsOpen((o) => ({ ...o, [k]: !o[k] }))}>
+                                {open ? "▾ 접기" : `▸ ${nf}개 층`}
+                              </button>
+                            ) : (
+                              "-"
+                            )}
+                          </td>
+                        </tr>
+                        {open && (
+                          <tr className="br-pf">
+                            <td colSpan={7}>
+                              {groups.map((g, gi) => (
+                                <div key={g.dongPk || gi} className="br-pf-g">
+                                  <div className="br-pf-h">
+                                    <b>{g.d ? g.d.dongNm || g.d.bldNm || `${gi + 1}동` : groups.length > 1 ? `${gi + 1}동` : "층별"}</b>
+                                    {g.d && (
+                                      <small>
+                                        {" "}
+                                        {g.d.purps}
+                                        {g.d.totArea ? ` · ${fmt(g.d.totArea)}㎡` : ""}
+                                        {/부속/.test(g.d.mainAtch) ? " · 부속" : ""}
+                                      </small>
+                                    )}
+                                    <button type="button" className="br-use" onClick={() => setBasis({ pmsPk: p.pk, dongPk: groups.length > 1 ? g.dongPk : "" })} disabled={!title}>
+                                      {basis && basis.pmsPk === p.pk && (basis.dongPk || "") === (groups.length > 1 ? g.dongPk : "") ? "산정 기준으로 쓰는 중" : "이 허가 기준으로 산정"}
+                                    </button>
+                                  </div>
+                                  <table className="br-tb br-tb-s">
+                                    <tbody>
+                                      {[...g.rows].sort((a, b) => flOrder(b) - flOrder(a)).map((f, fi) => (
+                                        <tr key={fi}>
+                                          <td>{flName(f)}</td>
+                                          <td>
+                                            {f.purps || "-"}
+                                            {f.etcPurps ? ` (${f.etcPurps})` : ""}
+                                          </td>
+                                          <td className="br-num">{fmt(f.area)}</td>
+                                          <td className="br-dim">{f.archGb}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              ))}
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             ) : (
@@ -299,6 +457,124 @@ export default function BldRegTab({ hasExisting, onApply }) {
               <button type="button" className="br-link" onClick={() => setPmsAll((v) => !v)}>
                 {pmsAll ? "신축·증축·대수선·용도변경 등만 보기" : `그 밖의 인허가(가설건축물·허가사항 변경 등) ${pmsEtc.length}건도 보기`}
               </button>
+            )}
+            {data.apFloorErr && <div className="br-err">허가 당시 층별개요를 받지 못했습니다: {data.apFloorErr}</div>}
+          </section>
+
+          <section className="br-card">
+            <div className="br-h">
+              주택건설사업계획승인 <small>주택인허가 자료(공동주택 등 사업계획승인 대상) — 이 지번</small>
+            </div>
+            {data.hpErr === "미신청" ? (
+              <div className="br-none">주택인허가 자료를 쓰려면 공공데이터포털에서 「국토교통부_건축HUB_주택인허가정보 서비스」 활용신청이 필요합니다(관리자).</div>
+            ) : data.hpErr ? (
+              <div className="br-err">주택인허가 자료를 받지 못했습니다: {data.hpErr}</div>
+            ) : hp.length ? (
+              <table className="br-tb">
+                <thead>
+                  <tr>
+                    <th>사업계획승인일</th>
+                    <th>착공일</th>
+                    <th>사용검사일</th>
+                    <th>동·세대</th>
+                    <th>연면적(㎡)</th>
+                    <th>기준일</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {hp.map((h, i) => (
+                    <tr key={h.pk || i} className={hpDate && hpDate === h.apprvDay ? "br-on" : ""}>
+                      <td>{dt(h.apprvDay)}</td>
+                      <td>{dt(h.stcnsDay)}</td>
+                      <td>{dt(h.useInsptDay)}</td>
+                      <td>
+                        {h.dongCnt || "-"}동 · {h.hhld || "-"}세대
+                      </td>
+                      <td className="br-num">{fmt(h.totArea)}</td>
+                      <td>
+                        {h.apprvDay && (
+                          <button type="button" className="br-link" onClick={() => setHpDate(hpDate === h.apprvDay ? "" : h.apprvDay)}>
+                            {hpDate === h.apprvDay ? "되돌리기" : "승인일로"}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <div className="br-none">이 지번의 주택건설사업계획승인 자료가 없습니다(건축허가 대상).</div>
+            )}
+          </section>
+
+          <section className="br-card">
+            <div className="br-h">
+              다중이용업 업소 <small>행정안전부 지방행정 인허가(매일 갱신) — 이 도로명주소의 영업 중 업소, 업종 20종</small>
+            </div>
+            {!biz && (
+              <button type="button" className="br-use" onClick={findBiz} disabled={bizBusy}>
+                {bizBusy ? "업종 20종 조회 중…" : "영업 신고·허가 업소 조회"}
+              </button>
+            )}
+            {bizErr && <div className="br-err">{bizErr}</div>}
+            {biz && (
+              <>
+                {biz.list.length ? (
+                  <table className="br-tb">
+                    <thead>
+                      <tr>
+                        <th>업종</th>
+                        <th>사업장명</th>
+                        <th>면적(㎡)</th>
+                        <th>인허가일</th>
+                        <th>비고</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {biz.list.map((b, i) => (
+                        <tr key={i}>
+                          <td>
+                            {b.kind}
+                            {b.type && b.type !== b.kind ? <div className="br-dim">{b.type}</div> : null}
+                          </td>
+                          <td>
+                            {b.name}
+                            <div className="br-dim">{(b.road || "").replace(/^.*?\d+(-\d+)?,?\s*/, "") || ""}</div>
+                          </td>
+                          <td className="br-num">{b.areas.length ? b.areas.map(([l, v]) => <div key={l}>{fmt(v)} <small>{l}</small></div>) : "-"}</td>
+                          <td>{dt(b.permit)}</td>
+                          <td className="br-dim">
+                            {[b.floors, b.bldgUse && `건물용도 ${b.bldgUse}`, b.multi && `다중이용업소 ${/^(Y|1)$/i.test(b.multi) ? "해당" : /^(N|0)$/i.test(b.multi) ? "아님" : b.multi}`, b.status].filter(Boolean).join(" · ")}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <div className="br-none">이 도로명주소(「{biz.like}」)로 영업 중인 다중이용업 업종 업소를 찾지 못했습니다.</div>
+                )}
+                <details className="br-kinds">
+                  <summary>
+                    업종별 결과 — 찾음 {biz.kinds.filter((k) => k.state === "ok" && k.n).length}종
+                    {biz.kinds.some((k) => k.state === "미신청") ? ` · 활용신청 필요 ${biz.kinds.filter((k) => k.state === "미신청").length}종` : ""}
+                    {biz.kinds.some((k) => k.state === "오류") ? ` · 오류 ${biz.kinds.filter((k) => k.state === "오류").length}종` : ""}
+                  </summary>
+                  <ul>
+                    {biz.kinds.map((k) => (
+                      <li key={k.slug} className={k.state !== "ok" ? "off" : ""}>
+                        <b>{k.name}</b> {k.state === "ok" ? `${k.n}곳` : k.state === "미신청" ? "— 활용신청 필요" : `— 오류: ${k.msg}`}
+                        <small> {k.law}</small>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+                <div className="br-foot">
+                  다중이용업 해당 여부는 업종·영업장 면적·층·출입구 구조로 판단합니다(다중이용업소법 시행령 제2조·시행규칙 제2조). 도로명주소가 없는 옛 업소, 학원·고시원·권총사격장·공유주방·전화방·화상대화방·수면방·방탈출카페·만화카페는 이 자료에 없어 현장 확인이 필요합니다.{" "}
+                  <button type="button" className="br-link" onClick={findBiz} disabled={bizBusy}>
+                    {bizBusy ? "조회 중…" : "다시 조회"}
+                  </button>
+                </div>
+              </>
             )}
           </section>
 

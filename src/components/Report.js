@@ -37,11 +37,11 @@ function Item({ it, open, onToggle, flash, guide }) {
   const lead = partial ? items.find((i) => !PARKING_WATER.includes(i.id)) || items[0] : items[0];
   const fullSub = it.sub && !partial;
   return (
-    <li className={`it ${it.kind} ${fullSub ? "subbed" : ""} ${flash ? "flash" : ""}`}>
+    <li className={`it ${it.kind} ${fullSub ? "subbed" : ""} ${flash ? "flash" : ""}${it.ex ? " exd" : ""}`}>
       <button type="button" className="it-main" onClick={onToggle}>
         <span className="it-name">
           {guide ? (guide.kind === "light" ? "유도등" : "유도표지") : it.name}
-          {it.old && "(기존)"}
+          {it.ex ? "(제외)" : it.old && "(기존)"}
         </span>
         <span className="it-tags">
           {it.kind === "retro" && <span className="tag t-retro">소급</span>}
@@ -55,6 +55,7 @@ function Item({ it, open, onToggle, flash, guide }) {
         <span className="it-scope">{guide ? guide.items.join("·") : fullSub ? `→ ${it.sub.replaceWith || "대체 설비"}` : lead ? lead.scope : it.scope || ""}</span>
         <span className="it-caret">{open ? "▾" : "▸"}</span>
       </button>
+      {it.ex && <div className="it-ex">제외 사유: {it.exWhy || "(사유 미입력)"}</div>}
       <div className={`it-det ${open ? "open" : ""}`}>
         {guide && (
           <div className="det-line guide-line">
@@ -121,7 +122,7 @@ function Item({ it, open, onToggle, flash, guide }) {
 }
 
 const NO_OLD = {};
-const EMPTY_SEL = { retro: {}, strong: {}, sub: {}, vol: {}, old: {} }; // old: (v2.51.0) 기존 소방시설 사용
+const EMPTY_SEL = { retro: {}, strong: {}, sub: {}, vol: {}, old: {}, excl: {} }; // old: (v2.51.0) 기존 소방시설 사용, excl: (v2.57.0) 설치 제외 {설비키: 사유}
 
 /** 인쇄: summary=true면 요약본(화면에 보이는 결과만, 설명 없이) */
 function printReport(summary, name) {
@@ -158,9 +159,13 @@ export default function Report({ rv, sv, onMakeReport, mode, adminMode, sel: sel
   const volOn = sel.vol;
   const oldOn = existing ? NO_OLD : sel.old || NO_OLD; // (v2.51.0) 신축 — 기존 시설을 그대로 쓰는 설비
   const setOldOn = upd("old");
+  // (v2.57.0) 설치 제외 — 산정된 설비를 검토자가 빼고 사유를 적음(요약본에 「설비명(제외)」와 사유 인쇄)
+  const exclOn = sel.excl || {};
+  const setExcl = upd("excl");
   const memo = String(sel.memo || ""); // (v2.54.0) 담당자 의견 — 요약본에 인쇄
   const setMemo = (v) => setSel((p) => ({ ...EMPTY_SEL, ...(p || {}), memo: v }));
   const [volOpen0] = useState(() => Object.values(volOn || {}).some(Boolean)); // 자진 설비를 이미 고른 경우만 펼친 채 시작
+  const [exOpen0] = useState(() => Object.keys(sel.excl || {}).length > 0);
 
   const { hist } = rv;
   const u = rv.use;
@@ -189,7 +194,9 @@ export default function Report({ rv, sv, onMakeReport, mode, adminMode, sel: sel
         m.set(c.fac.key, { key: c.fac.key, name: c.fac.name, cat: c.fac.cat, row: rv.curr.byKey[c.fac.key], kind: "strong", check: c.c === STATUS.REQ_CHK });
       }
     }
-    const rs = resolveSubs(subs, subIsOn, m);
+    // (v2.57.0) 제외한 설비는 대체의 바탕(대체 설비)·대상으로 쓰지 않음 — 예: 스프링클러설비를 빼면 연결살수설비 대체도 풀림
+    const hasEx = (k) => Object.prototype.hasOwnProperty.call(exclOn, k);
+    const rs = resolveSubs(subs, subIsOn, new Map([...m].filter(([k]) => !hasEx(k))));
     for (const s of rs.applied) m.set(s.target, { ...m.get(s.target), sub: s });
     // 대체로 새로 설치하는 설비(제5호 차고·주차장 스프링클러 등)가 설치 목록에 없으면 대체 대상 바로 앞에 「대체 설치」로 표시
     const add = new Map();
@@ -222,29 +229,34 @@ export default function Report({ rv, sv, onMakeReport, mode, adminMode, sel: sel
       if (!volOn[fac.key] || m.has(fac.key)) continue;
       m.set(fac.key, { key: fac.key, name: `${fac.name}(자진)`, cat: fac.cat, row: hist.byKey[fac.key], kind: "vol", check: false, scope: "자진 설치" });
     }
-    const out = [...m.values()].map((i) => (oldOn[i.key] && i.kind !== "vol" ? { ...i, old: true } : i));
+    const out = [...m.values()].map((i) => (oldOn[i.key] && i.kind !== "vol" ? { ...i, old: true } : i)).map((i) => (i.kind !== "vol" && Object.prototype.hasOwnProperty.call(exclOn, i.key) ? { ...i, ex: true, exWhy: String(exclOn[i.key] || "").trim() } : i));
     out.blocked = rs.blocked;
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hist, rv, existing, retroOn, strongOn, subOn, subs, volOn, oldOn]);
+  }, [hist, rv, existing, retroOn, strongOn, subOn, subs, volOn, oldOn, exclOn]);
+  // 제외한 설비를 뺀 실제 설치 목록 — 설치 종수·착공·도면 검토 포인트·점검 판단·점검 보고서에 씀(소방안전관리 등급은 법정 설치 대상 기준이라 그대로)
+  const act = useMemo(() => {
+    const exKeys = new Set(list.filter((i) => i.ex).map((i) => i.key));
+    return list.filter((i) => !i.ex).map((i) => (i.sub ? { ...i, sub: { ...i.sub, viaKeys: (i.sub.viaKeys || []).filter((k) => !exKeys.has(k)) } } : i));
+  }, [list]);
 
   // 안전관리 검토 — 소방안전관리대상물 2·3급은 최종 설치 목록(부칙 소급·강화기준 선택 반영)으로 판정
   const safety = useMemo(() => {
     const applied = new Map(list.filter((i) => i.kind !== "base" && i.kind !== "vol" && i.kind !== "subinst").map((i) => [i.key, i.check ? null : true])); // 등급: 자진 설치·대체 설치 미반영
-    const installed = inspInstalled(list);
+    const installed = inspInstalled(act);
     try {
       return safetyReview(rv, mode, applied, installed);
     } catch (e) {
       return sv || null;
     }
-  }, [rv, mode, list, sv]);
+  }, [rv, mode, list, act, sv]);
 
   // 착공 검토(신축) — 최종 설치 목록(대체 설비 포함)으로 산정
   const buildSeed = useMemo(() => {
     if (existing) return null;
-    const inst = list.filter((i) => !i.sub || i.sub.partial).map((i) => i.key);
-    for (const i of list) if (i.sub) inst.push(...(i.sub.viaKeys || []));
-    const vol = list.filter((i) => i.kind === "vol").map((i) => i.key);
+    const inst = act.filter((i) => !i.sub || i.sub.partial).map((i) => i.key);
+    for (const i of act) if (i.sub) inst.push(...(i.sub.viaKeys || []));
+    const vol = act.filter((i) => i.kind === "vol").map((i) => i.key);
     // (v2.51.0) 「기존 소방시설 사용」으로 고른 설비는 새로 시공하지 않으므로 착공·기술자·감리 산정에서 뺌
     const old = [...new Set(inst)].filter((k) => oldOn[k]);
     const f = rv.input.f || {};
@@ -267,23 +279,23 @@ export default function Report({ rv, sv, onMakeReport, mode, adminMode, sel: sel
       vol,
       old,
       // 비상경보설비·단독경보형 감지기 대상에 대체 설치하는 자동화재탐지설비 — 공사감리자 지정 생략 가능(소민센① 각주1)
-      optSupv: list.some((i) => i.kind === "subinst" && i.key === "afd") ? ["afd"] : [],
+      optSupv: act.some((i) => i.kind === "subinst" && i.key === "afd") ? ["afd"] : [],
       site: {
         uses: u.g,
         gas1000: (Number(f.gasTankTon) || 0) >= 1000,
         ugSum: rv.hist && rv.hist.x ? rv.hist.x.ugSum : "",
         tunnelLen: f.tunnelLen || "",
       },
-      chk: list.filter((i) => i.check).map((i) => i.name),
+      chk: act.filter((i) => i.check).map((i) => i.name),
     };
-  }, [existing, list, rv, u, oldOn]);
+  }, [existing, act, rv, u, oldOn]);
 
   // 조건 변경 시 추가·제외된 시설 잠시 강조
   const prevRef = useRef(null);
   const [flash, setFlash] = useState({ added: [], removed: [] });
-  const sig = list.map((i) => `${i.key}:${i.kind}:${i.sub && !i.sub.partial ? 1 : 0}`).join("|");
+  const sig = act.map((i) => `${i.key}:${i.kind}:${i.sub && !i.sub.partial ? 1 : 0}`).join("|");
   useEffect(() => {
-    const now = new Map(list.filter((i) => !i.sub || i.sub.partial).map((i) => [i.key, i.name]));
+    const now = new Map(act.filter((i) => !i.sub || i.sub.partial).map((i) => [i.key, i.name]));
     const prev = prevRef.current;
     prevRef.current = now;
     if (!prev) return undefined;
@@ -299,7 +311,7 @@ export default function Report({ rv, sv, onMakeReport, mode, adminMode, sel: sel
   // 실제 설치하는 법정 설비 수 — 대체된 설비는 빼고 대체 설비(제5호 차고·주차장 대체 설치 스프링클러 포함)를 셈, 자진 제외
   const instKeys = (() => {
     const keys = new Set();
-    for (const i of list) {
+    for (const i of act) {
       if (i.kind === "vol") continue;
       if (!i.sub || i.sub.partial) keys.add(i.key);
       if (i.sub) for (const k of i.sub.viaKeys || []) keys.add(k);
@@ -338,14 +350,16 @@ export default function Report({ rv, sv, onMakeReport, mode, adminMode, sel: sel
   const sn = subName(u, existing ? rv.input.date : "");
   const gl = grp && grp.no !== "-" ? groupLabel(grp.no, grp.label, existing ? rv.input.date : "") : "";
   const useTitle = gl && gl !== sn ? `${gl} — ${sn}` : sn;
-  const nRetro = list.filter((i) => i.kind === "retro").length;
+  const nRetro = act.filter((i) => i.kind === "retro").length;
+  const nEx = list.filter((i) => i.ex).length;
+  const exCands = list.filter((i) => i.kind !== "vol");
 
   // 점검 보고서 작성 — 결과(설치 목록·등급·건축물 정보)를 점검 탭으로 넘김
   const makeReport =
     onMakeReport && safety
       ? (variant = "owner") => {
-          const inst = list.filter((i) => !i.sub || i.sub.partial).map((i) => i.key);
-          for (const i of list) if (i.sub) inst.push(...(i.sub.viaKeys || []));
+          const inst = act.filter((i) => !i.sub || i.sub.partial).map((i) => i.key);
+          for (const i of act) if (i.sub) inst.push(...(i.sub.viaKeys || []));
           const f = rv.input.f || {};
           const parking = [];
           if (Number(f.ugParking) > 0) parking.push("지하");
@@ -500,6 +514,7 @@ export default function Report({ rv, sv, onMakeReport, mode, adminMode, sel: sel
             설치 대상 <b>{nInstall}</b>종
             {list.some((i) => i.kind === "vol") && <span className="legend-vol"> · 자진 {list.filter((i) => i.kind === "vol").length}종</span>}
             {nRetro > 0 && <span className="legend-retro"> · 소급 {nRetro}종</span>}
+            {nEx > 0 && <span className="legend-ex"> · 제외 {nEx}종</span>}
           </span>
           <span className="facs-legend">
             <i className="lg lg-base" />
@@ -533,6 +548,34 @@ export default function Report({ rv, sv, onMakeReport, mode, adminMode, sel: sel
           );
         })}
       </div>
+
+      {/* (v2.57.0) 설치 제외 — 산정된 설비를 빼고 사유를 적음(고른 경우만 펼친 채 시작) */}
+      {exCands.length > 0 && (
+        <details className="vols excl no-print" open={exOpen0 || undefined}>
+          <summary className="subs-h">
+            설치 제외{nEx > 0 && <b className="old-n"> · {nEx}종</b>} <small>산정된 설비 중 설치하지 않는 설비와 사유 — 설치 목록·요약본에 「설비명(제외)」와 사유 표시</small>
+          </summary>
+          <div className="opt-chips">
+            {exCands.map((i) => (
+              <label key={i.key} className={`chip-t ${i.ex ? "on" : ""}`}>
+                <input type="checkbox" checked={!!i.ex} onChange={(e) => setExcl((o) => {
+                    const n = { ...(o || {}) };
+                    if (e.target.checked) n[i.key] = n[i.key] || "";
+                    else delete n[i.key];
+                    return n;
+                  })} />
+                {i.key === "guide" && gk ? (gk.kind === "light" ? "유도등" : "유도표지") : getFacility(i.key).name}
+              </label>
+            ))}
+          </div>
+          {exCands.filter((i) => i.ex).map((i) => (
+            <label key={i.key} className="ex-why">
+              <span>{i.key === "guide" && gk ? (gk.kind === "light" ? "유도등" : "유도표지") : getFacility(i.key).name} 제외 사유</span>
+              <input type="text" value={exclOn[i.key] || ""} onChange={(e) => setExcl((o) => ({ ...(o || {}), [i.key]: e.target.value }))} placeholder="예: 별표5 면제 — 물분무등소화설비 설치, 질의회신 ○○과-○○○ 등" />
+            </label>
+          ))}
+        </details>
+      )}
 
       {/* (v2.51.0) 기존 소방시설 사용 — 신축 설치 대상 중 기존 시설을 그대로 쓰는 설비(기본 접힘) */}
       {!existing && instKeys.length > 0 && (

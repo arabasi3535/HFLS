@@ -1,5 +1,10 @@
 {
   "functions": {
-    "api/lawat.js": { "maxDuration": 30 }
+    "api/lawat.js": {
+      "maxDuration": 30
+    },
+    "api/bld.js": {
+      "maxDuration": 30
+    }
   }
 }

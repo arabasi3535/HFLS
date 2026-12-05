@@ -1,0 +1,149 @@
+// (v2.58.0) 건축물대장 — 부속지번·허가 당시 층별개요·주택인허가·다중이용업 업소
+import { fromPermit, toExisting } from "./bldreg";
+import { EMPTY } from "../components/Wizard";
+
+const T = (o) => ({ pk: "1", mainAtch: "주건축물", grnd: 2, ugrnd: 0, totArea: 900, pmsDay: "2015-03-02", useAprDay: "2016-01-10", hhld: 0, etcPurps: "", mainPurps: "업무시설", mainPurpsCd: "14000", ...o });
+
+describe("허가 당시 층별개요로 넣기", () => {
+  const data = {
+    titles: [T()],
+    floors: [
+      { pk: "1", gb: "20", no: 1, mainAtch: "주건축물", mainPurps: "사무소", mainPurpsCd: "14202", area: 450 },
+      { pk: "1", gb: "20", no: 2, mainAtch: "주건축물", mainPurps: "사무소", mainPurpsCd: "14202", area: 450 },
+    ],
+    pms: [],
+  };
+  const p = {
+    pk: "P1",
+    archGb: "신축",
+    pmsDay: "2005-03-02",
+    useAprDay: "2006-01-10",
+    totArea: 300,
+    mainPurps: "제1종근린생활시설",
+    dongs: [],
+    floors: [{ pmsPk: "P1", dongPk: "D1", gb: "20", no: 1, purps: "소매점", purpsCd: "03001", area: 300, archGb: "신축" }],
+  };
+  test("기준일·층·면적·용도가 허가 당시 값", () => {
+    const now = toExisting(data, data.titles[0], EMPTY);
+    expect(now.input.date).toBe("2015-03-02");
+    expect(now.input.gf).toBe("2");
+    const r = fromPermit(data, data.titles[0], p, "", EMPTY);
+    expect(r.input.date).toBe("2005-03-02");
+    expect(r.input.completed).toBe("2006-01-10");
+    expect(r.input.gf).toBe("1");
+    expect(r.input.area).toBe("300");
+    expect(r.input.floors).toEqual([{ level: 1, area: "300", windowless: false }]);
+    expect(r.use).toBe("neigh");
+    expect(r.notes[0]).toMatch(/신축\(2005\.03\.02\.\) 당시/);
+    expect(r.notes.some((n) => /^기준일은 대장의/.test(n))).toBe(false);
+  });
+  test("증축 허가는 부분·전체 확인 안내, 허가 안 여러 동이면 고른 동만", () => {
+    const p2 = {
+      ...p,
+      archGb: "증축",
+      dongs: [
+        { dongPk: "D1", purps: "업무시설", totArea: 200 },
+        { dongPk: "D2", purps: "창고시설", totArea: 100 },
+      ],
+      floors: [
+        { dongPk: "D1", gb: "20", no: 1, purps: "사무소", purpsCd: "14202", area: 200 },
+        { dongPk: "D2", gb: "20", no: 1, purps: "창고", purpsCd: "18001", area: 100 },
+      ],
+    };
+    const r = fromPermit(data, data.titles[0], p2, "D1", EMPTY);
+    expect(r.input.area).toBe("200");
+    expect(r.notes.some((n) => /바뀐 부분만인지/.test(n))).toBe(true);
+  });
+});
+
+describe("api/bld — v2.58.0", () => {
+  let api;
+  const ok = (items) => ({ response: { header: { resultCode: "00" }, body: { items: items.length ? { item: items } : "", totalCount: items.length } } });
+  const fake = (url) => {
+    const u = new URL(url);
+    const op = u.pathname.split("/").slice(-1)[0];
+    const svc = u.pathname.split("/").slice(-2)[0];
+    const R = (status, body) => Promise.resolve({ status, text: () => Promise.resolve(typeof body === "string" ? body : JSON.stringify(body)) });
+    if (u.pathname.startsWith("/1741000/")) {
+      expect(u.searchParams.get("cond[ROAD_NM_ADDR::LIKE]")).toBe("가나로 1");
+      expect(u.searchParams.get("cond[SALS_STTS_CD::EQ]")).toBe("01");
+      if (svc === "general_restaurants")
+        return R(200, ok([
+          { BPLC_NM: "가나식당", ROAD_NM_ADDR: "경상북도 안동시 가나로 1, 2층 (옥동)", LCTN_AREA: "132.5", SALS_STTS_NM: "영업/정상", DTL_SALS_STTS_NM: "영업", LCPMT_YMD: "20190301", MLT_UTZTN_BSNSSP_YN: "Y", TELNO: "054-000-0000" },
+          { BPLC_NM: "옆집", ROAD_NM_ADDR: "경상북도 안동시 가나로 10", LCTN_AREA: "50" },
+          { BPLC_NM: "다른시", ROAD_NM_ADDR: "경상북도 영주시 가나로 1", LCTN_AREA: "50" },
+        ]));
+      if (svc === "karaoke_rooms") return R(200, ok([]));
+      return R(403, "Forbidden");
+    }
+    if (svc === "HsPmsHubService") {
+      if (process.env.HP_OFF) return R(200, "<OpenAPI_ServiceResponse><cmmMsgHeader><returnAuthMsg>SERVICE_ACCESS_DENIED_ERROR</returnAuthMsg></cmmMsgHeader></OpenAPI_ServiceResponse>");
+      return R(200, ok([{ mgmHsrgstPk: "H1", apprvDay: "20030505", totHhldCnt: "300", mainBldCnt: "4", totArea: "40000", useInsptDay: "20060101" }]));
+    }
+    if (op === "getBrTitleInfo") return R(200, ok(process.env.NO_TITLE ? [] : [{ mgmBldrgstPk: "1", mainPurpsCdNm: "업무시설", totArea: "900", grndFlrCnt: "2", pmsDay: "20150302", bun: "0012", ji: "0003" }]));
+    if (op === "getBrAtchJibunInfo") {
+      if (u.searchParams.has("bun")) return R(200, ok([{ mgmBldrgstPk: "1", sigunguCd: "47170", bjdongCd: "10300", bun: "0012", ji: "0003", atchSigunguCd: "47170", atchBjdongCd: "10300", atchPlatGbCd: "0", atchBun: "12", atchJi: "4" }]));
+      // 법정동 전체 — 12-3을 부속지번으로 둔 대장(대표 12-1)
+      return R(200, ok([
+        { mgmBldrgstPk: "9", sigunguCd: "47170", bjdongCd: "10300", platGbCd: "0", bun: "0012", ji: "0001", bldNm: "본관", platPlc: "경상북도 안동시 옥동 12-1번지", atchBjdongCd: "10300", atchPlatGbCd: "0", atchBun: "0012", atchJi: "0003" },
+        { mgmBldrgstPk: "8", sigunguCd: "47170", bjdongCd: "10300", platGbCd: "0", bun: "0020", ji: "0000", atchBun: "0021", atchJi: "0000" },
+      ]));
+    }
+    if (op === "getApBasisOulnInfo") return R(200, ok([{ mgmPmsrgstPk: "P1", archGbCdNm: "신축", archPmsDay: "20050302", totArea: "300" }]));
+    if (op === "getApFlrOulnInfo") return R(200, ok([{ mgmPmsrgstPk: "P1", mgmDongOulnPk: "D1", flrGbCd: "20", flrNo: "1", mainPurpsCdNm: "소매점", mainPurpsCd: "03001", flrArea: "300", archGbCd: "0100" }, { mgmPmsrgstPk: "PX", flrGbCd: "20", flrNo: "1", flrArea: "10" }]));
+    if (op === "getApDongOulnInfo") return R(200, ok([{ mgmPmsrgstPk: "P1", mgmDongOulnPk: "D1", mainPurpsCdNm: "제1종근린생활시설", totArea: "300" }]));
+    return R(200, ok([]));
+  };
+  beforeEach(() => {
+    process.env.BLD_KEY = "K";
+    delete process.env.NO_TITLE;
+    delete process.env.HP_OFF;
+    delete process.env.KV_REST_API_URL;
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    global.fetch = jest.fn(fake);
+    jest.resetModules();
+    api = require("../../api/bld.js");
+  });
+  const call = async (query) => {
+    const res = { code: 200, body: "", headers: {}, status(c) { this.code = c; return this; }, send(b) { this.body = b; return this; }, setHeader(k, v) { this.headers[k] = v; } };
+    await api({ method: "GET", query, headers: { "x-forwarded-for": "1.1.1.2" } }, res);
+    return { code: res.code, j: JSON.parse(res.body), headers: res.headers };
+  };
+  const LOC = { op: "bld", sigunguCd: "47170", bjdongCd: "10300", platGbCd: "0", bun: "0012", ji: "0003" };
+
+  test("부속지번·허가별 층·주택인허가", async () => {
+    const { j } = await call(LOC);
+    expect(j.atch).toEqual([{ pk: "1", loc: { sigunguCd: "47170", bjdongCd: "10300", platGbCd: "0", bun: "0012", ji: "0004" }, etc: "", regstr: "" }]);
+    expect(j.pms[0].floors).toHaveLength(1);
+    expect(j.pms[0].floors[0]).toMatchObject({ archGb: "신축", area: 300, purps: "소매점" });
+    expect(j.pms[0].dongs[0]).toMatchObject({ dongPk: "D1", totArea: 300 });
+    expect(j.hp[0]).toMatchObject({ apprvDay: "2003-05-05", hhld: 300, dongCnt: 4 });
+    expect(j.hpErr).toBe("");
+    expect(j.hosts).toEqual([]);
+  });
+  test("표제부가 없으면 이 지번을 부속지번으로 둔 대장을 찾음, 주택인허가 미신청 표시", async () => {
+    process.env.NO_TITLE = "1";
+    process.env.HP_OFF = "1";
+    const { j } = await call(LOC);
+    expect(j.titles).toEqual([]);
+    expect(j.hosts).toHaveLength(1);
+    expect(j.hosts[0]).toMatchObject({ pk: "9", bldNm: "본관", loc: { bun: "0012", ji: "0001" } });
+    expect(j.hpErr).toBe("미신청");
+  });
+  test("다중이용업 업소 — 같은 도로명주소·시군구만, 미신청 업종 표시, 전화번호 없음", async () => {
+    const { j, headers } = await call({ op: "biz", rn: "가나로", mn: "1", sn: "", sgg: "안동시" });
+    expect(j.list).toHaveLength(1);
+    expect(j.list[0]).toMatchObject({ kind: "일반음식점", name: "가나식당", permit: "2019-03-01", multi: "Y", areas: [["소재지면적", 132.5]] });
+    expect(JSON.stringify(j)).not.toMatch(/054-000/);
+    const k = Object.fromEntries(j.kinds.map((x) => [x.slug, x.state]));
+    expect(k.general_restaurants).toBe("ok");
+    expect(k.karaoke_rooms).toBe("ok");
+    expect(k.pc_bangs).toBe("미신청");
+    expect(j.kinds).toHaveLength(20);
+    expect(headers["Cache-Control"]).toBe("public, s-maxage=300");
+  });
+  test("다중이용업 — 도로명 없으면 400", async () => {
+    const { code } = await call({ op: "biz", rn: "", mn: "" });
+    expect(code).toBe(400);
+  });
+});
