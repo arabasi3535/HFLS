@@ -15,9 +15,9 @@ export const HIST24_PAGES = {
 
 /** 판정 규칙 개정 이력 표시용 (사이트 머리말·바닥글에 노출) */
 export const RULES_REV = {
-  version: "2.59.1",
+  version: "2.59.2",
   date: "2026-12-05",
-  note: "건축물대장 탭 — 주택 인허가 행위구분 표시(사용승인 뒤 건 구분), 인허가 펼침 화면 대비 개선(판정 규칙 변경 없음)",
+  note: "FJ 프로젝트에 근무상황 계산기 추가(판정 규칙 변경 없음)",
 };
 
 export const D = {

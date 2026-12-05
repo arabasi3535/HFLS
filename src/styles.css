@@ -1690,7 +1690,9 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .fj-list { display: flex; flex-direction: column; gap: 12px; }
 .fj-card { display: flex; gap: 16px; border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--panel); }
 .fj-thumb { flex: 0 0 300px; padding: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #fff; cursor: zoom-in; }
+.fj-thumb { position: relative; }
 .fj-thumb img { display: block; width: 100%; height: auto; }
+.fj-sample { position: absolute; right: 6px; top: 6px; padding: 1px 7px; border-radius: 8px; background: rgba(23, 32, 44, 0.72); color: #fff; font-size: 11px; }
 .fj-body { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .fj-t { font-weight: 700; font-size: 16px; color: var(--ink); display: flex; align-items: center; gap: 6px; }
 .fj-t small { color: var(--muted); font-weight: 500; font-size: 12px; }

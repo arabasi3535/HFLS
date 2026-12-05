@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>근무상황 계산기</title>
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--ink:#1c2230;--sub:#6a7285;--line:#e2e6ee;--pri:#c8102e;--pri2:#fdecef;--ok:#12804a;--okbg:#e8f6ee;--warn:#b35c00;--warnbg:#fff4e5;--used:#257de0;--comp:#f47230;--rest:#e6ebf2}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Pretendard","Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",sans-serif;font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 16px 40px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+h1{font-size:22px;margin:0;cursor:pointer}
+h1:hover{color:var(--pri)}
+.sub{font-size:12px;color:var(--sub)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+.card h2{font-size:16px;margin:0 0 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.n{font-size:12px;font-weight:700;background:var(--pri);color:#fff;border-radius:20px;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center}
+.path{font-size:13px;font-weight:400;color:var(--sub)}
+.path img{height:22px;vertical-align:middle;margin:0 2px}
+button{font:inherit;cursor:pointer;border-radius:9px;border:1px solid var(--line);background:#fff;padding:8px 14px;color:var(--ink)}
+button:hover{background:#f6f7fa}
+button.pri{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:700}
+button.pri:hover{background:#a90d26}
+button.danger{color:#d63031}
+button.sm{padding:5px 10px;font-size:13px}
+.drop{border:2px dashed #c9ced8;border-radius:12px;padding:20px;text-align:center;color:var(--sub);transition:.15s}
+.drop.on{border-color:var(--pri);background:var(--pri2);color:var(--pri)}
+.drop b{color:var(--ink)}
+.msg{border-radius:10px;padding:10px 14px;font-size:14px;margin-top:10px}
+.msg.ok{background:var(--okbg);color:var(--ok)}
+.msg.w{background:var(--warnbg);color:var(--warn)}
+.set{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.set label{font-size:12px;color:var(--sub);display:block}
+.set input,.set select{display:block;width:100%;margin-top:3px;font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+.set .chk{display:flex;align-items:center;gap:6px;color:var(--ink);font-size:13px;padding-top:22px}
+.set .chk input{width:17px;height:17px;margin:0}
+.set .calc{font-size:12px;color:var(--ok);margin-top:3px}
+.ym{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--ink);margin-top:3px}
+.ym input{width:70px!important;display:inline-block!important;margin:0!important}
+#infoBox summary{font-size:16px}
+.grp{font-size:13px;font-weight:800;color:var(--ink);margin:16px 0 8px;padding-top:12px;border-top:1px solid #eef0f4}
+.grp:first-child{margin-top:0;padding-top:0;border:0}
+/* 막대 */
+.legend{display:flex;gap:16px;font-size:13px;color:var(--sub);margin-bottom:14px;flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.bars{display:flex;flex-direction:column;gap:16px}
+.bar{display:grid;grid-template-columns:170px 1fr 150px;align-items:center;gap:14px}
+@media(max-width:700px){.bar{grid-template-columns:1fr}.bar .rt{text-align:left!important}}
+.bar .nm{font-weight:800;font-size:15px}
+.bar .nm small{display:block;font-weight:400;font-size:12px;color:var(--sub)}
+.track{position:relative;height:30px;background:var(--rest);border-radius:8px;display:flex;overflow:hidden}
+.track span{height:100%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;cursor:default}
+.track .u{background:var(--used)}
+.track .c{background:var(--comp)}
+.track span+span{border-left:2px solid #fff}
+.track .ov{background:#d63031}
+.bar .rt{text-align:right;font-variant-numeric:tabular-nums}
+.bar .rt b{font-size:20px;font-weight:800}
+.bar .rt small{display:block;font-size:12px;color:var(--sub)}
+.bar .rt.zero b{color:#aab0bd}
+.bar .rt.over b{color:#d63031}
+.others{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid #eef0f4}
+.others span{background:#f3f5f8;border-radius:20px;padding:5px 12px;font-size:13px}
+.others b{font-weight:800}
+table.det{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+.det th{background:#f3f5f8;color:var(--sub);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--line);text-align:center}
+.det td{padding:5px 8px;border-bottom:1px solid #eef0f4;text-align:center;font-variant-numeric:tabular-nums}
+.det td.l{text-align:left}
+.det tr.x td{color:#aab0bd;text-decoration:line-through}
+.tag{display:inline-block;font-size:11px;font-weight:700;border-radius:5px;padding:0 6px}
+details summary{cursor:pointer;font-weight:700;font-size:16px;list-style:none;display:flex;align-items:center;gap:8px}
+details summary::-webkit-details-marker{display:none}
+details summary::after{content:'▸';color:var(--sub);font-size:13px}
+details[open] summary::after{content:'▾'}
+.law{font-size:12px;color:var(--sub);line-height:1.7;margin-top:10px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1c2230;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+.toast.show{opacity:1}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1 id="home" title="처음 화면으로">근무상황 계산기</h1><div class="sub">제작: 안동소방서 예방안전과 이제현</div></div>
+    <button class="danger" id="btnReset">전체 초기화</button>
+  </header>
+
+  <section class="card">
+    <h2><span class="n">1</span><span style="white-space:nowrap">근무상황내역 엑셀 올리기</span><span class="path">e-사람 → 복무 → 근무상황 → 근무상황 신청 및 변경 → 조회 → <img alt="엑셀 다운로드" src="data:image/png;base64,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"></span></h2>
+    <div class="drop" id="drop"><div><b>근무상황내역 엑셀(.xlsx)</b>을 여기에 끌어다 놓거나 <button class="pri" id="btnXls">엑셀 선택</button></div></div>
+    <input type="file" id="xlsIn" accept=".xlsx" hidden>
+    <div id="inMsg"></div>
+  </section>
+
+  <section class="card">
+    <details id="infoBox">
+    <summary><span class="n">2</span>내 정보<span class="path" id="infoSum"></span></summary>
+    <div style="height:14px"></div>
+    <div class="grp">재직 · 연가</div>
+    <div class="set">
+      <label>기준 연도<select id="sYear"></select></label>
+      <label>임용일<input id="sHire" type="date"></label>
+      <label>소급 재직기간 (군복무 등, 소급기여금 납부)<span class="ym"><input id="sRetroY" type="number" min="0" max="10" value="0"> 년 <input id="sRetroM" type="number" min="0" max="11" value="0"> 개월</span><div class="calc" id="hireCalc"></div></label>
+      <label>올해 연가 일수<input id="sLeave" type="number" min="0" max="40" placeholder="임용일로 자동 계산"><div class="calc" id="leaveCalc"></div></label>
+      <label class="chk"><input type="checkbox" id="sBonus"> 연가 1일 가산 (전년도 병가 미사용 등)</label>
+      <label>저축연가(이월) 일수<input id="sSaved" type="number" min="0" step="1" value="0"></label>
+      <label>연가보상비 받을 일수<input id="sComp" type="number" min="0" step="1" value="0"></label>
+    </div>
+    <div class="grp">자녀 (가족돌봄휴가 · 보육휴가)</div>
+    <div class="set">
+      <label>대상 자녀 수<input id="sKids" type="number" min="0" max="10" value="0"><div class="calc">어린이집·학교 재학, 미성년 또는 장애인 자녀</div></label>
+      <label class="chk"><input type="checkbox" id="sKidPlus"> 장애인 자녀 있음 또는 한부모</label>
+      <label>8세 이하 자녀 수<input id="sKids8" type="number" min="0" max="10" value="0"><div class="calc">경북 조례 보육휴가(연 5일)</div></label>
+    </div>
+    <div class="grp">장기재직휴가</div>
+    <div class="set">
+      <label>적용 기준<select id="sLongRule"><option value="gb">경상북도 공무원 복무 조례</option><option value="nat">국가공무원 복무규정</option></select></label>
+      <label>현재 재직구간에서 이전에 쓴 일수<input id="sLongPrev" type="number" min="0" value="0"><div class="calc">올해 엑셀에 없는 지난해 이전 사용분</div></label>
+    </div>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2><span class="n">3</span>남은 휴가<span class="path" id="yearTxt"></span></h2>
+    <div class="legend"><span><i style="background:var(--used)"></i>사용</span><span><i style="background:var(--comp)"></i>연가보상비</span><span><i style="background:var(--rest)"></i>남음</span></div>
+    <div class="bars" id="bars"></div>
+    <div class="others" id="others"></div>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>사용 내역</summary>
+      <table class="det" id="det"></table>
+    </details>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>계산 기준</summary>
+      <div class="law">
+        · 재직기간: 공무원연금법 제25조에 따른 재직기간 — 임용일 + 소급기여금을 낸 기간(군복무 등)으로 계산(국가공무원 복무규정 제15조제2항, 경북 조례 제17조제5항)<br>
+        · 연가: 국가공무원 복무규정 제15조(재직기간별 11~21일), 가산 1일(제15조제3항) · 지각·조퇴·외출은 누계 8시간 = 1일<br>
+        · 병가: 제18조 — 연 60일, 연간 6일을 넘으면 진단서 첨부(진단서 미첨부 6일) · 누계 8시간 = 1일<br>
+        · 가족돌봄휴가: 제20조제14항·제15항 — 유급과 무급을 합쳐 연 10일, 유급은 대상 자녀 수 + 1일(장애인 자녀·한부모 +1일), 나머지는 무급<br>
+        · 장기재직휴가: 경상북도 공무원 복무 조례 제17조제5항(5년~ 5일, 10년~ 10일, 20년~ 20일, 30년~ 20일) 또는 국가공무원 복무규정 제20조(5년~ 3일, 10년~ 5일, 20년~ 7일) — 재직구간마다 1번 부여<br>
+        · 보육휴가: 경상북도 공무원 복무 조례 제17조제4항 — 8세 이하 자녀, 연 5일<br>
+        · 결재상태가 반려·취소·회수인 내역은 빼고 계산합니다.
+      </div>
+    </details>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let tt;function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('show'),2000)}
+
+/* ---------- 저장소 (휴가 종별·날짜·일수만 저장, 연락처·사유는 저장 안 함) ---------- */
+const KEY='leave_calc_v1';
+const DEF={year:'',hire:'',leave:'',bonus:false,saved:0,comp:0,kids:0,kidPlus:false,kids8:0,longRule:'gb',longPrev:0,retroY:0,retroM:0};
+let db;try{db=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){db={}}
+db.set=Object.assign({},DEF,db.set||{});db.recs=db.recs||[];
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
+
+function unzip(buf){
+  const dv=new DataView(buf),u8=new Uint8Array(buf),td=new TextDecoder();let eocd=-1;
+  for(let i=buf.byteLength-22;i>=Math.max(0,buf.byteLength-65557);i--){if(dv.getUint32(i,true)===0x06054b50){eocd=i;break}}
+  if(eocd<0)throw new Error('notzip');
+  const n=dv.getUint16(eocd+10,true);let p=dv.getUint32(eocd+16,true);const files={};
+  for(let i=0;i<n&&dv.getUint32(p,true)===0x02014b50;i++){
+    const nl=dv.getUint16(p+28,true),el=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true);
+    files[td.decode(u8.subarray(p+46,p+46+nl))]={m:dv.getUint16(p+10,true),cs:dv.getUint32(p+20,true),lo:dv.getUint32(p+42,true)};
+    p+=46+nl+el+cl;
+  }
+  return{names:Object.keys(files),async read(name){
+    const f=files[name];if(!f)return null;
+    const st=f.lo+30+dv.getUint16(f.lo+26,true)+dv.getUint16(f.lo+28,true),data=u8.subarray(st,st+f.cs);
+    if(f.m===0)return td.decode(data);
+    const out=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+    return td.decode(out);
+  }};
+}
+async function readSheets(buf){
+  const z=unzip(buf),dp=new DOMParser(),tags=(el,t)=>[...el.getElementsByTagNameNS('*',t)];
+  const ssx=await z.read('xl/sharedStrings.xml');
+  const ss=ssx?tags(dp.parseFromString(ssx,'application/xml'),'si').map(si=>tags(si,'t').map(t=>t.textContent).join('')):[];
+  const out=[];
+  for(const sh of z.names.filter(n=>/^xl\/worksheets\/sheet\d+\.xml$/.test(n))){
+    const doc=dp.parseFromString(await z.read(sh),'application/xml'),rows=[];
+    for(const row of tags(doc,'row')){
+      const arr=[];
+      for(const c of tags(row,'c')){
+        const ref=(c.getAttribute('r')||'').replace(/\d+/g,'');let col=0;for(const ch of ref)col=col*26+ch.charCodeAt(0)-64;col--;
+        const t=c.getAttribute('t'),v=tags(c,'v')[0];let val='';
+        if(t==='s'&&v)val=ss[+v.textContent]||'';else if(t==='inlineStr')val=tags(c,'t').map(x=>x.textContent).join('');else if(v)val=v.textContent;
+        arr[col<0?arr.length:col]=String(val).trim();
+      }
+      rows.push(arr);
+    }
+    out.push(rows);
+  }
+  return out;
+}
+
+
+/* ---------- 엑셀 읽기 ---------- */
+const H={kind:/^종별$/,period:/^사용기간$/,time:/^사용시간$/,day:/^일$/,hour:/^시간$/,save:/^연가\s*저축/,st:/^결재상태$/};
+function parseWork(sheets){
+  for(const rows of sheets){
+    const hi=rows.findIndex(r=>(r||[]).some(v=>H.kind.test(v||''))&&(r||[]).some(v=>H.period.test(v||'')));
+    if(hi<0)continue;
+    const hd=rows[hi],c={};for(const[k,re]of Object.entries(H))c[k]=hd.findIndex(v=>re.test(String(v||'').replace(/\s+/g,' ').trim()));
+    const out=[];
+    for(const r of rows.slice(hi+1)){
+      const p=String(r[c.period]||''),ds=[...p.matchAll(/(\d{4})[-.](\d{1,2})[-.](\d{1,2})/g)].map(m=>`${m[1]}-${pad(+m[2])}-${pad(+m[3])}`);
+      if(!ds.length||!r[c.kind])continue;
+      const hm=String(c.hour>=0?r[c.hour]||'':'').match(/(\d+):(\d{2})/);
+      out.push({kind:String(r[c.kind]).trim(),from:ds[0],to:ds[ds.length-1],time:c.time>=0?(r[c.time]||''):'',
+        days:parseFloat(String(c.day>=0?r[c.day]||'':'').replace(/[^\d.]/g,''))||0,mins:hm?(+hm[1])*60+(+hm[2]):0,
+        saved:c.save>=0&&!!String(r[c.save]||'').trim(),st:c.st>=0?String(r[c.st]||'').trim():''});
+    }
+    if(out.length)return out;
+  }
+  return null;
+}
+/* ---------- 분류 ---------- */
+function cat(k){
+  const s=k.replace(/\s/g,'');
+  if(/가족돌봄/.test(s))return/무급/.test(s)?'careU':'care';
+  if(/장기재직/.test(s))return'long';
+  if(/보육휴가/.test(s))return'baby';
+  if(/공무상.*병가|병가.*공무상/.test(s))return'sickOff';
+  if(/병가/.test(s))return/진단서미첨부/.test(s)?'sickN':'sickY';
+  if(/연가/.test(s)&&!/보상/.test(s))return'annual';
+  if(/포상/.test(s))return'reward';
+  if(/당직휴무/.test(s))return'duty';
+  if(/공가/.test(s))return'public';
+  return'etc';
+}
+const DAYH=8;
+const inYear=(r,y)=>r.from.startsWith(y);
+const valid=r=>!/반려|취소|회수|삭제/.test(r.st);
+const usedOf=(list)=>list.reduce((s,r)=>s+r.days*DAYH*60+r.mins,0);      // 분 단위
+const fmt=m=>{m=Math.round(m);const neg=m<0;m=Math.abs(m);const d=Math.floor(m/(DAYH*60)),rest=m%(DAYH*60),h=Math.floor(rest/60),mi=rest%60;
+  let t=(d?d+'일':'')+(h?(d?' ':'')+h+'시간':'')+(mi?((d||h)?' ':'')+mi+'분':'');return(neg?'-':'')+(t||'0일')};
+
+/* ---------- 재직기간 · 기준 일수 ---------- */
+function svcStart(){const S=db.set;if(!S.hire)return'';const d=new Date(S.hire);d.setMonth(d.getMonth()-((+S.retroY||0)*12+(+S.retroM||0)));return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`}
+function ymBetween(a,b){if(!a)return[0,0];const A=new Date(a),B=new Date(b);let m=(B.getFullYear()-A.getFullYear())*12+B.getMonth()-A.getMonth();if(B.getDate()<A.getDate())m--;return[Math.floor(m/12),m%12]}
+function yearsBetween(a,b){if(!a)return null;const A=new Date(a),B=new Date(b);let y=B.getFullYear()-A.getFullYear();if(B<new Date(B.getFullYear(),A.getMonth(),A.getDate()))y--;return y}
+function annualBase(yrs){if(yrs==null)return null;if(yrs<1)return 11;if(yrs<2)return 12;if(yrs<3)return 14;if(yrs<4)return 15;if(yrs<5)return 17;if(yrs<6)return 20;return 21}
+function longRule(yrs){
+  if(yrs==null||yrs<5)return null;
+  const gb=db.set.longRule==='gb';
+  if(yrs<10)return{days:gb?5:3,from:5,to:10,label:'5년 이상 10년 미만'};
+  if(yrs<20)return{days:gb?10:5,from:10,to:20,label:'10년 이상 20년 미만'};
+  if(gb&&yrs>=30)return{days:20,from:30,to:99,label:'30년 이상'};
+  return{days:gb?20:7,from:20,to:gb?30:99,label:gb?'20년 이상 30년 미만':'20년 이상'};
+}
+const addYears=(d,n)=>{const x=new Date(d);x.setFullYear(x.getFullYear()+n);return`${x.getFullYear()}-${pad(x.getMonth()+1)}-${pad(x.getDate())}`};
+
+/* ---------- 화면 ---------- */
+function years(){const s=new Set(db.recs.map(r=>r.from.slice(0,4)));s.add(String(new Date().getFullYear()));return[...s].sort().reverse()}
+let infoInit=false;
+function render(){
+  const S=db.set,ys=years();if(!S.year||!ys.includes(S.year))S.year=ys[0];
+  $('sYear').innerHTML=ys.map(y=>`<option${y===S.year?' selected':''}>${y}</option>`).join('');
+  const Y=S.year,today=new Date(),ref=`${Y}-01-01`;
+  /* 공무원연금 재직기간: 임용일에서 소급 재직기간(군복무 등)만큼 앞당긴 날을 시작일로 계산 */
+  const st0=svcStart();
+  const yrsJan=yearsBetween(st0,ref),yrsNow=yearsBetween(st0,today),ym=ymBetween(st0,today);
+  $('hireCalc').textContent=S.hire?`연금 재직기간 ${ym[0]}년 ${ym[1]}개월 (${Y}.1.1. 기준 ${yrsJan<0?0:yrsJan}년)`:'';
+  const base=annualBase(yrsJan!=null&&yrsJan>=0?yrsJan:null);
+  $('leaveCalc').textContent=base!=null?`재직기간 기준 ${base}일`+(S.leave!==''?' → 직접 입력값 사용':''):'임용일을 넣으면 자동 계산';
+  $('yearTxt').textContent=`${Y}년 · 근무상황 ${db.recs.filter(r=>inYear(r,Y)).length}건`;
+
+  const R=db.recs.filter(r=>inYear(r,Y)&&valid(r)),by={};R.forEach(r=>{const c=cat(r.kind);(by[c]=by[c]||[]).push(r)});
+  const U=c=>usedOf(by[c]||[]),D=d=>d*DAYH*60;
+  const bars=[];
+  /* 연가 */
+  const aBase=S.leave!==''?+S.leave:(base??21);
+  const aTot=(S.leave!==''?+S.leave:(base??21))+(S.bonus?1:0)+(+S.saved||0);
+  bars.push({nm:'연가',sub:`${S.leave!==''?S.leave:(base??21)}일`+(S.bonus?' + 가산 1일':'')+(+S.saved?` + 저축 ${S.saved}일`:''),tot:D(aTot),used:U('annual'),comp:D(+S.comp||0)});
+  /* 병가 */
+  bars.push({nm:'병가 (진단서 미첨부)',sub:'연 6일까지',tot:D(6),used:U('sickN')});
+  bars.push({nm:'병가 (전체)',sub:'연 60일',tot:D(60),used:U('sickN')+U('sickY')});
+  /* 가족돌봄 */
+  const kids=+S.kids||0,paid=kids?kids+1+(S.kidPlus?1:0):0;
+  bars.push({nm:'가족돌봄휴가 (유급)',sub:kids?`자녀 ${kids}명 + 1${S.kidPlus?' + 1':''} = ${paid}일`:'대상 자녀 수를 입력하세요',tot:D(paid),used:U('care'),none:!kids&&!U('care')});
+  bars.push({nm:'가족돌봄휴가 (무급)',sub:`연 10일 − 유급 ${paid}일 = ${10-paid}일`,tot:D(Math.max(0,10-paid)),used:U('careU')});
+  /* 보육휴가 */
+  if(+S.kids8>0||by.baby)bars.push({nm:'보육휴가',sub:'8세 이하 자녀 · 연 5일',tot:D(5),used:U('baby')});
+  /* 장기재직 */
+  const LR=longRule(yrsNow);
+  $('infoSum').textContent=S.hire?`연금 재직 ${ym[0]}년 ${ym[1]}개월 · 연가 ${aBase}일${+S.kids?` · 자녀 ${S.kids}명`:''} · 장기재직 ${S.longRule==='gb'?'경북 조례':'국가 복무규정'}`:'임용일·자녀 수 등을 입력하세요';
+  if(!infoInit){$('infoBox').open=!S.hire;infoInit=true}
+  if(LR){
+    const start=addYears(st0,LR.from),usedL=usedOf(db.recs.filter(r=>valid(r)&&cat(r.kind)==='long'&&r.from>=start))+D(+S.longPrev||0);
+    bars.push({nm:'장기재직휴가',sub:`${LR.label} · ${LR.days}일 (${start.replace(/-/g,'.')}.~)`,tot:D(LR.days),used:usedL,long:true});
+  }else bars.push({nm:'장기재직휴가',sub:S.hire?'재직 5년 미만':'임용일을 넣으세요',tot:0,used:U('long'),none:true});
+
+  $('bars').innerHTML=bars.map(b=>{
+    if(b.none)return`<div class="bar"><div class="nm">${b.nm}<small>${esc(b.sub)}</small></div><div class="track"></div><div class="rt zero"><b>-</b></div></div>`;
+    const tot=Math.max(b.tot,1),comp=b.comp||0,left=b.tot-b.used-comp,over=left<0;
+    const w=v=>Math.max(0,Math.min(100,v/Math.max(tot,b.used+comp)*100));
+    return`<div class="bar"><div class="nm">${b.nm}<small>${esc(b.sub)}</small></div>
+      <div class="track"><span class="u" style="width:${w(b.used)}%" title="사용 ${fmt(b.used)}">${b.used&&w(b.used)>=10?fmt(b.used):''}</span>${comp?`<span class="c" style="width:${w(comp)}%" title="연가보상비 ${fmt(comp)}">보상 ${fmt(comp)}</span>`:''}</div>
+      <div class="rt ${over?'over':left===0?'zero':''}"><b>${over?'초과 '+fmt(-left):fmt(left)}</b><small>사용 ${fmt(b.used)}${comp?` · 보상 ${fmt(comp)}`:''} / ${fmt(b.tot)}</small></div></div>`;
+  }).join('');
+  const etc=[['포상휴가','reward'],['당직휴무','duty'],['공가','public'],['공무상 병가','sickOff'],['병가(진단서 첨부)','sickY'],['기타','etc']].filter(([,c])=>by[c]);
+  $('others').innerHTML=etc.length?etc.map(([n,c])=>`<span>${n} <b>${fmt(U(c))}</b> (${by[c].length}건)</span>`).join(''):'';
+  /* 사용 내역 */
+  const all=db.recs.filter(r=>inYear(r,Y)).sort((a,b)=>b.from.localeCompare(a.from));
+  const NM={annual:'연가',sickN:'병가(미첨부)',sickY:'병가(첨부)',sickOff:'공무상병가',care:'가족돌봄(유급)',careU:'가족돌봄(무급)',long:'장기재직',baby:'보육휴가',reward:'포상휴가',duty:'당직휴무',public:'공가',etc:'기타'};
+  $('det').innerHTML=all.length?'<thead><tr><th>사용기간</th><th>종별</th><th>구분</th><th>사용시간</th><th>일수</th><th>결재</th></tr></thead><tbody>'+
+    all.map(r=>`<tr class="${valid(r)?'':'x'}"><td>${r.from===r.to?r.from:r.from+' ~ '+r.to}</td><td class="l">${esc(r.kind)}</td><td>${NM[cat(r.kind)]}</td><td>${esc(r.time)}</td><td>${fmt(r.days*DAYH*60+r.mins)}</td><td>${esc(r.st)}</td></tr>`).join('')+'</tbody>':'<tr><td>올린 내역이 없습니다</td></tr>';
+}
+
+/* ---------- 입력 ---------- */
+const SF={sYear:'year',sHire:'hire',sLeave:'leave',sBonus:'bonus',sSaved:'saved',sComp:'comp',sKids:'kids',sKidPlus:'kidPlus',sKids8:'kids8',sLongRule:'longRule',sLongPrev:'longPrev',sRetroY:'retroY',sRetroM:'retroM'};
+for(const[id,k]of Object.entries(SF)){
+  const el=$(id);
+  if(el.type==='checkbox')el.checked=!!db.set[k];else if(id!=='sYear')el.value=db.set[k];
+  el.addEventListener(el.tagName==='SELECT'||el.type==='checkbox'||el.type==='date'?'change':'input',()=>{
+    db.set[k]=el.type==='checkbox'?el.checked:el.value;save();render();
+  });
+}
+async function load(f){
+  if(!f)return;
+  try{
+    if(typeof DecompressionStream==='undefined')throw new Error('nods');
+    const recs=parseWork(await readSheets(await f.arrayBuffer()));
+    if(!recs){alert('근무상황내역 엑셀이 아닙니다.\n(종별 · 사용기간 · 일 · 시간 열이 있는 파일을 올려 주세요)');return}
+    const yrs=[...new Set(recs.map(r=>r.from.slice(0,4)))];
+    db.recs=db.recs.filter(r=>!yrs.includes(r.from.slice(0,4))).concat(recs);      // 같은 연도는 새 파일로 교체
+    yrs.sort();db.set.year=yrs[yrs.length-1];save();render();
+    $('inMsg').innerHTML=`<div class="msg ok">✔ ${esc(f.name)} — ${yrs.join(', ')}년 근무상황 ${recs.length}건을 읽었습니다.</div>`;
+  }catch(err){console.error(err);alert(err.message==='nods'?'최신 Chrome 또는 Edge로 열어 주세요.':'엑셀을 읽지 못했습니다. .xlsx 파일인지 확인해 주세요.')}
+}
+$('btnXls').onclick=e=>{e.stopPropagation();$('xlsIn').click()};
+$('xlsIn').onchange=e=>{load(e.target.files[0]);e.target.value=''};
+const dz=$('drop');
+['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('on')}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('on')}));
+dz.addEventListener('drop',e=>load(e.dataTransfer.files[0]));
+document.addEventListener('dragover',e=>e.preventDefault());document.addEventListener('drop',e=>e.preventDefault());
+$('home').onclick=()=>location.reload();
+$('btnReset').onclick=()=>{
+  if(!confirm('이 PC에 저장된 모든 내용을 지웁니다.\n\n· 올린 근무상황내역\n· 내 정보(임용일·자녀 수 등)\n\n되돌릴 수 없습니다. 초기화할까요?'))return;
+  try{localStorage.removeItem(KEY)}catch(e){}location.reload();
+};
+render();
+})();
+</script>
+</body>
+</html>

@@ -38,4 +38,14 @@ export const FJ_APPS = [
     img: "/docs/apps/preview/overtime.webp",
     what: "e-사람 초과근무 세부내역을 넣으면 달력 위에 날짜별 초과근무시간을 정리하고 월 누계를 계산합니다.",
   },
+  {
+    key: "app-leave",
+    t: "근무상황 계산기",
+    ver: "v2612",
+    dl: "/docs/apps/leave-status-v2612.html",
+    file: "근무상황 계산기(v2612).html",
+    img: "/docs/apps/preview/leave.webp",
+    sample: true, // 미리보기는 가상의 예시 자료를 넣은 화면
+    what: "e-사람 근무상황내역 엑셀을 넣으면 연가·병가·가족돌봄휴가·장기재직휴가 등의 사용 일수와 남은 일수를 막대로 한눈에 보여 줍니다.",
+  },
 ];

@@ -47,6 +47,7 @@ export default function FjTab() {
           <article key={a.key} className="fj-card">
             <button type="button" className="fj-thumb" onClick={() => setBig(a)} title="첫 화면 크게 보기">
               <img src={a.img} alt={`${a.t} 첫 화면`} loading="lazy" width="480" height="322" />
+              {a.sample && <span className="fj-sample">예시 자료</span>}
             </button>
             <div className="fj-body">
               <div className="fj-t">
@@ -73,7 +74,9 @@ export default function FjTab() {
         <div className="modal-bg no-print" onClick={() => setBig(null)}>
           <div className="fj-big" role="dialog" aria-modal="true" aria-label={`${big.t} 첫 화면`} onClick={(e) => e.stopPropagation()}>
             <div className="modal-h">
-              <b>{big.t} — 첫 화면</b>
+              <b>
+                {big.t} — 첫 화면{big.sample ? " (가상의 예시 자료)" : ""}
+              </b>
               <button type="button" className="modal-x" onClick={() => setBig(null)} aria-label="닫기">
                 ×
               </button>
