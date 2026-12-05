@@ -1661,3 +1661,21 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .br-kinds li small { color: var(--muted); }
 .br-kinds li.off b { color: var(--muted); }
 .br-pf-note { margin-left: auto; color: var(--muted); }
+
+/* (v2.58.2) 다중이용업소 해당 업소 — 위로, 강조 */
+.br-biz-sum { margin: 2px 0 8px; padding: 8px 12px; border-radius: 8px; background: var(--bg); font-size: 13px; color: var(--ink2); }
+.br-biz-sum.on { background: #fdecec; color: #8a1c1c; border-left: 4px solid #c62828; }
+.br-biz tr.br-biz-on td { background: #fdecec; }
+.br-biz tr.br-biz-on td:first-child { box-shadow: inset 4px 0 0 #c62828; }
+.br-biz tr.br-biz-on td:nth-child(2) { font-weight: 700; color: #8a1c1c; }
+.br-biz tr.br-biz-chk td { background: #fff8e6; }
+.br-biz tr.br-biz-chk td:first-child { box-shadow: inset 4px 0 0 #e0a100; }
+.br-badge { display: inline-block; margin: 0 6px 2px 0; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 700; color: #fff; vertical-align: 1px; }
+.br-badge.on { background: #c62828; }
+.br-badge.chk { background: #b07d00; }
+.br-why { color: var(--ink2); font-size: 11.5px; margin-bottom: 2px; }
+@media (prefers-color-scheme: dark) {
+  .br-biz-sum.on, .br-biz tr.br-biz-on td { background: #3a1d1d; color: #ffd6d6; }
+  .br-biz tr.br-biz-on td:nth-child(2) { color: #ffb4b4; }
+  .br-biz tr.br-biz-chk td { background: #3a3016; }
+}

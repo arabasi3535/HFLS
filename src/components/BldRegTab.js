@@ -5,7 +5,7 @@
 //    주택건설사업계획승인(주택인허가), 다중이용업 업종 업소(행정안전부 인허가 — 버튼을 눌러 조회)
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { EMPTY } from "./Wizard";
-import { toExisting, floorsOf, fromPermit, levelName } from "../law/bldreg";
+import { toExisting, floorsOf, fromPermit, levelName, bizLevel } from "../law/bldreg";
 import { getUse, USE_SHORT } from "../law/uses";
 
 const KEY = "hfls_bld_v1";
@@ -525,8 +525,18 @@ export default function BldRegTab({ hasExisting, onApply }) {
             {bizErr && <div className="br-err">{bizErr}</div>}
             {biz && (
               <>
+                {biz.list.length > 0 && (() => {
+                  const n2 = biz.list.filter((b) => bizLevel(b).lv === 2).length;
+                  const n1 = biz.list.filter((b) => bizLevel(b).lv === 1).length;
+                  return (
+                    <div className={`br-biz-sum${n2 ? " on" : ""}`}>
+                      {n2 ? <b>다중이용업소 해당 {n2}곳</b> : <b>다중이용업소로 확정된 곳 없음</b>}
+                      {n1 ? ` · 확인 필요 ${n1}곳` : ""} · 전체 {biz.list.length}곳
+                    </div>
+                  );
+                })()}
                 {biz.list.length ? (
-                  <table className="br-tb">
+                  <table className="br-tb br-biz">
                     <thead>
                       <tr>
                         <th>업종</th>
@@ -537,9 +547,14 @@ export default function BldRegTab({ hasExisting, onApply }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {biz.list.map((b, i) => (
-                        <tr key={i}>
+                      {biz.list
+                        .map((b, i) => ({ b, i, j: bizLevel(b) }))
+                        .sort((x, y) => y.j.lv - x.j.lv || x.i - y.i)
+                        .map(({ b, i, j }) => (
+                        <tr key={i} className={j.lv === 2 ? "br-biz-on" : j.lv === 1 ? "br-biz-chk" : ""}>
                           <td>
+                            {j.lv === 2 && <span className="br-badge on">다중이용업소</span>}
+                            {j.lv === 1 && <span className="br-badge chk">확인 필요</span>}
                             {b.kind}
                             {b.type && b.type !== b.kind ? <div className="br-dim">{b.type}</div> : null}
                           </td>
@@ -550,7 +565,8 @@ export default function BldRegTab({ hasExisting, onApply }) {
                           <td className="br-num">{b.areas.length ? b.areas.map(([l, v]) => <div key={l}>{fmt(v)} <small>{l}</small></div>) : "-"}</td>
                           <td>{dt(b.permit)}</td>
                           <td className="br-dim">
-                            {[b.floors, b.bldgUse && `건물용도 ${b.bldgUse}`, b.multi && `다중이용업소 ${/^(Y|1)$/i.test(b.multi) ? "해당" : /^(N|0)$/i.test(b.multi) ? "아님" : b.multi}`, b.status].filter(Boolean).join(" · ")}
+                            {j.lv > 0 && <div className="br-why">{j.why}</div>}
+                            {[b.floors, b.bldgUse && `건물용도 ${b.bldgUse}`, b.multi && `인허가 자료 다중이용업소 ${/^(Y|1)$/i.test(b.multi) ? "해당" : /^(N|0)$/i.test(b.multi) ? "아님" : b.multi}`, b.status].filter(Boolean).join(" · ")}
                           </td>
                         </tr>
                       ))}

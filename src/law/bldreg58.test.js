@@ -1,5 +1,5 @@
 // (v2.58.0) 건축물대장 — 부속지번·허가 당시 층별개요·주택인허가·다중이용업 업소
-import { fromPermit, toExisting } from "./bldreg";
+import { fromPermit, toExisting, bizLevel } from "./bldreg";
 import { EMPTY } from "../components/Wizard";
 
 const T = (o) => ({ pk: "1", mainAtch: "주건축물", grnd: 2, ugrnd: 0, totArea: 900, pmsDay: "2015-03-02", useAprDay: "2016-01-10", hhld: 0, etcPurps: "", mainPurps: "업무시설", mainPurpsCd: "14000", ...o });
@@ -158,4 +158,20 @@ describe("api/bld — v2.58.0", () => {
     const { code } = await call({ op: "biz", rn: "", mn: "" });
     expect(code).toBe(400);
   });
+});
+
+test("다중이용업소 해당 여부 — 해당·확인 필요·해당 안 될 가능성", () => {
+  const B = (slug, o = {}) => ({ slug, areas: [], floors: "", multi: "", ...o });
+  expect(bizLevel(B("rest_cafes", { multi: "Y", areas: [["소재지면적", 50]] })).lv).toBe(2);
+  expect(bizLevel(B("karaoke_rooms")).lv).toBe(2);
+  expect(bizLevel(B("singing_bars")).lv).toBe(2);
+  expect(bizLevel(B("general_restaurants", { multi: "N", areas: [["소재지면적", 132.5]] })).lv).toBe(1);
+  expect(bizLevel(B("general_restaurants", { areas: [["소재지면적", 70]], floors: "지하 1층" })).lv).toBe(1);
+  expect(bizLevel(B("general_restaurants", { areas: [["소재지면적", 70]], floors: "2층" })).lv).toBe(0);
+  expect(bizLevel(B("pc_bangs", { floors: "2층" })).lv).toBe(2);
+  expect(bizLevel(B("pc_bangs", { floors: "지하 1층" })).lv).toBe(2);
+  expect(bizLevel(B("pc_bangs", { floors: "1층" })).lv).toBe(1);
+  expect(bizLevel(B("pc_bangs")).lv).toBe(1);
+  expect(bizLevel(B("public_baths")).lv).toBe(1);
+  expect(bizLevel(B("golf_practice_ranges")).lv).toBe(1);
 });

@@ -325,3 +325,43 @@ export function fromPermit(data, title, p, dongPk, EMPTY) {
   if (/증축|용도변경|대수선|개축|재축/.test(p.archGb || "")) r.notes.push(`${p.archGb} 허가의 층별개요는 그 허가에서 바뀐 부분만 담고 있습니다 — 건축물 전체가 아니므로 산정 전에 대장 원본으로 확인하십시오.`);
   return r;
 }
+
+// ---------- (v2.58.2) 다중이용업소 해당 여부(조회 화면 정렬·강조용 — 최종 판단은 현장·서류) ----------
+// 다중이용업소법 시행령 제2조: 면적·층과 관계없이 해당하는 업종
+const BIZ_ALWAYS = {
+  singing_bars: "단란주점영업",
+  entertainment_bars: "유흥주점영업",
+  movie_theaters: "영화상영관",
+  video_viewing_rooms: "비디오물감상실업",
+  video_mini_theaters: "비디오물소극장업",
+  mixed_video_content_providers: "복합영상물제공업",
+  mixed_game_providers: "복합유통게임제공업",
+  karaoke_rooms: "노래연습장업",
+  postpartum_care: "산후조리업",
+};
+const FOOD = ["general_restaurants", "rest_cafes", "bakeries"];
+const GAME = ["general_game_providers", "youth_game_providers", "pc_bangs"];
+/**
+ * 업소 한 곳의 다중이용업소 해당 여부
+ * @returns {{ lv: 2|1|0, why: string }} 2 해당 · 1 확인 필요 · 0 해당 안 될 가능성 높음
+ */
+export function bizLevel(b) {
+  const multi = String(b.multi || "").trim();
+  const yes = /^(Y|1)$/i.test(multi);
+  const no = /^(N|0)$/i.test(multi);
+  const area = Math.max(0, ...(b.areas || []).map(([, v]) => v || 0));
+  const ug = /지하/.test(b.floors || "");
+  const fl = /^(\d+)층/.exec(b.floors || "");
+  if (yes) return { lv: 2, why: "인허가 자료에 다중이용업소로 표시" };
+  if (BIZ_ALWAYS[b.slug]) return { lv: 2, why: `${BIZ_ALWAYS[b.slug]} — 면적·층 관계없이 해당(영 제2조)` };
+  if (FOOD.includes(b.slug)) {
+    if (area >= 100 || (ug && area >= 66)) return { lv: 1, why: `영업장 ${area}㎡${ug ? "(지하층)" : ""} — 면적 기준 이상, 지상 1층·지상과 직접 접한 층으로 외부 출입구가 직접 연결되면 제외(영 제2조제1호)${no ? " · 인허가 자료는 「아님」" : ""}` };
+    return { lv: 0, why: area ? `영업장 ${area}㎡ — 면적 기준(100㎡, 지하층 66㎡) 미만` : "면적 자료 없음" };
+  }
+  if (GAME.includes(b.slug)) {
+    if (ug || (fl && +fl[1] >= 2)) return { lv: 2, why: `${b.floors} 영업장 — 지상 1층·외부 직접 연결 제외 규정에 해당하지 않음(영 제2조)` };
+    return { lv: 1, why: "지상 1층(또는 지상과 직접 접한 층)이고 주된 출입구가 외부 지면과 직접 연결되면 제외 — 층·출입구 확인" };
+  }
+  if (b.slug === "public_baths") return { lv: 1, why: "찜질방 등 일부 목욕장업만 해당 — 시설·수용인원 확인" };
+  return { lv: 1, why: "같은 인허가 업종 안에 다중이용업(스크린골프·안마시술소·키즈카페·콜라텍)이 섞여 있어 영업 형태 확인" };
+}
