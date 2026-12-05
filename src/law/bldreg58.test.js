@@ -74,6 +74,8 @@ describe("api/bld — v2.58.0", () => {
           { BPLC_NM: "다른시", ROAD_NM_ADDR: "경상북도 영주시 가나로 1", LCTN_AREA: "50" },
         ]));
       if (svc === "karaoke_rooms") return R(200, ok([]));
+      if (svc === "hospitals") return R(200, ok([{ BPLC_NM: "가나요양병원", ROAD_NM_ADDR: "경상북도 안동시 가나로 1, 3~5층", GFA: "1500", SCKBD_CNT: "99", MDLCR_INST_BTP_NM: "요양병원", SALS_STTS_NM: "영업/정상", LCPMT_YMD: "20180102" }]));
+      if (svc === "oil_retailers") return R(200, ok([{ BPLC_NM: "가나주유소", ROAD_NM_ADDR: "경상북도 안동시 가나로 1", TPBIZ_SE_NM: "주유소", SALS_STTS_NM: "영업/정상", LCPMT_YMD: "20100505" }]));
       return R(403, "Forbidden");
     }
     if (svc === "HsPmsHubService") {
@@ -155,6 +157,17 @@ describe("api/bld — v2.58.0", () => {
     expect(t.bizOf({ ROAD_NM_ADDR: "서울특별시 강남구 테헤란로 152 (역삼동,스타타워지1층)" }, b).floors).toBe("지하 1층");
     expect(t.bizOf({ ROAD_NM_ADDR: "서울특별시 강남구 테헤란로 152, 지상39층 (역삼동)" }, b).floors).toBe("39층");
     expect(t.bizOf({ ROAD_NM_ADDR: "서울특별시 강남구 테헤란로 152 (역삼동, 강남파이낸스센터)" }, b).floors).toBe("");
+  });
+  test("업소 묶음 — 용도 판정 참고 13종(병상수·의료기관 종별), 위험물·가스 4종", async () => {
+    const u = (await call({ op: "biz", grp: "use", rn: "가나로", mn: "1", sgg: "안동시" })).j;
+    expect(u.grp).toBe("use");
+    expect(u.kinds).toHaveLength(13);
+    expect(u.list).toEqual([expect.objectContaining({ kind: "병원", name: "가나요양병원", type: "요양병원", grp: "use", extras: [["병상", "99"]], areas: [["총면적", 1500]] })]);
+    const h = (await call({ op: "biz", grp: "haz", rn: "가나로", mn: "1", sgg: "안동시" })).j;
+    expect(h.kinds.map((k) => k.slug)).toEqual(["oil_retailers", "petroleum_alt_fuel_retailers", "high_pressure_gas", "specific_high_pressure_gas"]);
+    expect(h.list[0]).toMatchObject({ kind: "석유판매업", type: "주유소" });
+    const m = (await call({ op: "biz", grp: "x", rn: "가나로", mn: "1", sgg: "안동시" })).j;
+    expect(m.grp).toBe("multi");
   });
   test("다중이용업 — 도로명 없으면 400", async () => {
     const { code } = await call({ op: "biz", rn: "", mn: "" });

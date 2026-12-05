@@ -1718,3 +1718,6 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .br-tb-s td { color: var(--ink); border-bottom: 1px solid var(--line2); }
 .br-tb-s tr:last-child td { border-bottom: 0; }
 .br-tb tr.br-dimrow td { color: var(--muted); }
+
+/* (v2.60.0) 위험물·가스 업소 요약 */
+.br-biz-sum.haz { background: var(--rc-bg); color: var(--rc); border-left: 4px solid #e0a100; }

@@ -15,9 +15,9 @@ export const HIST24_PAGES = {
 
 /** 판정 규칙 개정 이력 표시용 (사이트 머리말·바닥글에 노출) */
 export const RULES_REV = {
-  version: "2.59.2",
+  version: "2.60.0",
   date: "2026-12-05",
-  note: "FJ 프로젝트에 근무상황 계산기 추가(판정 규칙 변경 없음)",
+  note: "건축물대장 탭 업소 조회 3묶음(다중이용업·용도 판정 참고·위험물·가스), 위험물 용도 안내(판정 규칙 변경 없음)",
 };
 
 export const D = {

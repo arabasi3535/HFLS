@@ -9,7 +9,7 @@
 //      - (v2.58.0) 건축물대장 부속지번 — 이 대장에 묶인 다른 필지 / 표제부가 없으면 법정동 부속지번에서 「이 지번을 부속지번으로 둔 대장」을 찾음
 //      - (v2.58.0) 건축인허가 동별·층별개요 — 허가(신축·증축·용도변경 등) 당시 층별 용도·면적
 //      - (v2.58.0) 주택인허가정보 서비스(HsPmsHubService) 기본개요 — 주택건설사업계획승인(공동주택) — 활용신청 안 했으면 hpErr만
-//  · (v2.58.0) op=biz&rn=도로명&mn=본번&sn=부번&sgg=시군구 : 행정안전부 지방행정 인허가(apis.data.go.kr/1741000) —
+//  · (v2.58.0) op=biz&rn=도로명&mn=본번&sn=부번&sgg=시군구[&grp=multi|use|haz] : 행정안전부 지방행정 인허가(apis.data.go.kr/1741000) —
 //      다중이용업 업종(BIZ) 영업 중인 업소를 도로명주소로 찾음. 업종마다 활용신청이 따로 필요(안 했으면 「미신청」으로 표시)
 //  · debug=1: 각 서비스 첫 항목의 필드 이름만(값 없음) — 필드 확인용
 const { configured, pipeline, clientIp } = require("./_redis");
@@ -281,26 +281,45 @@ const notApproved = (msg) => /SERVICE_ACCESS_DENIED|PERMISSION_DENIED|NOT_REGIST
 //  id: 공공데이터포털 데이터 번호(활용신청 주소 https://www.data.go.kr/data/{id}/openapi.do)
 const MOIS = "https://apis.data.go.kr/1741000";
 const BIZ = [
-  { slug: "general_restaurants", id: "15154916", name: "일반음식점", law: "영 제2조제1호 — 영업장 바닥면적 합계 100㎡(지하층 66㎡) 이상, 지상 1층·지상과 직접 접한 층의 영업장은 제외(주된 출입구가 외부 지면과 직접 연결)" },
-  { slug: "rest_cafes", id: "15154921", name: "휴게음식점", law: "영 제2조제1호 — 일반음식점과 같은 면적 기준" },
-  { slug: "bakeries", id: "15155252", name: "제과점", law: "영 제2조제1호 — 일반음식점과 같은 면적 기준" },
-  { slug: "singing_bars", id: "15154883", name: "단란주점", law: "영 제2조제1호 — 면적 관계없이 해당" },
-  { slug: "entertainment_bars", id: "15154890", name: "유흥주점", law: "영 제2조제1호 — 면적 관계없이 해당" },
-  { slug: "movie_theaters", id: "15154848", name: "영화상영관", law: "영 제2조제2호" },
-  { slug: "video_viewing_rooms", id: "15155128", name: "비디오물감상실업", law: "영 제2조제2호" },
-  { slug: "video_mini_theaters", id: "15155043", name: "비디오물소극장업", law: "영 제2조제2호" },
-  { slug: "mixed_video_content_providers", id: "15154937", name: "복합영상물제공업", law: "영 제2조제2호" },
-  { slug: "public_baths", id: "15155091", name: "목욕장업", law: "영 제2조 — 찜질방 등 일부만 해당(수용인원 등 조건 확인)" },
-  { slug: "general_game_providers", id: "15154955", name: "일반게임제공업", law: "영 제2조 — 피난층에 있고 주된 출입구가 외부 지면과 직접 연결되면 제외" },
-  { slug: "youth_game_providers", id: "15154958", name: "청소년게임제공업", law: "영 제2조 — 피난층·외부 직접 연결 영업장 제외" },
-  { slug: "pc_bangs", id: "15154951", name: "인터넷컴퓨터게임시설제공업(PC방)", law: "영 제2조 — 피난층·외부 직접 연결 영업장 제외" },
-  { slug: "mixed_game_providers", id: "15154945", name: "복합유통게임제공업", law: "영 제2조" },
-  { slug: "karaoke_rooms", id: "15155135", name: "노래연습장업", law: "영 제2조" },
-  { slug: "postpartum_care", id: "15154981", name: "산후조리업", law: "영 제2조" },
-  { slug: "golf_practice_ranges", id: "15154975", name: "골프연습장업(스크린골프 확인용)", law: "영 제2조 가상체험 체육시설업(실내 구획 실의 골프) — 골프연습장업으로 등록된 업소 중 스크린골프인지 확인" },
-  { slug: "medical_related_businesses", id: "15154864", name: "의료유사업(안마시술소 확인용)", law: "영 제2조 안마시술소 — 업종별명이 안마시술소인지 확인" },
-  { slug: "amusement_facilities_other", id: "15155250", name: "테마파크업(기타)(키즈카페 확인용)", law: "규칙 제2조 키즈카페업 — 실내에서 어린이에게 놀이를 제공하는 기타유원시설업" },
-  { slug: "dance_halls", id: "15155022", name: "무도장업(콜라텍 확인용)", law: "규칙 제2조 콜라텍업 — 무도장업으로 등록된 업소 중 콜라텍인지 확인" },
+  { grp: "multi", slug: "general_restaurants", id: "15154916", name: "일반음식점", law: "영 제2조제1호 — 영업장 바닥면적 합계 100㎡(지하층 66㎡) 이상, 지상 1층·지상과 직접 접한 층의 영업장은 제외(주된 출입구가 외부 지면과 직접 연결)" },
+  { grp: "multi", slug: "rest_cafes", id: "15154921", name: "휴게음식점", law: "영 제2조제1호 — 일반음식점과 같은 면적 기준" },
+  { grp: "multi", slug: "bakeries", id: "15155252", name: "제과점", law: "영 제2조제1호 — 일반음식점과 같은 면적 기준" },
+  { grp: "multi", slug: "singing_bars", id: "15154883", name: "단란주점", law: "영 제2조제1호 — 면적 관계없이 해당" },
+  { grp: "multi", slug: "entertainment_bars", id: "15154890", name: "유흥주점", law: "영 제2조제1호 — 면적 관계없이 해당" },
+  { grp: "multi", slug: "movie_theaters", id: "15154848", name: "영화상영관", law: "영 제2조제2호" },
+  { grp: "multi", slug: "video_viewing_rooms", id: "15155128", name: "비디오물감상실업", law: "영 제2조제2호" },
+  { grp: "multi", slug: "video_mini_theaters", id: "15155043", name: "비디오물소극장업", law: "영 제2조제2호" },
+  { grp: "multi", slug: "mixed_video_content_providers", id: "15154937", name: "복합영상물제공업", law: "영 제2조제2호" },
+  { grp: "multi", slug: "public_baths", id: "15155091", name: "목욕장업", law: "영 제2조 — 찜질방 등 일부만 해당(수용인원 등 조건 확인)" },
+  { grp: "multi", slug: "general_game_providers", id: "15154955", name: "일반게임제공업", law: "영 제2조 — 피난층에 있고 주된 출입구가 외부 지면과 직접 연결되면 제외" },
+  { grp: "multi", slug: "youth_game_providers", id: "15154958", name: "청소년게임제공업", law: "영 제2조 — 피난층·외부 직접 연결 영업장 제외" },
+  { grp: "multi", slug: "pc_bangs", id: "15154951", name: "인터넷컴퓨터게임시설제공업(PC방)", law: "영 제2조 — 피난층·외부 직접 연결 영업장 제외" },
+  { grp: "multi", slug: "mixed_game_providers", id: "15154945", name: "복합유통게임제공업", law: "영 제2조" },
+  { grp: "multi", slug: "karaoke_rooms", id: "15155135", name: "노래연습장업", law: "영 제2조" },
+  { grp: "multi", slug: "postpartum_care", id: "15154981", name: "산후조리업", law: "영 제2조" },
+  { grp: "multi", slug: "golf_practice_ranges", id: "15154975", name: "골프연습장업(스크린골프 확인용)", law: "영 제2조 가상체험 체육시설업(실내 구획 실의 골프) — 골프연습장업으로 등록된 업소 중 스크린골프인지 확인" },
+  { grp: "multi", slug: "medical_related_businesses", id: "15154864", name: "의료유사업(안마시술소 확인용)", law: "영 제2조 안마시술소 — 업종별명이 안마시술소인지 확인" },
+  { grp: "multi", slug: "amusement_facilities_other", id: "15155250", name: "테마파크업(기타)(키즈카페 확인용)", law: "규칙 제2조 키즈카페업 — 실내에서 어린이에게 놀이를 제공하는 기타유원시설업" },
+  { grp: "multi", slug: "dance_halls", id: "15155022", name: "무도장업(콜라텍 확인용)", law: "규칙 제2조 콜라텍업 — 무도장업으로 등록된 업소 중 콜라텍인지 확인" },
+  // (v2.60.0) 용도 판정 참고 — 같은 건축물 안 업종·면적(근린생활시설 면적 합계, 의료·숙박·공연·운동시설)
+  { grp: "use", slug: "hospitals", id: "15154458", name: "병원", law: "의료시설(병원·요양병원·정신병원 등) — 의료기관 종별·병상수 확인" },
+  { grp: "use", slug: "clinics", id: "15154874", name: "의원", law: "의원·치과의원·한의원 — 근린생활시설(입원실 없음 등) 또는 의료시설 확인" },
+  { grp: "use", slug: "lodgings", id: "15155124", name: "숙박업", law: "숙박시설(일반·생활숙박) — 객실수·사용 층 확인" },
+  { grp: "use", slug: "tourist_accommodations", id: "15155090", name: "관광숙박업", law: "관광호텔 등 — 숙박시설" },
+  { grp: "use", slug: "performance_halls", id: "15154966", name: "공연장", law: "공연장 — 같은 건축물 안 바닥면적 합계로 근린생활시설·문화및집회시설 구분" },
+  { grp: "use", slug: "tourist_performance_halls", id: "15154970", name: "관광공연장업", law: "문화및집회시설·관광휴게시설 확인" },
+  { grp: "use", slug: "fitness_centers", id: "15155077", name: "체력단련장업", law: "근린생활시설(면적 합계 기준 이하)·운동시설 구분" },
+  { grp: "use", slug: "swimming_pools", id: "15155038", name: "수영장업", law: "운동시설·근린생활시설 구분" },
+  { grp: "use", slug: "billiard_halls", id: "15155011", name: "당구장업", law: "근린생활시설(면적 합계 기준 이하)·운동시설 구분" },
+  { grp: "use", slug: "martial_arts_dojo", id: "15155085", name: "체육도장업", law: "근린생활시설(면적 합계 기준 이하)·운동시설 구분" },
+  { grp: "use", slug: "dance_academies", id: "15155029", name: "무도학원업", law: "위락시설(무도학원) 확인" },
+  { grp: "use", slug: "comprehensive_sports_facilities", id: "15155071", name: "종합체육시설업", law: "운동시설 확인" },
+  { grp: "use", slug: "registered_sports_facilities", id: "15155018", name: "등록체육시설업", law: "골프장·스키장 등 — 운동시설 확인" },
+  // (v2.60.0) 위험물·가스 — 업종 인허가일 뿐, 위험물안전관리법 제조소등 허가(지정수량 배수 등)는 들어 있지 않음
+  { grp: "haz", slug: "oil_retailers", id: "15155253", name: "석유판매업", law: "주유소·일반판매소 등 — 위험물 주유취급소·판매취급소 허가 여부 확인" },
+  { grp: "haz", slug: "petroleum_alt_fuel_retailers", id: "15155258", name: "석유및석유대체연료판매업", law: "석유대체연료 판매 — 위험물 제조소등 허가 여부 확인" },
+  { grp: "haz", slug: "high_pressure_gas", id: "15155163", name: "고압가스업", law: "고압가스 제조·저장·판매 — 고압가스 안전관리법 대상, 소방시설 별도 확인" },
+  { grp: "haz", slug: "specific_high_pressure_gas", id: "15154881", name: "특정고압가스업", law: "특정고압가스 사용 — 가스 종류·저장설비 위치 확인" },
 ];
 // 면적·규모 필드(업종마다 다름) — 응답변수 매핑표(행정안전부, 2026.4.7.) 기준
 const AREA_KEYS = [
@@ -309,6 +328,19 @@ const AREA_KEYS = [
   ["FCAR", "시설면적"],
   ["GFA", "총면적"],
   ["BDST_TFA", "건축물연면적"],
+  ["ARCH_TFA", "건축연면적"],
+  ["CNTNR_STRR_AREA", "용기저장실면적"],
+];
+// (v2.60.0) 업종별 규모·특성 값(있을 때만)
+const EXTRA_KEYS = [
+  ["SCKBD_CNT", "병상"],
+  ["HSPTLZRM_CNT", "입원실"],
+  ["GSRM_CNT", "객실"],
+  ["SEAT_CNT", "좌석"],
+  ["GAS_KND_NM", "가스"],
+  ["HNDL_GAS_CPCT", "취급가스용량"],
+  ["STRG_TL_PSTN", "저장설비 위치"],
+  ["USE_PRPS", "사용목적"],
 ];
 const bizOf = (x, b) => {
   const areas = AREA_KEYS.map(([k, label]) => [label, num(x[k])]).filter(([, v]) => v != null && v > 0);
@@ -332,7 +364,9 @@ const bizOf = (x, b) => {
     permit: ymd(x.LCPMT_YMD),
     road: s(x.ROAD_NM_ADDR),
     lot: s(x.LOTNO_ADDR),
-    type: s(x.SNTTN_BZSTAT_NM) || s(x.BZSTAT_SE_NM) || s(x.CULTR_SPTS_TPBIZ_NM) || s(x.MDLCR_SMLR_BBTY_NM),
+    type: s(x.MDLCR_INST_BTP_NM) || s(x.DTIL_TPBIZ_NM) || s(x.SNTTN_BZSTAT_NM) || s(x.BZSTAT_SE_NM) || s(x.TPBIZ_SE_NM) || s(x.CULTR_SPTS_TPBIZ_NM) || s(x.MDLCR_SMLR_BBTY_NM),
+    grp: b.grp,
+    extras: EXTRA_KEYS.map(([k, label]) => [label, s(x[k])]).filter(([, v]) => v && v !== "0" && v !== "0.0"),
     areas,
     multi: s(x.MLT_UTZTN_BSNSSP_YN), // 다중이용업소여부(식품·목욕장 등 일부 업종만)
     floors: flr.join(" · "),
@@ -367,6 +401,9 @@ function parseMois(status, text) {
 }
 /** 도로명주소 한 곳의 영업 중 다중이용업 업종 업소 */
 async function biz(qy, debug) {
+  // (v2.60.0) grp=multi(다중이용업, 기본) · use(용도 판정 참고) · haz(위험물·가스)
+  const grp = ["multi", "use", "haz"].includes(s(qy.grp)) ? s(qy.grp) : "multi";
+  const LIST = BIZ.filter((b) => b.grp === grp);
   const rn = s(qy.rn).replace(/[%=><[\]{}'"`;\\]/g, "").slice(0, 40);
   const mn = parseInt(qy.mn, 10) || 0;
   const sn = parseInt(qy.sn, 10) || 0;
@@ -378,15 +415,15 @@ async function biz(qy, debug) {
   const re = new RegExp(`${rn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*${no}(?![0-9-])`);
   const lastSgg = sgg.split(" ").pop();
   const rs = await Promise.allSettled(
-    BIZ.map(async (b) => {
+    LIST.map(async (b) => {
       const p = new URLSearchParams({ serviceKey: bldKey(), pageNo: "1", numOfRows: "100", returnType: "json", "cond[ROAD_NM_ADDR::LIKE]": like, "cond[SALS_STTS_CD::EQ]": "01" });
       const { status, text } = await getText(`${MOIS}/${b.slug}/info?${p.toString()}`, 20000); // 일반음식점 등 큰 자료는 8초로는 모자람(2026.12.5. 실측)
       return parseMois(status, text);
     })
   );
-  const out = { ok: true, like, list: [], kinds: [] };
+  const out = { ok: true, grp, like, list: [], kinds: [] };
   rs.forEach((r, i) => {
-    const b = BIZ[i];
+    const b = LIST[i];
     if (r.status === "rejected") {
       const msg = (r.reason && r.reason.message) || "오류";
       out.kinds.push({ slug: b.slug, id: b.id, name: b.name, law: b.law, state: notApproved(msg) ? "미신청" : "오류", msg: notApproved(msg) ? "" : msg });
