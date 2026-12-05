@@ -15,9 +15,9 @@ export const HIST24_PAGES = {
 
 /** 판정 규칙 개정 이력 표시용 (사이트 머리말·바닥글에 노출) */
 export const RULES_REV = {
-  version: "2.58.2",
+  version: "2.59.0",
   date: "2026-12-05",
-  note: "다중이용업 업소 조회 — 다중이용업소 해당 업소를 위로 올려 강조(판정 규칙 변경 없음)",
+  note: "기타 자료 › FJ 프로젝트(업무 효율 도구 3종) 신설, 제작자 정보 정리(판정 규칙 변경 없음)",
 };
 
 export const D = {

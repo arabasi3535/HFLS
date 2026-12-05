@@ -7,9 +7,10 @@ import LawHistTab from "./LawHistTab";
 import LawTimelineTab from "./LawTimelineTab";
 import DefsTab from "./DefsTab";
 import { GuideTab, SiteTab, PracticeTab } from "./RefLinksTab";
+import FjTab from "./FjTab";
 
 // ============================================================
-// 기타 자료 탭 — 하위 탭으로 자료 종류를 늘려 감(현재: 영상 자료·법령 자료·법령 연혁(연혁법 찾기 + 법령 체계·개정 연혁)·용어 정의·질의회신·해설서·매뉴얼·논문 자료·관련 사이트·실무 자료)
+// 기타 자료 탭 — 하위 탭으로 자료 종류를 늘려 감(현재: 영상 자료·법령 자료·법령 연혁(연혁법 찾기 + 법령 체계·개정 연혁)·용어 정의·질의회신·해설서·매뉴얼·논문 자료·관련 사이트·실무 자료·FJ 프로젝트)
 //  새 자료: SUBS에 [id, 이름] 추가하고 아래에 화면 연결
 // ============================================================
 const KEY = "hfls_etc_sub";
@@ -23,6 +24,7 @@ const SUBS = [
   ["paper", "논문 자료"],
   ["site", "관련 사이트"],
   ["practice", "실무 자료"],
+  ["fj", "FJ 프로젝트"], // (v2.59.0) 업무 효율 도구
 ];
 
 export default function EtcTab({ onGo }) {
@@ -64,6 +66,7 @@ export default function EtcTab({ onGo }) {
       {sub === "paper" && <PaperTab />}
       {sub === "site" && <SiteTab />}
       {sub === "practice" && <PracticeTab />}
+      {sub === "fj" && <FjTab />}
     </div>
   );
 }
