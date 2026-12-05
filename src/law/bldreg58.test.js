@@ -78,6 +78,7 @@ describe("api/bld — v2.58.0", () => {
     }
     if (svc === "HsPmsHubService") {
       if (process.env.HP_OFF) return R(200, "<OpenAPI_ServiceResponse><cmmMsgHeader><returnAuthMsg>SERVICE_ACCESS_DENIED_ERROR</returnAuthMsg></cmmMsgHeader></OpenAPI_ServiceResponse>");
+      if (op === "getHpActOulnInfo") return R(200, ok([{ mgmHsrgstPk: "H1", actGbCdNm: "사업계획승인", cmplxNm: "가나단지", actBefPurpsCdNm: "", actAftPurpsCdNm: "" }, { mgmHsrgstPk: "H9", actGbCdNm: "행위허가" }]));
       return R(200, ok([{ mgmHsrgstPk: "H1", apprvDay: "20030505", totHhldCnt: "300", mainBldCnt: "4", totArea: "40000", useInsptDay: "20060101" }]));
     }
     if (op === "getBrTitleInfo") return R(200, ok(process.env.NO_TITLE ? [] : [{ mgmBldrgstPk: "1", mainPurpsCdNm: "업무시설", totArea: "900", grndFlrCnt: "2", pmsDay: "20150302", bun: "0012", ji: "0003" }]));
@@ -118,6 +119,7 @@ describe("api/bld — v2.58.0", () => {
     expect(j.pms[0].floors[0]).toMatchObject({ archGb: "신축", area: 300, purps: "소매점" });
     expect(j.pms[0].dongs[0]).toMatchObject({ dongPk: "D1", totArea: 300 });
     expect(j.hp[0]).toMatchObject({ apprvDay: "2003-05-05", hhld: 300, dongCnt: 4 });
+    expect(j.hp[0].acts).toEqual([expect.objectContaining({ gb: "사업계획승인", name: "가나단지" })]); // 다른 인허가(H9)의 행위는 붙지 않음
     expect(j.hpErr).toBe("");
     expect(j.hosts).toEqual([]);
   });

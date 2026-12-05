@@ -93,7 +93,11 @@ async function hubAll(svc, op, loc) {
     const p = new URLSearchParams({ serviceKey: bldKey(), ...loc, _type: "json", numOfRows: "100", pageNo: String(page) });
     const url = `${HUB}/${svc}/${op}?${p.toString()}`;
     let { status, text } = await getText(url);
-    if (status >= 500 || !String(text || "").trim()) ({ status, text } = await getText(url)); // 포털 일시 오류·빈 응답 — 한 번 다시
+    // 포털 일시 오류(503)·빈 응답 — 잠깐 쉬고 두 번까지 다시(2026.12.5. 동시 조회 때 503 실측)
+    for (let t = 0; t < 2 && (status >= 500 || !String(text || "").trim()); t++) {
+      await new Promise((ok) => setTimeout(ok, 400 + t * 600 + Math.floor(Math.random() * 300)));
+      ({ status, text } = await getText(url));
+    }
     if (status >= 500) throw new Error(`포털 응답 ${status}`);
     if (status === 401 || status === 403) throw new Error(`활용신청 필요(${status})`);
     const r = parseHub(text);
@@ -244,6 +248,7 @@ const apFloorOf = (x) => ({
 // (v2.58.0) 주택인허가 기본개요 — 주택건설사업계획승인
 const hpOf = (x) => ({
   pk: s(x.mgmHsrgstPk),
+  acts: [], // 행위개요(아래에서 붙임)
   bldNm: s(x.bldNm),
   purps: s(x.purpsCdNm),
   totArea: num(x.totArea),
@@ -253,6 +258,19 @@ const hpOf = (x) => ({
   stcnsDay: ymd(x.stcnsDay),
   useInsptDay: ymd(x.useInsptDay),
   demol: s(x.demolExtngGbCdNm),
+});
+// (v2.59.1) 주택인허가 행위개요 — 기본개요 한 건이 사업계획승인인지 행위허가·변경 등인지
+const hpActOf = (x) => ({
+  pk: s(x.mgmHsrgstPk),
+  gb: s(x.actGbCdNm) || s(x.actGb),
+  name: s(x.cmplxNm) || s(x.fcNm),
+  purps: s(x.mainPurpsCdNm),
+  totArea: num(x.totArea),
+  hhld: parseInt(x.hhldCnt, 10) || 0,
+  bef: [s(x.actBefPurpsCdNm), s(x.actBefEtcPurps)].filter(Boolean).join(" "),
+  befArea: num(x.actBefArea),
+  aft: [s(x.actAftPurpsCdNm), s(x.actAftEtcPurps)].filter(Boolean).join(" "),
+  aftArea: num(x.actAftArea),
 });
 /** 공공데이터포털 「활용신청 안 함」 계열 오류인지 */
 const notApproved = (msg) => /SERVICE_ACCESS_DENIED|PERMISSION_DENIED|NOT_REGISTERED|등록되지 않은|승인|권한|Forbidden|Unauthorized|403|401/i.test(String(msg || ""));
@@ -448,7 +466,7 @@ async function bld(qy, debug) {
     ji: (s(qy.ji) || "0").padStart(4, "0"),
   };
   if (!/^\d{5}$/.test(loc.sigunguCd) || !/^\d{5}$/.test(loc.bjdongCd) || !/^\d{4}$/.test(loc.bun) || !/^\d{4}$/.test(loc.ji)) return { error: "지번 코드(시군구·법정동·번·지)를 확인하십시오.", code: 400 };
-  const [ti, re, fl, pm, at, af, ad, hp] = await Promise.allSettled([
+  const [ti, re, fl, pm, at, af, ad, hp, ha] = await Promise.allSettled([
     hubAll("BldRgstHubService", "getBrTitleInfo", loc),
     hubAll("BldRgstHubService", "getBrRecapTitleInfo", loc),
     hubAll("BldRgstHubService", "getBrFlrOulnInfo", loc),
@@ -457,11 +475,12 @@ async function bld(qy, debug) {
     hubAll("ArchPmsHubService", "getApFlrOulnInfo", loc),
     hubAll("ArchPmsHubService", "getApDongOulnInfo", loc),
     hubAll("HsPmsHubService", "getHpBasisOulnInfo", loc),
+    hubAll("HsPmsHubService", "getHpActOulnInfo", loc),
   ]);
   if (ti.status === "rejected") return { error: `건축물대장 조회 실패: ${ti.reason.message}`, code: 502 };
   if (debug) {
     const k = (r) => (r.status === "fulfilled" ? keysOf(r.value.items) : `오류: ${r.reason.message}`);
-    return { ok: true, debug: { title: k(ti), recap: k(re), floor: k(fl), pms: k(pm), atch: k(at), apFloor: k(af), apDong: k(ad), hp: k(hp) } };
+    return { ok: true, debug: { title: k(ti), recap: k(re), floor: k(fl), pms: k(pm), atch: k(at), apFloor: k(af), apDong: k(ad), hp: k(hp), hpAct: k(ha), hpActGb: ha.status === "fulfilled" ? [...new Set(ha.value.items.map((x) => s(x.actGbCdNm) || s(x.actGb)))] : [] } };
   }
   const titles = ti.value.items.map(titleOf);
   const recap = re.status === "fulfilled" && re.value.items.length ? recapOf(re.value.items[0]) : null;
@@ -525,7 +544,14 @@ async function bld(qy, debug) {
     pms,
     pmsErr: pm.status === "rejected" ? pm.reason.message : "",
     apFloorErr: af.status === "rejected" ? af.reason.message : "",
-    hp: hp.status === "fulfilled" ? hp.value.items.map(hpOf).sort((a, b) => (a.apprvDay < b.apprvDay ? -1 : 1)) : [],
+    hp: (() => {
+      if (hp.status !== "fulfilled") return [];
+      const acts = ha.status === "fulfilled" ? ha.value.items.map(hpActOf) : [];
+      return hp.value.items
+        .map(hpOf)
+        .map((h) => ({ ...h, acts: acts.filter((a) => a.pk && a.pk === h.pk) }))
+        .sort((a, b) => (a.apprvDay < b.apprvDay ? -1 : 1));
+    })(),
     hpErr: hpMsg ? (notApproved(hpMsg) ? "미신청" : hpMsg) : "",
     crtnDay: titles.map((t) => t.crtnDay).filter(Boolean).sort().pop() || "",
   };
@@ -556,4 +582,4 @@ module.exports = async (req, res) => {
     return send(502, { ok: false, error: `${op === "addr" ? "주소검색" : op === "biz" ? "인허가(업소)" : "건축물대장"} 서버 응답을 받지 못했습니다(${msg}).` });
   }
 };
-module.exports._t = { parseHub, titleOf, floorOf, pmsOf, ymd, parseMois, bizOf, BIZ, atchOf, hostOf, apFloorOf, hpOf, notApproved };
+module.exports._t = { parseHub, titleOf, floorOf, pmsOf, ymd, parseMois, bizOf, BIZ, atchOf, hostOf, apFloorOf, hpOf, hpActOf, notApproved };

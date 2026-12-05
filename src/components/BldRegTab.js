@@ -138,6 +138,10 @@ export default function BldRegTab({ hasExisting, onApply }) {
   const title = data ? titles.find((t, i) => (t.pk || String(i)) === pk) || null : null;
   const basisP = data && basis ? (data.pms || []).find((p) => p.pk === basis.pmsPk) || null : null;
   const hp = (data && data.hp) || [];
+  // (v2.59.1) 대장 사용승인일 뒤의 주택 인허가는 처음 사업계획승인이 아닐 가능성(행위허가·변경 등) — 안동 롯데캐슬 사례
+  const regApr = (title && title.useAprDay) || (data && data.recap && data.recap.useAprDay) || "";
+  const regPms = (title && title.pmsDay) || (data && data.recap && data.recap.pmsDay) || "";
+  const hpLate = hp.filter((h) => regApr && h.apprvDay && h.apprvDay > regApr && !(h.acts || []).some((a) => /사업계획/.test(a.gb))).length;
   const conv = useMemo(() => {
     if (!data || !title) return null;
     const c = basisP ? fromPermit(data, title, basisP, basis.dongPk, EMPTY) : toExisting(data, title, EMPTY);
@@ -391,7 +395,7 @@ export default function BldRegTab({ hasExisting, onApply }) {
                     }
                     return (
                       <Fragment key={k}>
-                        <tr className={`${/증축|용도변경|대수선/.test(p.archGb) ? "br-chg" : ""}${on ? " br-on" : ""}`}>
+                        <tr className={`${/증축|용도변경|대수선/.test(p.archGb) ? "br-chg" : ""}${on ? " br-on" : ""}${open ? " br-open" : ""}`}>
                           <td>{p.archGb || "-"}</td>
                           <td>{dt(p.pmsDay)}</td>
                           <td>{dt(p.stcnsDay)}</td>
@@ -469,47 +473,65 @@ export default function BldRegTab({ hasExisting, onApply }) {
 
           <section className="br-card">
             <div className="br-h">
-              주택건설사업계획승인 <small>주택인허가 자료(공동주택 등 사업계획승인 대상) — 이 지번</small>
+              주택 인허가 이력 <small>주택인허가 자료(사업계획승인·행위허가 등) — 이 지번</small>
             </div>
             {data.hpErr === "미신청" ? (
               <div className="br-none">주택인허가 자료를 쓰려면 공공데이터포털에서 「국토교통부_건축HUB_주택인허가정보 서비스」 활용신청이 필요합니다(관리자).</div>
             ) : data.hpErr ? (
               <div className="br-err">주택인허가 자료를 받지 못했습니다: {data.hpErr}</div>
             ) : hp.length ? (
-              <table className="br-tb">
-                <thead>
-                  <tr>
-                    <th>사업계획승인일</th>
-                    <th>착공일</th>
-                    <th>사용검사일</th>
-                    <th>동·세대</th>
-                    <th>연면적(㎡)</th>
-                    <th>기준일</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {hp.map((h, i) => (
-                    <tr key={h.pk || i} className={hpDate && hpDate === h.apprvDay ? "br-on" : ""}>
-                      <td>{dt(h.apprvDay)}</td>
-                      <td>{dt(h.stcnsDay)}</td>
-                      <td>{dt(h.useInsptDay)}</td>
-                      <td>
-                        {h.dongCnt || "-"}동 · {h.hhld || "-"}세대
-                      </td>
-                      <td className="br-num">{fmt(h.totArea)}</td>
-                      <td>
-                        {h.apprvDay && (
-                          <button type="button" className="br-link" onClick={() => setHpDate(hpDate === h.apprvDay ? "" : h.apprvDay)}>
-                            {hpDate === h.apprvDay ? "되돌리기" : "승인일로"}
-                          </button>
-                        )}
-                      </td>
+              <>
+                {hpLate > 0 && (
+                  <div className="br-warn">
+                    대장 사용승인일({dt(regApr)}) 뒤의 주택 인허가 {hpLate}건은 처음 사업계획승인이 아니라 행위허가·변경 등일 가능성이 큽니다 — 「승인일로」를 쓰지 않습니다. 이 단지의 처음 기준일은 대장 허가일({dt(regPms)})을 확인하십시오.
+                  </div>
+                )}
+                <table className="br-tb">
+                  <thead>
+                    <tr>
+                      <th>구분</th>
+                      <th>승인일</th>
+                      <th>착공일</th>
+                      <th>사용검사일</th>
+                      <th>내용</th>
+                      <th>연면적(㎡)</th>
+                      <th>기준일</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {hp.map((h, i) => {
+                      const gb = [...new Set((h.acts || []).map((a) => a.gb).filter(Boolean))].join(", ");
+                      const late = !!(regApr && h.apprvDay && h.apprvDay > regApr);
+                      const orig = /사업계획/.test(gb) || (!gb && !late);
+                      const what = (h.acts || [])
+                        .map((a) => (a.bef || a.aft ? `${a.bef || "-"}${a.befArea ? ` ${fmt(a.befArea)}㎡` : ""} → ${a.aft || "-"}${a.aftArea ? ` ${fmt(a.aftArea)}㎡` : ""}` : a.name || a.purps))
+                        .filter(Boolean);
+                      const cnt = [h.dongCnt ? `${h.dongCnt}동` : "", h.hhld ? `${h.hhld}세대` : ""].filter(Boolean).join(" · ");
+                      return (
+                        <tr key={h.pk || i} className={`${hpDate && hpDate === h.apprvDay ? "br-on" : ""}${late && !/사업계획/.test(gb) ? " br-dimrow" : ""}`}>
+                          <td>{gb || (late ? "사용승인 뒤(확인 필요)" : "-")}</td>
+                          <td>{dt(h.apprvDay)}</td>
+                          <td>{dt(h.stcnsDay)}</td>
+                          <td>{dt(h.useInsptDay)}</td>
+                          <td>{[...what, cnt].filter(Boolean).join(" / ") || "-"}</td>
+                          <td className="br-num">{h.totArea ? fmt(h.totArea) : "-"}</td>
+                          <td>
+                            {h.apprvDay && orig ? (
+                              <button type="button" className="br-link" onClick={() => setHpDate(hpDate === h.apprvDay ? "" : h.apprvDay)}>
+                                {hpDate === h.apprvDay ? "되돌리기" : "승인일로"}
+                              </button>
+                            ) : (
+                              "-"
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </>
             ) : (
-              <div className="br-none">이 지번의 주택건설사업계획승인 자료가 없습니다(건축허가 대상).</div>
+              <div className="br-none">이 지번의 주택 인허가 자료가 없습니다(건축허가 대상이거나 전산화 이전 승인).</div>
             )}
           </section>
 
