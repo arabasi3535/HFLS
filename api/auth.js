@@ -1,28 +1,125 @@
 // 관리자 로그인 확인 — 비밀번호는 서버 환경변수 ADMIN_PW에만 있고 화면 코드에는 들어가지 않음
-const { configured, pipeline, clientIp, adminSet } = require("./_redis");
+// (v2.61.0) 공무원용 로그인·사용 신청·비밀번호 변경도 여기서(Vercel Hobby 함수 12개 제한)
+//  · POST {pw}                 관리자 확인 → {ok}
+//  · POST {gov}                공무원용 비밀번호 확인 → {ok, token}
+//  · POST {apply:{name,phone,msg,agree}}  공무원용 사용 신청(누구나, IP당 1시간 5건)
+//  · GET  ?op=gov              (관리자) 현재 비밀번호·사용 신청 목록·최근 공공데이터 호출 수
+//  · POST {setGov}             (관리자) 공무원용 비밀번호 변경 — 바꾸면 기존 로그인은 모두 다시 입력
+//  · DELETE ?id=               (관리자) 사용 신청 삭제(회신 후)
+const { configured, pipeline, clientIp, adminSet, adminOk, todayKST } = require("./_redis");
+const { tokenOf, currentPw, setPw, pwOk } = require("./_gov");
+
+const REQ = "hfls:gov:req";
+const KEEP_DAYS = 180; // 사용 신청 보관 최대 기간(회신 후 삭제가 원칙)
+const clip = (v, n) => String(v == null ? "" : v).slice(0, n).trim();
+
+async function tooMany(key, max) {
+  if (!configured()) return false;
+  try {
+    const [n] = await pipeline([["GET", key]]);
+    return Number(n || 0) >= max;
+  } catch (e) {
+    return false;
+  }
+}
+async function bump(key) {
+  if (!configured()) return;
+  try {
+    await pipeline([["INCR", key], ["EXPIRE", key, 3600]]);
+  } catch (e) {
+    /* 무시 */
+  }
+}
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
+  const hour = new Date().toISOString().slice(0, 13);
+  const ip = clientIp(req);
+  const b = req.method === "POST" ? (typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {}) : {};
+
+  // ---- 공무원용 로그인 ----
+  if (req.method === "POST" && b.gov !== undefined) {
+    const key = `hfls:rl:gov:${ip}:${hour}`;
+    if (await tooMany(key, 10)) return res.status(429).json({ ok: false, error: "시도 횟수 초과 — 1시간 뒤 다시 시도하십시오." });
+    const pw = clip(b.gov, 40);
+    if (await pwOk(pw)) return res.status(200).json({ ok: true, token: tokenOf(pw) });
+    await bump(key);
+    return res.status(200).json({ ok: false });
+  }
+
+  // ---- 공무원용 사용 신청 ----
+  if (req.method === "POST" && b.apply) {
+    if (!configured()) return res.status(503).json({ error: "신청 저장소가 연결되지 않았습니다." });
+    const a = b.apply || {};
+    const name = clip(a.name, 60);
+    const phone = clip(a.phone, 20).replace(/[^\d-]/g, "");
+    const msg = clip(a.msg, 1000);
+    if (!name) return res.status(400).json({ error: "소속·이름을 적어 주십시오." });
+    if (!/^01[016789]-?\d{3,4}-?\d{4}$/.test(phone)) return res.status(400).json({ error: "휴대폰 번호를 확인해 주십시오(예: 010-1234-5678)." });
+    if (!a.agree) return res.status(400).json({ error: "개인정보 수집·이용에 동의해 주십시오." });
+    const key = `hfls:rl:apply:${ip}:${hour}`;
+    if (await tooMany(key, 5)) return res.status(429).json({ error: "잠시 후 다시 신청해 주십시오." });
+    await bump(key);
+    const item = {
+      id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
+      at: new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " "),
+      name,
+      phone,
+      msg,
+    };
+    try {
+      await pipeline([["LPUSH", REQ, JSON.stringify(item)], ["LTRIM", REQ, 0, 499], ["EXPIRE", REQ, KEEP_DAYS * 86400]]);
+    } catch (e) {
+      return res.status(500).json({ error: "신청을 저장하지 못했습니다." });
+    }
+    return res.status(200).json({ ok: true });
+  }
+
+  // ---- 관리자: 공무원용 관리 ----
+  const govAdmin = (req.method === "GET" && (req.query || {}).op === "gov") || req.method === "DELETE" || (req.method === "POST" && b.setGov !== undefined);
+  if (govAdmin) {
+    if (!adminSet()) return res.status(403).json({ error: "Vercel 환경변수 ADMIN_PW가 설정되지 않았습니다." });
+    if (!adminOk(req)) return res.status(401).json({ error: "관리자 비밀번호가 올바르지 않습니다." });
+    if (!configured()) return res.status(503).json({ error: "저장소(Upstash Redis)가 연결되지 않아 비밀번호 변경·신청 목록을 쓸 수 없습니다." });
+    try {
+      if (req.method === "POST") {
+        const pw = clip(b.setGov, 40);
+        if (pw.length < 4 || /\s/.test(pw)) return res.status(400).json({ error: "비밀번호는 공백 없이 4자 이상으로 정해 주십시오." });
+        await setPw(pw);
+        return res.status(200).json({ ok: true, pw, token: tokenOf(pw) });
+      }
+      if (req.method === "DELETE") {
+        const id = clip((req.query || {}).id, 40);
+        const [list] = await pipeline([["LRANGE", REQ, 0, 499]]);
+        const raw = (list || []).find((x) => JSON.parse(x).id === id);
+        if (!raw) return res.status(404).json({ error: "없음" });
+        await pipeline([["LREM", REQ, 1, raw]]);
+        return res.status(200).json({ ok: true });
+      }
+      // 최근 7일 공공데이터(data.go.kr)·주소검색 실제 호출 수
+      const days = [];
+      const base = new Date(`${todayKST()}T00:00:00Z`);
+      for (let i = 0; i < 7; i += 1) days.push(new Date(base.getTime() - i * 86400000).toISOString().slice(0, 10));
+      const out = await pipeline([["LRANGE", REQ, 0, 499], ...days.map((d) => ["HGETALL", `hfls:api:${d}`])]);
+      const usage = days.map((d, i) => {
+        const h = out[i + 1] || [];
+        const o = {};
+        for (let j = 0; j + 1 < h.length; j += 2) o[h[j]] = Number(h[j + 1]) || 0;
+        return { day: d, data: o.data || 0, juso: o.juso || 0 };
+      });
+      return res.status(200).json({ pw: await currentPw(), items: (out[0] || []).map((x) => JSON.parse(x)), usage });
+    } catch (e) {
+      return res.status(500).json({ error: "저장소 오류" });
+    }
+  }
+
+  // ---- 관리자 로그인 확인(기존) ----
   if (req.method !== "POST") return res.status(405).end();
   if (!adminSet()) return res.status(200).json({ ok: false, unset: true });
   // 무작위 대입 방지: IP당 1시간 10회 실패 시 차단 (저장소 연결 시)
-  const key = `hfls:rl:auth:${clientIp(req)}:${new Date().toISOString().slice(0, 13)}`;
-  if (configured()) {
-    try {
-      const [n] = await pipeline([["GET", key]]);
-      if (Number(n || 0) >= 10) return res.status(429).json({ ok: false, error: "시도 횟수 초과 — 1시간 뒤 다시 시도하십시오." });
-    } catch (e) {
-      /* 저장소 오류 시 제한 없이 진행 */
-    }
-  }
-  const b = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+  const key = `hfls:rl:auth:${ip}:${hour}`;
+  if (await tooMany(key, 10)) return res.status(429).json({ ok: false, error: "시도 횟수 초과 — 1시간 뒤 다시 시도하십시오." });
   const ok = String(b.pw || "") === process.env.ADMIN_PW;
-  if (!ok && configured()) {
-    try {
-      await pipeline([["INCR", key], ["EXPIRE", key, 3600]]);
-    } catch (e) {
-      /* 무시 */
-    }
-  }
+  if (!ok) await bump(key);
   return res.status(200).json({ ok });
 };

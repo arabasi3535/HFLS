@@ -21,7 +21,7 @@ module.exports = async (req, res) => {
       let snapshot = null;
       if (b.snapshot) {
         const s = JSON.stringify(b.snapshot);
-        snapshot = s.length <= 12000 ? b.snapshot : { truncated: true };
+        snapshot = s.length <= 16000 ? b.snapshot : { truncated: true, env: b.snapshot.env };
       }
       const item = {
         id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,

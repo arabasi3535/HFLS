@@ -7,6 +7,10 @@
     <meta name="description" content="소방시설 적용·안전관리 검토 시스템 — 건축허가등 신청일 기준 소방시설 설치기준 연혁 판정, 부칙 소급, 소방안전관리대상물 등급·방염·소방자동차 전용구역 검토" />
     <link rel="icon" type="image/png" href="%PUBLIC_URL%/favicon.png" />
     <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
+    <script>
+      // (v2.61.0) 일반용(/open)은 홈 화면에 추가해도 일반용으로 열리게
+      if (/^\/open(\/|$)/.test(location.pathname)) document.querySelector('link[rel="manifest"]').href = "/manifest-open.json";
+    </script>
     <link rel="apple-touch-icon" href="%PUBLIC_URL%/icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />

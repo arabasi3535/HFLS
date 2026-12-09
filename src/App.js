@@ -13,6 +13,11 @@ import { safetyReview } from "./law/safety";
 import { getUse } from "./law/uses";
 import { RULES_REV } from "./law/sources";
 import BUILD from "./buildInfo.json";
+import { IS_PUBLIC, ED_NAME, OPEN_PATH, PUBLIC_TABS, PUBLIC_MAKER } from "./lib/edition";
+import PublicNotice from "./components/PublicNotice";
+import { govInSession } from "./lib/gov";
+import { diagEnv } from "./lib/diag";
+import GovGate from "./components/GovGate";
 
 // 첫 화면(신축 건축물)에 필요 없는 탭·창은 열 때 불러옴 — 첫 접속 속도(v2.33.5)
 const InspectTab = lazy(() => import("./components/InspectTab"));
@@ -25,6 +30,7 @@ const ProfileModal = lazy(() => import("./components/Profile"));
 const EtcTab = lazy(() => import("./components/EtcTab"));
 const BldRegTab = lazy(() => import("./components/BldRegTab")); // (v2.56.0) 건축물대장 조회 → 기존 건축물 입력
 const FireCityGame = lazy(() => import("./components/MiniGame/FireCityGame"));
+const GovAdminTab = lazy(() => import("./components/GovAdminTab")); // (v2.61.0) 공무원용 비밀번호·사용 신청
 
 // 관리자 비밀번호
 //  - 배포 사이트: 서버 환경변수 ADMIN_PW로 확인(화면 코드에 비밀번호가 들어가지 않음)
@@ -117,6 +123,15 @@ export default function App() {
   // 입력 화면 → 보조 계산기(무창층·수용인원) 연결: 보낸 층 정보, 계산 결과는 onToolApply로 되돌려 반영
   const [toolLink, setToolLink] = useState(null);
   const today = useMemo(todayKST, []);
+  // (v2.61.0) 공무원용은 첫 화면에서 로그인 — 같은 탭 새로고침은 그대로, 비밀번호가 바뀌면 다시 로그인 화면
+  const [entered, setEntered] = useState(() => IS_PUBLIC || govInSession());
+  useEffect(() => {
+    document.title = `소방시설 적용·안전관리 검토 시스템(${ED_NAME})`;
+    if (IS_PUBLIC) return undefined;
+    const out = () => setEntered(false);
+    window.addEventListener("hfls-gov-logout", out);
+    return () => window.removeEventListener("hfls-gov-logout", out);
+  }, []);
 
   // (v2.48.0) 버전 옆 업데이트 메모 칸 삭제 — 변경 내역은 「사용 안내 › 버전 정보」
 
@@ -160,7 +175,7 @@ export default function App() {
   useEffect(() => {
     const go = () => {
       const m = /^#qa=(.*)$/.exec(window.location.hash);
-      if (!m) return;
+      if (!m || IS_PUBLIC) return; // (v2.61.1) 일반용은 기타 자료 없음
       let q = "";
       try {
         q = decodeURIComponent(m[1]).slice(0, 40);
@@ -240,7 +255,7 @@ export default function App() {
     if (adminMode) {
       setAdminMode(false);
       setAdminPw("");
-      if (tab === "rules" || tab === "reports" || tab === "laws") setTab("new");
+      if (tab === "rules" || tab === "reports" || tab === "laws" || tab === "govadm") setTab("new");
       return;
     }
     const pw = window.prompt("관리자 비밀번호");
@@ -264,20 +279,22 @@ export default function App() {
   const tabs = [
     ["new", "신축 건축물"],
     ["existing", "기존 건축물"],
-    ["bldreg", "건축물대장"],
+    ...(IS_PUBLIC ? [] : [["bldreg", "건축물대장"]]), // (v2.61.0) 일반용은 건축물대장 조회 제외(공공데이터 API 하루 한도)
     ["tools", "보조 계산기"],
     ["etc", "기타 자료"],
     ["game", "미니게임"],
     ["inspect", "점검"],
     ["guide", "사용 안내"],
-    ...(adminMode
-      ? [
-          ["laws", "주요법령"],
-          ["rules", "규칙·검증"],
-          ["reports", "오류 신고함"],
-        ]
-      : []),
-  ];
+  ].filter(([k]) => !IS_PUBLIC || PUBLIC_TABS.includes(k)); // (v2.61.1) 일반용은 신축·기존·보조 계산기·미니게임·점검·사용 안내만
+  if (adminMode)
+    tabs.push(
+      ["laws", "주요법령"],
+      ["rules", "규칙·검증"],
+      ["reports", "오류 신고함"],
+      ["govadm", "사용 신청"]
+    );
+
+  if (!entered) return <GovGate version={BUILD.version} onEnter={() => setEntered(true)} />;
 
   return (
     <div className="app">
@@ -308,6 +325,7 @@ export default function App() {
                 >
                   소방시설 적용·안전관리 검토 시스템
                 </a>
+                <span className={`ed-chip${IS_PUBLIC ? " pub" : ""}`}>{ED_NAME}</span>
               </h1>
               <PhoneInstall />
             </div>
@@ -320,7 +338,7 @@ export default function App() {
         </div>
         <nav className="tabs">
           {tabs.map(([k, l]) => (
-            <button key={k} className={`${tab === k ? "on" : ""} ${k === "rules" || k === "reports" || k === "laws" ? "adm" : ""}`} onClick={() => setTab(k)}>
+            <button key={k} className={`${tab === k ? "on" : ""} ${k === "rules" || k === "reports" || k === "laws" || k === "govadm" ? "adm" : ""}`} onClick={() => setTab(k)}>
               {l}
             </button>
           ))}
@@ -330,6 +348,7 @@ export default function App() {
       <LawWatchBar />
 
       <main className="main">
+        {IS_PUBLIC && <PublicNotice />}
         {isInput && (
           <div className="layout">
             <aside className="no-print">
@@ -408,7 +427,7 @@ export default function App() {
             </section>
           </div>
         )}
-        {tab === "bldreg" && (
+        {!IS_PUBLIC && tab === "bldreg" && (
           <Suspense fallback={<div className="empty">불러오는 중…</div>}>
             <BldRegTab
               hasExisting={!!inputs.existing.use}
@@ -439,7 +458,7 @@ export default function App() {
             />
           </Suspense>
         )}
-        {tab === "etc" && (
+        {!IS_PUBLIC && tab === "etc" && (
           <Suspense fallback={<div className="empty">불러오는 중…</div>}>
             <EtcTab
               onGo={(t, sub) => {
@@ -467,6 +486,7 @@ export default function App() {
           {tab === "guide" && <GuideTab adminMode={adminMode} />}
           {adminMode && tab === "laws" && <KeyLawsTab />}
           {adminMode && tab === "rules" && <RulesTab adminMode={adminMode} overrides={overrides} setOverrides={setOverrides} />}
+          {adminMode && tab === "govadm" && <GovAdminTab adminPw={adminPw} />}
           {adminMode && tab === "reports" && (
             <ReportsTab
               adminPw={adminPw}
@@ -481,9 +501,16 @@ export default function App() {
       </main>
 
       <footer className="foot no-print">
-        <button type="button" className="foot-author" title="제작자 정보 보기" onClick={() => setProfile(true)}>
-          제작 · {AUTHOR.org} {AUTHOR.name}
-        </button>
+        {IS_PUBLIC ? (
+          // (v2.61.1) 일반용은 채널 이름과 메일만
+          <span className="foot-author pub">
+            제작 · {PUBLIC_MAKER.name} · <a href={`mailto:${PUBLIC_MAKER.email}`}>{PUBLIC_MAKER.email}</a>
+          </span>
+        ) : (
+          <button type="button" className="foot-author" title="제작자 정보 보기" onClick={() => setProfile(true)}>
+            제작 · {AUTHOR.org} {AUTHOR.name}
+          </button>
+        )}
         <span className="ver-line">
           v{BUILD.version} · 빌드 {BUILD.builtAt} KST{adminMode ? ` · ${BUILD.commit} · 판정규칙 ${RULES_REV.date}` : ""}
         </span>
@@ -492,12 +519,16 @@ export default function App() {
         <button type="button" className="fb-btn" onClick={() => setBug(true)}>
           오류 신고 · 의견 보내기
         </button>
+        <a className="ed-link" href={IS_PUBLIC ? "/" : OPEN_PATH}>
+          {IS_PUBLIC ? "공무원용(건축물대장 조회) →" : "일반용 →"}
+        </a>
       </footer>
       <Suspense fallback={null}>
-        {profile && <ProfileModal onClose={() => setProfile(false)} />}
+        {profile && !IS_PUBLIC && <ProfileModal onClose={() => setProfile(false)} />}
         {bug && (
           <BugReportModal
             version={BUILD.version}
+            env={diagEnv({ tab: (tabs.find((t) => t[0] === tab) || [])[1] || tab, admin: adminMode || undefined })}
             onClose={() => setBug(false)}
             context={
               isInput && rv

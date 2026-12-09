@@ -2,6 +2,9 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import "./styles.css";
 import App from "./App";
+import { installDiag } from "./lib/diag";
+
+installDiag(); // (v2.61.0) 오류 신고에 붙일 최근 오류 기록
 
 const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(

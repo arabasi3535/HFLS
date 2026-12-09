@@ -352,16 +352,17 @@ export function bizLevel(b) {
   const area = Math.max(0, ...(b.areas || []).map(([, v]) => v || 0));
   const ug = /지하/.test(b.floors || "");
   const fl = /^(\d+)층/.exec(b.floors || "");
+  // (v2.61.0) 설명을 짧게
   if (yes) return { lv: 2, why: "인허가 자료에 다중이용업소로 표시" };
-  if (BIZ_ALWAYS[b.slug]) return { lv: 2, why: `${BIZ_ALWAYS[b.slug]} — 면적·층 관계없이 해당(영 제2조)` };
+  if (BIZ_ALWAYS[b.slug]) return { lv: 2, why: "업종만으로 해당" };
   if (FOOD.includes(b.slug)) {
-    if (area >= 100 || (ug && area >= 66)) return { lv: 1, why: `영업장 ${area}㎡${ug ? "(지하층)" : ""} — 면적 기준 이상, 지상 1층·지상과 직접 접한 층으로 외부 출입구가 직접 연결되면 제외(영 제2조제1호)${no ? " · 인허가 자료는 「아님」" : ""}` };
-    return { lv: 0, why: area ? `영업장 ${area}㎡ — 면적 기준(100㎡, 지하층 66㎡) 미만` : "면적 자료 없음" };
+    if (area >= 100 || (ug && area >= 66)) return { lv: 1, why: `${area}㎡${ug ? "(지하)" : ""} — 면적 기준 이상, 외부로 바로 나가는 1층이면 제외${no ? " · 인허가 자료는 「아님」" : ""}` };
+    return { lv: 0, why: area ? `${area}㎡ — 면적 기준(100㎡, 지하 66㎡) 미만` : "면적 자료 없음" };
   }
   if (GAME.includes(b.slug)) {
-    if (ug || (fl && +fl[1] >= 2)) return { lv: 2, why: `${b.floors} 영업장 — 지상 1층·외부 직접 연결 제외 규정에 해당하지 않음(영 제2조)` };
-    return { lv: 1, why: "지상 1층(또는 지상과 직접 접한 층)이고 주된 출입구가 외부 지면과 직접 연결되면 제외 — 층·출입구 확인" };
+    if (ug || (fl && +fl[1] >= 2)) return { lv: 2, why: `${b.floors} — 1층 제외 규정 해당 없음` };
+    return { lv: 1, why: "1층에서 외부로 바로 나가면 제외 — 층·출입구 확인" };
   }
-  if (b.slug === "public_baths") return { lv: 1, why: "찜질방 등 일부 목욕장업만 해당 — 시설·수용인원 확인" };
-  return { lv: 1, why: "같은 인허가 업종 안에 다중이용업(스크린골프·안마시술소·키즈카페·콜라텍)이 섞여 있어 영업 형태 확인" };
+  if (b.slug === "public_baths") return { lv: 1, why: "찜질방 등 일부만 해당 — 시설 확인" };
+  return { lv: 1, why: "세부 업태 확인(스크린골프·안마시술소·키즈카페·콜라텍)" };
 }

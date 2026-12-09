@@ -136,7 +136,9 @@ describe("api/bld", () => {
   });
   const call = async (query) => {
     const res = { code: 200, body: "", headers: {}, status(c) { this.code = c; return this; }, send(b) { this.body = b; return this; }, setHeader(k, v) { this.headers[k] = v; } };
-    await api({ method: "GET", query, headers: { "x-forwarded-for": "1.1.1.1" } }, res);
+    // (v2.61.0) 공무원용 확인값 — 저장소가 없으면 처음 비밀번호
+    const k = require("../../api/_gov.js").tokenOf("LJH3535");
+    await api({ method: "GET", query: { k, ...query }, headers: { "x-forwarded-for": "1.1.1.1" } }, res);
     return { code: res.code, j: JSON.parse(res.body) };
   };
 

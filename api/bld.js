@@ -12,7 +12,10 @@
 //  · (v2.58.0) op=biz&rn=도로명&mn=본번&sn=부번&sgg=시군구[&grp=multi|use|haz] : 행정안전부 지방행정 인허가(apis.data.go.kr/1741000) —
 //      다중이용업 업종(BIZ) 영업 중인 업소를 도로명주소로 찾음. 업종마다 활용신청이 따로 필요(안 했으면 「미신청」으로 표시)
 //  · debug=1: 각 서비스 첫 항목의 필드 이름만(값 없음) — 필드 확인용
-const { configured, pipeline, clientIp } = require("./_redis");
+//  · (v2.61.0) 공무원용만: k=확인값(api/_gov.js) 필요 · 결과는 저장소(Redis)에도 캐시 · 공공데이터·주소검색 실제 호출 수를 날짜별로 셈
+const crypto = require("crypto");
+const { configured, pipeline, clientIp, adminOk, todayKST } = require("./_redis");
+const { tokenOk } = require("./_gov");
 
 const HUB = "https://apis.data.go.kr/1613000";
 const JUSO = "https://business.juso.go.kr/addrlink/addrLinkApi.do";
@@ -30,7 +33,10 @@ const bldKey = () => {
 };
 const jusoKey = () => (process.env.JUSO_KEY || "").trim();
 
+// (v2.61.0) 실제로 바깥 서버를 부른 횟수 — 요청이 끝날 때 저장소에 날짜별로 더함(관리자 「사용 신청」 화면에 표시)
+const calls = { data: 0, juso: 0 };
 async function getText(url, timeout = TIMEOUT) {
+  calls[url.startsWith(JUSO) ? "juso" : "data"] += 1;
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), timeout);
   try {
@@ -281,26 +287,26 @@ const notApproved = (msg) => /SERVICE_ACCESS_DENIED|PERMISSION_DENIED|NOT_REGIST
 //  id: 공공데이터포털 데이터 번호(활용신청 주소 https://www.data.go.kr/data/{id}/openapi.do)
 const MOIS = "https://apis.data.go.kr/1741000";
 const BIZ = [
-  { grp: "multi", slug: "general_restaurants", id: "15154916", name: "일반음식점", law: "영 제2조제1호 — 영업장 바닥면적 합계 100㎡(지하층 66㎡) 이상, 지상 1층·지상과 직접 접한 층의 영업장은 제외(주된 출입구가 외부 지면과 직접 연결)" },
-  { grp: "multi", slug: "rest_cafes", id: "15154921", name: "휴게음식점", law: "영 제2조제1호 — 일반음식점과 같은 면적 기준" },
-  { grp: "multi", slug: "bakeries", id: "15155252", name: "제과점", law: "영 제2조제1호 — 일반음식점과 같은 면적 기준" },
-  { grp: "multi", slug: "singing_bars", id: "15154883", name: "단란주점", law: "영 제2조제1호 — 면적 관계없이 해당" },
-  { grp: "multi", slug: "entertainment_bars", id: "15154890", name: "유흥주점", law: "영 제2조제1호 — 면적 관계없이 해당" },
-  { grp: "multi", slug: "movie_theaters", id: "15154848", name: "영화상영관", law: "영 제2조제2호" },
-  { grp: "multi", slug: "video_viewing_rooms", id: "15155128", name: "비디오물감상실업", law: "영 제2조제2호" },
-  { grp: "multi", slug: "video_mini_theaters", id: "15155043", name: "비디오물소극장업", law: "영 제2조제2호" },
-  { grp: "multi", slug: "mixed_video_content_providers", id: "15154937", name: "복합영상물제공업", law: "영 제2조제2호" },
-  { grp: "multi", slug: "public_baths", id: "15155091", name: "목욕장업", law: "영 제2조 — 찜질방 등 일부만 해당(수용인원 등 조건 확인)" },
-  { grp: "multi", slug: "general_game_providers", id: "15154955", name: "일반게임제공업", law: "영 제2조 — 피난층에 있고 주된 출입구가 외부 지면과 직접 연결되면 제외" },
-  { grp: "multi", slug: "youth_game_providers", id: "15154958", name: "청소년게임제공업", law: "영 제2조 — 피난층·외부 직접 연결 영업장 제외" },
-  { grp: "multi", slug: "pc_bangs", id: "15154951", name: "인터넷컴퓨터게임시설제공업(PC방)", law: "영 제2조 — 피난층·외부 직접 연결 영업장 제외" },
-  { grp: "multi", slug: "mixed_game_providers", id: "15154945", name: "복합유통게임제공업", law: "영 제2조" },
-  { grp: "multi", slug: "karaoke_rooms", id: "15155135", name: "노래연습장업", law: "영 제2조" },
-  { grp: "multi", slug: "postpartum_care", id: "15154981", name: "산후조리업", law: "영 제2조" },
-  { grp: "multi", slug: "golf_practice_ranges", id: "15154975", name: "골프연습장업(스크린골프 확인용)", law: "영 제2조 가상체험 체육시설업(실내 구획 실의 골프) — 골프연습장업으로 등록된 업소 중 스크린골프인지 확인" },
-  { grp: "multi", slug: "medical_related_businesses", id: "15154864", name: "의료유사업(안마시술소 확인용)", law: "영 제2조 안마시술소 — 업종별명이 안마시술소인지 확인" },
-  { grp: "multi", slug: "amusement_facilities_other", id: "15155250", name: "테마파크업(기타)(키즈카페 확인용)", law: "규칙 제2조 키즈카페업 — 실내에서 어린이에게 놀이를 제공하는 기타유원시설업" },
-  { grp: "multi", slug: "dance_halls", id: "15155022", name: "무도장업(콜라텍 확인용)", law: "규칙 제2조 콜라텍업 — 무도장업으로 등록된 업소 중 콜라텍인지 확인" },
+  { grp: "food", slug: "general_restaurants", id: "15154916", name: "일반음식점", law: "100㎡(지하층 66㎡) 이상 — 지상 1층 등 외부로 바로 나가는 영업장은 제외" },
+  { grp: "ref", slug: "rest_cafes", id: "15154921", name: "휴게음식점", law: "일반음식점과 같은 면적 기준" },
+  { grp: "ref", slug: "bakeries", id: "15155252", name: "제과점", law: "일반음식점과 같은 면적 기준" },
+  { grp: "multi", slug: "singing_bars", id: "15154883", name: "단란주점", law: "면적 관계없이 해당" },
+  { grp: "multi", slug: "entertainment_bars", id: "15154890", name: "유흥주점", law: "면적 관계없이 해당" },
+  { grp: "multi", slug: "movie_theaters", id: "15154848", name: "영화상영관", law: "면적 관계없이 해당" },
+  { grp: "multi", slug: "video_viewing_rooms", id: "15155128", name: "비디오물감상실업", law: "면적 관계없이 해당" },
+  { grp: "multi", slug: "video_mini_theaters", id: "15155043", name: "비디오물소극장업", law: "면적 관계없이 해당" },
+  { grp: "multi", slug: "mixed_video_content_providers", id: "15154937", name: "복합영상물제공업", law: "면적 관계없이 해당" },
+  { grp: "ref", slug: "public_baths", id: "15155091", name: "목욕장업", law: "찜질방 등 일부만 — 시설 확인" },
+  { grp: "ref", slug: "general_game_providers", id: "15154955", name: "일반게임제공업", law: "지상 1층 등 외부로 바로 나가는 영업장은 제외" },
+  { grp: "ref", slug: "youth_game_providers", id: "15154958", name: "청소년게임제공업", law: "지상 1층 등 외부로 바로 나가는 영업장은 제외" },
+  { grp: "ref", slug: "pc_bangs", id: "15154951", name: "인터넷컴퓨터게임시설제공업(PC방)", law: "지상 1층 등 외부로 바로 나가는 영업장은 제외" },
+  { grp: "multi", slug: "mixed_game_providers", id: "15154945", name: "복합유통게임제공업", law: "면적 관계없이 해당" },
+  { grp: "multi", slug: "karaoke_rooms", id: "15155135", name: "노래연습장업", law: "면적 관계없이 해당" },
+  { grp: "multi", slug: "postpartum_care", id: "15154981", name: "산후조리업", law: "면적 관계없이 해당" },
+  { grp: "ref", slug: "golf_practice_ranges", id: "15154975", name: "골프연습장업(스크린골프 확인용)", law: "스크린골프(가상체험 체육시설업)인지 확인" },
+  { grp: "ref", slug: "medical_related_businesses", id: "15154864", name: "의료유사업(안마시술소 확인용)", law: "안마시술소인지 확인" },
+  { grp: "ref", slug: "amusement_facilities_other", id: "15155250", name: "테마파크업(기타)(키즈카페 확인용)", law: "키즈카페인지 확인" },
+  { grp: "ref", slug: "dance_halls", id: "15155022", name: "무도장업(콜라텍 확인용)", law: "콜라텍인지 확인" },
   // (v2.60.0) 용도 판정 참고 — 같은 건축물 안 업종·면적(근린생활시설 면적 합계, 의료·숙박·공연·운동시설)
   { grp: "use", slug: "hospitals", id: "15154458", name: "병원", law: "의료시설(병원·요양병원·정신병원 등) — 의료기관 종별·병상수 확인" },
   { grp: "use", slug: "clinics", id: "15154874", name: "의원", law: "의원·치과의원·한의원 — 근린생활시설(입원실 없음 등) 또는 의료시설 확인" },
@@ -402,7 +408,8 @@ function parseMois(status, text) {
 /** 도로명주소 한 곳의 영업 중 다중이용업 업종 업소 */
 async function biz(qy, debug) {
   // (v2.60.0) grp=multi(다중이용업, 기본) · use(용도 판정 참고) · haz(위험물·가스)
-  const grp = ["multi", "use", "haz"].includes(s(qy.grp)) ? s(qy.grp) : "multi";
+  // (v2.61.0) multi를 셋으로 — multi(업종 자체로 해당 9종) · ref(층·면적·세부 업태로 판단 10종) · food(일반음식점, 자료가 커서 따로)
+  const grp = ["multi", "ref", "food", "use", "haz"].includes(s(qy.grp)) ? s(qy.grp) : "multi";
   // (v2.60.1) only=업종 하나만 — 시간 초과된 업종을 따로 다시 부를 때(함수 시간을 혼자 씀)
   const only = s(qy.only);
   const LIST = BIZ.filter((b) => b.grp === grp && (!only || b.slug === only));
@@ -635,17 +642,77 @@ module.exports = async (req, res) => {
   if (op !== "addr" && op !== "bld" && op !== "biz") return send(400, { ok: false, error: "op=addr(주소 검색) · op=bld(대장 조회) · op=biz(다중이용업 업소)" });
   if (op === "addr" && !jusoKey()) return send(503, { ok: false, error: "서버에 주소검색 승인키(JUSO_KEY)가 설정되지 않았습니다." });
   if ((op === "bld" || op === "biz") && !bldKey()) return send(503, { ok: false, error: "서버에 공공데이터포털 인증키(BLD_KEY)가 설정되지 않았습니다." });
+  // (v2.61.0) 공무원용만 — 확인값(k)이 없거나 비밀번호가 바뀌었으면 401
+  if (!adminOk(req) && !(await tokenOk(s(qy.k)))) return send(401, { ok: false, gov: true, error: "공무원용 로그인이 필요합니다(비밀번호가 바뀌었으면 다시 로그인해 주십시오)." });
+  const debug = s(qy.debug) === "1";
+  // (v2.61.0) 저장소 캐시 — CDN 캐시가 비어도(다른 지역·만료) 같은 조회는 공공데이터를 다시 부르지 않음
+  const ck = debug ? "" : cacheKey(op, qy);
+  const hit = ck ? await cacheGet(ck) : null;
+  if (hit) return send(200, hit, CDN[op]);
   if (!(await rateOk(req))) return send(429, { ok: false, error: "요청이 너무 많습니다. 10분 뒤 다시 시도하십시오." });
   try {
-    const r = op === "addr" ? await addr(qy.q) : op === "biz" ? await biz(qy, s(qy.debug) === "1") : await bld(qy, s(qy.debug) === "1");
+    const r = op === "addr" ? await addr(qy.q) : op === "biz" ? await biz(qy, debug) : await bld(qy, debug);
     if (r.error) return send(r.code || 400, { ok: false, error: r.error });
-    // 대장 자료는 월 단위 갱신 — 같은 지번은 하루 동안 캐시
-    // 인허가(업소)는 매일 갱신 — 반나절 캐시, 미신청 업종이 있으면 짧게(신청 직후 반영)
-    const bizCache = op === "biz" && !s(qy.debug) ? (r.kinds.some((k) => k.state !== "ok" || k.partial) ? "public, s-maxage=300" : "public, s-maxage=43200") : "";
-    return send(200, r, bizCache || (op === "bld" && !r.debug ? "public, s-maxage=86400, stale-while-revalidate=86400" : "no-store"));
+    // 대장 자료는 월 단위 갱신 — 같은 지번은 하루(CDN)·사흘(저장소) 캐시
+    // 인허가(업소)는 매일 갱신 — 반나절 캐시, 미신청·오류·일부만 찾은 업종이 있으면 짧게(신청 직후 반영)
+    const shaky = op === "biz" && r.kinds.some((k) => k.state !== "ok" || k.partial);
+    if (debug) return send(200, r, "no-store");
+    if (shaky) return send(200, r, "public, s-maxage=300");
+    if (ck) await cacheSet(ck, r, TTL[op]);
+    return send(200, r, CDN[op]);
   } catch (e) {
     const msg = e && e.name === "AbortError" ? "응답 시간 초과" : (e && e.message) || "오류";
     return send(502, { ok: false, error: `${op === "addr" ? "주소검색" : op === "biz" ? "인허가(업소)" : "건축물대장"} 서버 응답을 받지 못했습니다(${msg}).` });
+  } finally {
+    await flushCalls();
   }
 };
+
+// ---------- (v2.61.0) 저장소 캐시·호출 수 ----------
+const CDN = { addr: "public, s-maxage=86400", bld: "public, s-maxage=86400, stale-while-revalidate=86400", biz: "public, s-maxage=43200" };
+const TTL = { addr: 7 * 86400, bld: 3 * 86400, biz: 12 * 3600 };
+/** 조회 조건만으로 만든 열쇠(확인값 k·debug 제외, 항목 순서 무관) */
+function cacheKey(op, qy) {
+  const keep = Object.keys(qy)
+    .filter((k) => k !== "k" && k !== "debug" && k !== "op")
+    .sort()
+    .map((k) => `${k}=${s(qy[k])}`)
+    .join("&");
+  return `hfls:c:${op}:${crypto.createHash("sha1").update(keep).digest("hex").slice(0, 24)}`;
+}
+async function cacheGet(k) {
+  if (!configured()) return null;
+  try {
+    const [v] = await pipeline([["GET", k]]);
+    return v ? JSON.parse(v) : null;
+  } catch (e) {
+    return null;
+  }
+}
+async function cacheSet(k, v, ttl) {
+  if (!configured()) return;
+  try {
+    const t = JSON.stringify(v);
+    if (t.length < 700000) await pipeline([["SET", k, t, "EX", ttl]]);
+  } catch (e) {
+    /* 캐시 실패는 무시 */
+  }
+}
+async function flushCalls() {
+  const d = calls.data;
+  const j = calls.juso;
+  calls.data = 0;
+  calls.juso = 0;
+  if (!configured() || (!d && !j)) return;
+  const day = todayKST();
+  const cmds = [];
+  if (d) cmds.push(["HINCRBY", `hfls:api:${day}`, "data", d]);
+  if (j) cmds.push(["HINCRBY", `hfls:api:${day}`, "juso", j]);
+  cmds.push(["EXPIRE", `hfls:api:${day}`, 40 * 86400]);
+  try {
+    await pipeline(cmds);
+  } catch (e) {
+    /* 무시 */
+  }
+}
 module.exports._t = { parseHub, titleOf, floorOf, pmsOf, ymd, parseMois, bizOf, BIZ, atchOf, hostOf, apFloorOf, hpOf, hpActOf, notApproved };

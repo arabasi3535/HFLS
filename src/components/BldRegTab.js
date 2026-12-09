@@ -7,6 +7,8 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { EMPTY } from "./Wizard";
 import { toExisting, floorsOf, fromPermit, levelName, bizLevel } from "../law/bldreg";
 import { getUse, USE_SHORT } from "../law/uses";
+import { govToken, govLogout } from "../lib/gov";
+import { logDiag, setDiagCtx } from "../lib/diag";
 
 const KEY = "hfls_bld_v1";
 const load = () => {
@@ -23,20 +25,35 @@ const flName = (f) => (f.gb === "30" ? `옥탑${f.no ? ` ${f.no}` : ""}` : f.gb 
 const flOrder = (f) => (f.gb === "30" ? 1000 + (f.no || 0) : f.gb === "10" ? -(f.no || 0) : f.no || 0);
 
 async function api(params) {
-  const p = new URLSearchParams(params);
+  // (v2.61.0) 공무원용 확인값(k) — 비밀번호가 바뀌면 401 → 로그인 화면으로
+  const p = new URLSearchParams({ ...params, k: govToken() });
+  const tag = `${params.op}${params.grp ? `/${params.grp}` : ""}${params.only ? `/${params.only}` : ""}`;
   let r;
   try {
     r = await fetch(`/api/bld?${p.toString()}`);
   } catch (e) {
+    logDiag("api", `${tag} 연결 실패`);
     return { ok: false, error: "서버에 연결하지 못했습니다." };
   }
   try {
     const j = await r.json();
+    if (r.status === 401 && j && j.gov) govLogout();
+    if (!j || !j.ok) logDiag("api", `${tag} ${r.status} ${(j && j.error) || ""}`);
+    else if (j.kinds) j.kinds.filter((k) => k.state !== "ok").forEach((k) => logDiag("api", `${tag} ${k.name} ${k.state} ${k.msg || ""}`));
     return j && typeof j === "object" ? j : { ok: false, error: `오류 ${r.status}` };
   } catch (e) {
+    logDiag("api", `${tag} ${r.status} 응답 해석 실패`);
     return { ok: false, error: r.status === 404 ? "건축물대장 조회 기능이 아직 배포되지 않았습니다." : `오류 ${r.status}` };
   }
 }
+
+/** (v2.61.0) 예전 저장값(다중이용업 20종 한 묶음)은 버림 — 지금은 업종 자체·일반음식점·판단 참고로 나뉨 */
+const fixBiz = (b) => {
+  if (!b || b.list) return {};
+  const o = { ...b };
+  if (o.multi && (o.multi.kinds || []).length > 9) delete o.multi;
+  return o;
+};
 
 export default function BldRegTab({ hasExisting, onApply }) {
   const saved = useMemo(load, []);
@@ -51,7 +68,7 @@ export default function BldRegTab({ hasExisting, onApply }) {
   const [hpDate, setHpDate] = useState(saved.hpDate || ""); // (v2.58.0) 사업계획승인일을 기준일로
   const [pmsOpen, setPmsOpen] = useState({}); // 인허가 이력 — 층별 펼침
   // (v2.58.0) 업소 조회 결과 — (v2.60.0) 묶음별 { multi, use, haz }, 옛 저장값(다중이용업 하나)은 multi로
-  const [biz, setBiz] = useState(() => (saved.biz && saved.biz.list ? { multi: saved.biz } : saved.biz || {}));
+  const [biz, setBiz] = useState(() => fixBiz(saved.biz));
   const [bizBusy, setBizBusy] = useState({});
   const [bizErr, setBizErr] = useState({});
   const [err, setErr] = useState("");
@@ -63,6 +80,16 @@ export default function BldRegTab({ hasExisting, onApply }) {
       /* 저장 불가·용량 초과 무시 */
     }
   }, [q, list, pick, data, pk, basis, hpDate, biz]);
+  // (v2.61.0) 오류 신고에 붙일 화면 정보 — 고른 주소·업소 조회 결과 요약(업소 이름·면적은 넣지 않음)
+  useEffect(() => {
+    setDiagCtx("bldreg", {
+      addr: pick ? pick.road || pick.jibun || "" : q,
+      titles: data ? (data.titles || []).length : null,
+      pk: pk || "",
+      biz: Object.fromEntries(Object.entries(biz).map(([g, r]) => [g, r && r.kinds ? r.kinds.filter((k) => k.state !== "ok" || k.partial).map((k) => `${k.name}:${k.state}${k.partial ? "(일부)" : ""}`).join(",") || `ok ${r.list.length}곳` : ""])),
+    });
+    return () => setDiagCtx("bldreg", null);
+  }, [q, pick, data, pk, biz]);
 
   const search = async (e) => {
     if (e) e.preventDefault();
@@ -163,14 +190,15 @@ export default function BldRegTab({ hasExisting, onApply }) {
     setBizBusy((o) => ({ ...o, [grp]: true }));
     setE("");
     const q0 = { op: "biz", grp, rn: pick.rn, mn: pick.mn, sn: pick.sn || "", sgg: pick.sgg || "", zip: pick.zip || "" };
-    const r = await api(q0);
+    // (v2.61.0) 일반음식점은 처음부터 혼자(서버가 50초까지 기다림)
+    const r = await api(grp === "food" ? { ...q0, only: "general_restaurants" } : q0);
     if (!r.ok) {
       setBizBusy((o) => ({ ...o, [grp]: false }));
       return setE(r.error || "업소 자료를 받지 못했습니다.");
     }
     setBiz((o) => ({ ...o, [grp]: r }));
     // (v2.60.1) 시간 초과(일반음식점 등 큰 자료)된 업종은 하나씩 다시 — 함수 시간을 혼자 씀
-    const late = r.kinds.filter((k) => k.state === "오류");
+    const late = grp === "food" ? [] : r.kinds.filter((k) => k.state === "오류");
     if (late.length) {
       const again = await Promise.all(late.map((k) => api({ ...q0, only: k.slug })));
       const kinds = r.kinds.map((k) => {
@@ -601,34 +629,53 @@ export default function BldRegTab({ hasExisting, onApply }) {
 
 // ---------- (v2.60.0) 업소 조회 카드 — 다중이용업 · 용도 판정 참고 · 위험물·가스 ----------
 const BIZ_GROUPS = [
+  // (v2.61.0) 다중이용업 20종을 셋으로 — 업종 자체로 해당 / 일반음식점(자료가 커서 따로) / 판단 참고
   {
     grp: "multi",
-    title: "다중이용업 업소",
-    sub: "행정안전부 지방행정 인허가(매일 갱신) — 이 도로명주소의 영업 중 업소, 업종 20종",
-    n: 20,
-    none: "다중이용업 업종 업소",
-    foot: "다중이용업 해당 여부는 업종·영업장 면적·층·출입구 구조로 판단합니다(다중이용업소법 시행령 제2조·시행규칙 제2조). 도로명주소가 없는 옛 업소, 학원·고시원·권총사격장·공유주방·전화방·화상대화방·수면방·방탈출카페·만화카페는 이 자료에 없어 현장 확인이 필요합니다.",
+    title: "다중이용업소 — 업종만으로 해당",
+    sub: "단란·유흥주점, 노래연습장, 영화상영관, 비디오물감상실 등 9종",
+    n: 9,
+    none: "업종만으로 해당하는 다중이용업소",
+    foot: "면적·층과 관계없이 다중이용업소입니다(다중이용업소법 시행령 제2조).",
+  },
+  {
+    grp: "food",
+    title: "일반음식점",
+    sub: "전국 자료가 많아 따로 조회 — 최대 1분",
+    n: 1,
+    busy: "일반음식점 조회 중…(최대 1분)",
+    none: "일반음식점",
+    foot: "영업장 100㎡(지하층 66㎡) 이상이면 다중이용업소, 지상 1층 등 외부로 바로 나가는 영업장은 제외(시행령 제2조제1호).",
+  },
+  {
+    grp: "ref",
+    title: "다중이용업소 판단 참고",
+    sub: "층·면적·세부 업태를 봐야 하는 10종(휴게음식점·제과점·게임·PC방·목욕장 등)",
+    n: 10,
+    none: "판단 참고 업종 업소",
+    foot: "업종만으로 정해지지 않습니다 — 면적·층·출입구, 세부 업태(스크린골프·안마시술소·키즈카페·콜라텍)를 확인하십시오. 학원·고시원·방탈출카페 등은 이 자료에 없습니다.",
   },
   {
     grp: "use",
     title: "용도 판정 참고 업소",
-    sub: "의료·숙박·공연·체육 13종 — 같은 건축물 안 업종·면적(근린생활시설 면적 합계 등)",
+    sub: "의료·숙박·공연·체육 13종",
     n: 13,
     none: "의료·숙박·공연·체육 업소",
-    foot: "근린생활시설과 의료·숙박·문화및집회·운동시설의 구분은 같은 건축물 안 같은 용도 바닥면적 합계로 판단합니다(건축법 시행령 별표1). 아래 업종별 합계는 인허가 자료의 면적이며, 공용면적 포함 여부는 건축물대장으로 확인하십시오.",
+    foot: "근린생활시설 여부는 같은 건축물 안 같은 용도 바닥면적 합계로 판단합니다(건축법 시행령 별표1).",
   },
   {
     grp: "haz",
     title: "위험물·가스 관련 업소",
-    sub: "석유판매업·석유대체연료·고압가스·특정고압가스 4종",
+    sub: "석유판매·석유대체연료·고압가스·특정고압가스 4종",
     n: 4,
     none: "위험물·가스 관련 업소",
-    foot: "업종 인허가 자료입니다 — 위험물안전관리법 제조소등 설치허가·완공검사(지정수량 배수, 탱크 용량)는 들어 있지 않으므로 위험물 담당 자료로 확인하십시오. LPG 충전·판매소는 이 자료에 없습니다.",
+    foot: "업종 자료입니다 — 위험물 제조소등 허가 여부는 위험물 담당 자료로 확인하십시오. LPG 판매소는 없습니다.",
   },
 ];
 
 function BizCard({ g, r, busy, err, onFind }) {
-  const lv = (b) => (g.grp === "multi" ? bizLevel(b) : g.grp === "haz" ? { lv: 1, why: "" } : { lv: 0, why: "" });
+  const mu = g.grp === "multi" || g.grp === "food" || g.grp === "ref"; // 다중이용업 묶음
+  const lv = (b) => (mu ? bizLevel(b) : g.grp === "haz" ? { lv: 1, why: "" } : { lv: 0, why: "" });
   const rows = r ? r.list.map((b, i) => ({ b, i, j: lv(b) })).sort((x, y) => y.j.lv - x.j.lv || x.i - y.i) : [];
   // 용도 판정 참고 — 업종별 면적 합계(업소마다 가장 큰 면적 값)
   const sums = [];
@@ -643,8 +690,8 @@ function BizCard({ g, r, busy, err, onFind }) {
     }
     sums.push(...m.values());
   }
-  const n2 = r && g.grp === "multi" ? r.list.filter((b) => bizLevel(b).lv === 2).length : 0;
-  const n1 = r && g.grp === "multi" ? r.list.filter((b) => bizLevel(b).lv === 1).length : 0;
+  const n2 = r && mu ? r.list.filter((b) => bizLevel(b).lv === 2).length : 0;
+  const n1 = r && mu ? r.list.filter((b) => bizLevel(b).lv === 1).length : 0;
   return (
     <section className="br-card">
       <div className="br-h">
@@ -652,13 +699,13 @@ function BizCard({ g, r, busy, err, onFind }) {
       </div>
       {!r && (
         <button type="button" className="br-use" onClick={onFind} disabled={busy}>
-          {busy ? `업종 ${g.n}종 조회 중…` : "영업 신고·허가 업소 조회"}
+          {busy ? g.busy || `업종 ${g.n}종 조회 중…` : "영업 신고·허가 업소 조회"}
         </button>
       )}
       {err && <div className="br-err">{err}</div>}
       {r && (
         <>
-          {g.grp === "multi" && r.list.length > 0 && (
+          {mu && r.list.length > 0 && (
             <div className={`br-biz-sum${n2 ? " on" : ""}`}>
               {n2 ? <b>다중이용업소 해당 {n2}곳</b> : <b>다중이용업소로 확정된 곳 없음</b>}
               {n1 ? ` · 확인 필요 ${n1}곳` : ""} · 전체 {r.list.length}곳
@@ -687,10 +734,10 @@ function BizCard({ g, r, busy, err, onFind }) {
               </thead>
               <tbody>
                 {rows.map(({ b, i, j }) => (
-                  <tr key={i} className={g.grp === "multi" ? (j.lv === 2 ? "br-biz-on" : j.lv === 1 ? "br-biz-chk" : "") : g.grp === "haz" ? "br-biz-chk" : ""}>
+                  <tr key={i} className={mu ? (j.lv === 2 ? "br-biz-on" : j.lv === 1 ? "br-biz-chk" : "") : g.grp === "haz" ? "br-biz-chk" : ""}>
                     <td>
-                      {g.grp === "multi" && j.lv === 2 && <span className="br-badge on">다중이용업소</span>}
-                      {g.grp === "multi" && j.lv === 1 && <span className="br-badge chk">확인 필요</span>}
+                      {mu && j.lv === 2 && <span className="br-badge on">다중이용업소</span>}
+                      {mu && j.lv === 1 && <span className="br-badge chk">확인 필요</span>}
                       {g.grp === "haz" && <span className="br-badge chk">위험물·가스</span>}
                       {b.kind}
                       {b.type && b.type !== b.kind ? <div className="br-dim">{b.type}</div> : null}

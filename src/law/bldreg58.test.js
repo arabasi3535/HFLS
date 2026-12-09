@@ -117,7 +117,9 @@ describe("api/bld — v2.58.0", () => {
   });
   const call = async (query) => {
     const res = { code: 200, body: "", headers: {}, status(c) { this.code = c; return this; }, send(b) { this.body = b; return this; }, setHeader(k, v) { this.headers[k] = v; } };
-    await api({ method: "GET", query, headers: { "x-forwarded-for": "1.1.1.2" } }, res);
+    // (v2.61.0) 공무원용 확인값 — 저장소가 없으면 처음 비밀번호
+    const k = require("../../api/_gov.js").tokenOf("LJH3535");
+    await api({ method: "GET", query: { k, ...query }, headers: { "x-forwarded-for": "1.1.1.2" } }, res);
     return { code: res.code, j: JSON.parse(res.body), headers: res.headers };
   };
   const LOC = { op: "bld", sigunguCd: "47170", bjdongCd: "10300", platGbCd: "0", bun: "0012", ji: "0003" };
@@ -143,16 +145,22 @@ describe("api/bld — v2.58.0", () => {
     expect(j.hpErr).toBe("미신청");
   });
   test("다중이용업 업소 — 같은 도로명주소·시군구만, 미신청 업종 표시, 전화번호 없음", async () => {
-    const { j, headers } = await call({ op: "biz", rn: "가나로", mn: "1", sn: "", sgg: "안동시" });
+    const { j, headers } = await call({ op: "biz", grp: "food", rn: "가나로", mn: "1", sn: "", sgg: "안동시" });
     expect(j.list).toHaveLength(1);
     expect(j.list[0]).toMatchObject({ kind: "일반음식점", name: "가나식당", permit: "2019-03-01", multi: "Y", areas: [["소재지면적", 132.5]] });
     expect(JSON.stringify(j)).not.toMatch(/054-000/);
-    const k = Object.fromEntries(j.kinds.map((x) => [x.slug, x.state]));
-    expect(k.general_restaurants).toBe("ok");
-    expect(k.karaoke_rooms).toBe("ok");
-    expect(k.pc_bangs).toBe("미신청");
-    expect(j.kinds).toHaveLength(20);
-    expect(headers["Cache-Control"]).toBe("public, s-maxage=300");
+    expect(j.kinds.map((x) => x.slug)).toEqual(["general_restaurants"]);
+    expect(headers["Cache-Control"]).toBe("public, s-maxage=43200");
+    // (v2.61.0) 업종만으로 해당 9종 · 판단 참고 10종으로 나뉨
+    const m = (await call({ op: "biz", rn: "가나로", mn: "1", sn: "", sgg: "안동시" })).j;
+    expect(m.kinds).toHaveLength(9);
+    expect(Object.fromEntries(m.kinds.map((x) => [x.slug, x.state])).karaoke_rooms).toBe("ok");
+    const r = await call({ op: "biz", grp: "ref", rn: "가나로", mn: "1", sn: "", sgg: "안동시" });
+    expect(r.j.kinds).toHaveLength(10);
+    expect(Object.fromEntries(r.j.kinds.map((x) => [x.slug, x.state])).pc_bangs).toBe("미신청");
+    expect(r.headers["Cache-Control"]).toBe("public, s-maxage=300"); // 미신청 업종이 있으면 짧게
+    const all = require("../../api/bld.js")._t.BIZ;
+    expect(all.filter((b) => ["multi", "ref", "food"].includes(b.grp))).toHaveLength(20); // 업종 빠짐 없음
   });
   test("16자리 넘는 관리 PK는 문자열로(허가끼리 섞이지 않게), 업소 층은 주소 상세에서", () => {
     const t = api._t;
@@ -179,15 +187,53 @@ describe("api/bld — v2.58.0", () => {
   });
   test("일반음식점 — 주소 조회가 늦거나 실패해도 우편번호 조회로 찾고(일부 표시), 한 업종만 다시 조회", async () => {
     process.env.LIKE_FAIL = "1";
-    const { j } = await call({ op: "biz", rn: "가나로", mn: "1", sgg: "안동시", zip: "36666" });
+    const { j } = await call({ op: "biz", grp: "food", rn: "가나로", mn: "1", sgg: "안동시", zip: "36666" });
     const g = j.kinds.find((k) => k.slug === "general_restaurants");
     expect(g).toMatchObject({ state: "ok", n: 1, partial: true });
     expect(j.list.filter((x) => x.slug === "general_restaurants").map((x) => x.name)).toEqual(["가나식당"]); // 우편번호만 같은 옆 건물은 걸러짐
     delete process.env.LIKE_FAIL;
-    const o = (await call({ op: "biz", rn: "가나로", mn: "1", sgg: "안동시", zip: "36666", only: "general_restaurants" })).j;
+    const o = (await call({ op: "biz", grp: "food", rn: "가나로", mn: "1", sgg: "안동시", zip: "36666", only: "general_restaurants" })).j;
     expect(o.kinds).toHaveLength(1);
     expect(o.list.map((x) => x.name)).toEqual(["가나식당"]); // 주소·우편번호 결과 중복 없이
     expect((await call({ op: "biz", rn: "가나로", mn: "1", only: "nope" })).code).toBe(400);
+  });
+  test("저장소 캐시 — 같은 조회는 공공데이터를 다시 부르지 않고, 호출 수를 날짜별로 셈", async () => {
+    const store = {};
+    process.env.KV_REST_API_URL = "https://redis.test";
+    process.env.KV_REST_API_TOKEN = "T";
+    global.fetch = jest.fn(async (url, init) => {
+      if (!String(url).startsWith("https://redis.test")) return fake(url, init);
+      const out = JSON.parse(init.body).map(([c, k, ...a]) => {
+        if (c === "GET") return { result: store[k] == null ? null : store[k] };
+        if (c === "SET") { store[k] = a[0]; return { result: "OK" }; }
+        if (c === "INCR") return { result: (store[k] = (Number(store[k]) || 0) + 1) };
+        if (c === "HINCRBY") { store[k] = { ...(store[k] || {}), [a[0]]: ((store[k] || {})[a[0]] || 0) + a[1] }; return { result: 1 }; }
+        return { result: 1 };
+      });
+      return { ok: true, json: async () => out };
+    });
+    jest.resetModules();
+    api = require("../../api/bld.js");
+    const a = await call(LOC);
+    const up = () => global.fetch.mock.calls.filter(([u]) => !String(u).startsWith("https://redis.test")).length;
+    const n1 = up();
+    expect(n1).toBeGreaterThan(5);
+    const day = Object.keys(store).find((k) => k.startsWith("hfls:api:"));
+    expect(store[day].data).toBe(n1);
+    const b = await call({ ...LOC, ji: "0003" }); // 같은 조건(순서·확인값 무관)
+    expect(up()).toBe(n1);
+    expect(b.j).toEqual(a.j);
+    delete process.env.KV_REST_API_URL;
+    delete process.env.KV_REST_API_TOKEN;
+  });
+  test("공무원용 확인값이 없거나 틀리면 401(공공데이터를 부르지 않음)", async () => {
+    const res = { code: 200, body: "", headers: {}, status(c) { this.code = c; return this; }, send(b) { this.body = b; return this; }, setHeader(k, v) { this.headers[k] = v; } };
+    await api({ method: "GET", query: { ...LOC }, headers: {} }, res);
+    expect(res.code).toBe(401);
+    expect(JSON.parse(res.body).gov).toBe(true);
+    await api({ method: "GET", query: { ...LOC, k: "wrong" }, headers: {} }, res);
+    expect(res.code).toBe(401);
+    expect(global.fetch).not.toHaveBeenCalled();
   });
   test("다중이용업 — 도로명 없으면 400", async () => {
     const { code } = await call({ op: "biz", rn: "", mn: "" });

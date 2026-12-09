@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { sendReport, listReports, deleteReport } from "../lib/remote";
 import { getUse } from "../law/uses";
+import { diagLine } from "../lib/diag";
 
 const TYPES = ["판정 오류", "화면 오류", "개선 제안", "기타"];
 
 /** 오류 신고 창 */
-export function BugReportModal({ onClose, context, version }) {
+export function BugReportModal({ onClose, context, version, env }) {
   const [type, setType] = useState(context && context.input ? "판정 오류" : "화면 오류");
   const [message, setMessage] = useState("");
   const [contact, setContact] = useState("");
   const [attach, setAttach] = useState(!!(context && context.input));
+  const [attachEnv, setAttachEnv] = useState(!!env); // (v2.61.0) 화면 정보 자동 첨부(기본 켬)
   const [state, setState] = useState({ sending: false, done: false, error: "", unconfigured: false });
 
   useEffect(() => {
@@ -20,7 +22,7 @@ export function BugReportModal({ onClose, context, version }) {
 
   const summary = context && context.input ? describe(context) : "";
   const text = () =>
-    `[소방시설 검토 v${version}] ${type}\n${message}${contact ? `\n연락처: ${contact}` : ""}${attach && summary ? `\n\n첨부: ${summary}\n${JSON.stringify(context.input)}` : ""}`;
+    `[소방시설 검토 v${version}] ${type}\n${message}${contact ? `\n연락처: ${contact}` : ""}${attach && summary ? `\n\n첨부: ${summary}\n${JSON.stringify(context.input)}` : ""}${attachEnv && env ? `\n\n화면: ${JSON.stringify(env)}` : ""}`;
 
   const submit = async () => {
     if (message.trim().length < 5) {
@@ -33,8 +35,14 @@ export function BugReportModal({ onClose, context, version }) {
       message,
       contact,
       version,
-      page: context ? context.mode : "",
-      snapshot: attach && context && context.input ? { mode: context.mode, input: context.input, result: context.result } : null,
+      page: context ? context.mode : (env && env.tab) || "",
+      snapshot:
+        (attach && context && context.input) || (attachEnv && env)
+          ? {
+              ...(attach && context && context.input ? { mode: context.mode, input: context.input, result: context.result } : {}),
+              ...(attachEnv && env ? { env } : {}),
+            }
+          : null,
     });
     if (r.ok) setState({ sending: false, done: true, error: "", unconfigured: false });
     else setState({ sending: false, done: false, error: r.error || "", unconfigured: !!r.unconfigured });
@@ -96,6 +104,14 @@ export function BugReportModal({ onClose, context, version }) {
                 <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} />
                 <span>
                   현재 입력값·결과 첨부 <small className="muted">({summary})</small>
+                </span>
+              </label>
+            )}
+            {env && (
+              <label className="w-check">
+                <input type="checkbox" checked={attachEnv} onChange={(e) => setAttachEnv(e.target.checked)} />
+                <span>
+                  화면 정보 자동 첨부 <small className="muted">({diagLine(env)} — 버전·브라우저·화면 크기·최근 오류{env.ctx && env.ctx.bldreg ? "·조회한 주소" : ""})</small>
                 </span>
               </label>
             )}
@@ -194,7 +210,7 @@ export function ReportsTab({ adminPw, onLoadInput }) {
             {it.snapshot && (
               <div className="small">
                 <button type="button" className="w-link" onClick={() => setOpen((o) => ({ ...o, [it.id]: !o[it.id] }))}>
-                  {open[it.id] ? "▾" : "▸"} 첨부 ({it.snapshot.input ? describe(it.snapshot) : "—"})
+                  {open[it.id] ? "▾" : "▸"} 첨부 ({[it.snapshot.input ? describe(it.snapshot) : "", it.snapshot.env ? diagLine(it.snapshot.env) : ""].filter(Boolean).join(" / ") || "—"})
                 </button>
                 {open[it.id] && <pre className="rp-pre">{JSON.stringify(it.snapshot, null, 1)}</pre>}
               </div>

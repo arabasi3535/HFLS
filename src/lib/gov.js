@@ -1,0 +1,114 @@
+// (v2.61.0) 공무원용 로그인 — 비밀번호는 이 기기에 저장해 다음부터 한 번 누르면 로그인
+//  · 서버(/api/auth)가 비밀번호를 확인하고 확인값(token)을 줌 → 건축물대장 조회(/api/bld)에 k로 붙임
+//  · 관리자가 비밀번호를 바꾸면 저장된 비밀번호로는 로그인되지 않음 → 새 비밀번호 입력
+const KEY = "hfls_gov_v1";
+const SS = "hfls_gov_in";
+
+const read = () => {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) || "null") || {};
+  } catch (e) {
+    return {};
+  }
+};
+const write = (v) => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(v));
+  } catch (e) {
+    /* 저장 불가 환경 */
+  }
+};
+export const savedPw = () => read().pw || "";
+/** 관리자가 비밀번호를 바꾼 기기는 새 값으로 바로 저장 */
+export const govSave = (pw, token) => write({ pw, token });
+export const govToken = () => read().token || "";
+/** 이 탭에서 이미 들어왔는지(새로고침 때 다시 누르지 않게) */
+export function govInSession() {
+  try {
+    return sessionStorage.getItem(SS) === "1" && !!govToken();
+  } catch (e) {
+    return false;
+  }
+}
+const mark = (on) => {
+  try {
+    if (on) sessionStorage.setItem(SS, "1");
+    else sessionStorage.removeItem(SS);
+  } catch (e) {
+    /* 무시 */
+  }
+};
+
+/** 로그인 → {ok} | {ok:false, changed?} | {error} | {offline} */
+export async function govLogin(pw) {
+  let r;
+  try {
+    r = await fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ gov: pw }) });
+  } catch (e) {
+    // 인터넷이 끊긴 경우: 전에 로그인한 기기면 들어가게(건축물대장 조회는 어차피 안 됨)
+    if (govToken() && pw === savedPw()) {
+      mark(true);
+      return { ok: true, offline: true };
+    }
+    return { error: "서버에 연결할 수 없습니다. 인터넷 연결을 확인해 주십시오." };
+  }
+  let j = null;
+  try {
+    j = await r.json();
+  } catch (e) {
+    j = null;
+  }
+  if (r.status === 429) return { error: (j && j.error) || "잠시 후 다시 시도해 주십시오." };
+  if (!j || r.status === 404) return { error: "로그인 서버가 아직 준비되지 않았습니다." };
+  if (j.ok && j.token) {
+    write({ pw, token: j.token });
+    mark(true);
+    return { ok: true };
+  }
+  return { ok: false, changed: !!savedPw() && pw === savedPw() };
+}
+/** 확인값이 무효가 됨(비밀번호 변경) → 로그인 화면으로 */
+export function govLogout() {
+  mark(false);
+  write({ pw: savedPw() });
+  try {
+    window.dispatchEvent(new Event("hfls-gov-logout"));
+  } catch (e) {
+    /* 무시 */
+  }
+}
+/** 저장된 비밀번호 지우기(공용 PC 등) */
+export function govForget() {
+  mark(false);
+  try {
+    localStorage.removeItem(KEY);
+  } catch (e) {
+    /* 무시 */
+  }
+}
+
+/** 사용 신청 → {ok} | {error} */
+export async function govApply(a) {
+  try {
+    const r = await fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apply: a }) });
+    const j = await r.json().catch(() => null);
+    if (r.ok && j && j.ok) return { ok: true };
+    return { error: (j && j.error) || `신청하지 못했습니다(${r.status}).` };
+  } catch (e) {
+    return { error: "서버에 연결할 수 없습니다." };
+  }
+}
+
+// ---- 관리자 ----
+const adm = async (adminPw, init, q = "") => {
+  try {
+    const r = await fetch(`/api/auth${q}`, { ...init, headers: { "Content-Type": "application/json", "x-admin-pw": adminPw } });
+    const j = await r.json().catch(() => null);
+    return r.ok ? { ok: true, ...(j || {}) } : { error: (j && j.error) || `오류 ${r.status}` };
+  } catch (e) {
+    return { error: "서버에 연결할 수 없습니다." };
+  }
+};
+export const govAdminLoad = (adminPw) => adm(adminPw, { method: "GET" }, "?op=gov");
+export const govAdminSetPw = (adminPw, pw) => adm(adminPw, { method: "POST", body: JSON.stringify({ setGov: pw }) });
+export const govAdminDelete = (adminPw, id) => adm(adminPw, { method: "DELETE" }, `?id=${encodeURIComponent(id)}`);

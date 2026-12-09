@@ -6,5 +6,15 @@
     "api/bld.js": {
       "maxDuration": 60
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/open",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/open/:path*",
+      "destination": "/index.html"
+    }
+  ]
 }
