@@ -1865,3 +1865,30 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .hz-head { text-align: left; }
 .hz-grp { justify-content: flex-start; }
 .hz-head .hz-sub { background: none; padding: 0; }
+/* (v2.62.1) 준용 원문 — 본문 아래 말머리 상자 */
+.hz-step { margin: 10px 0 0; }
+.hz-step select { max-width: 520px; }
+.hz-ref-i { font-size: 10px; margin-left: 2px; text-decoration: none; display: inline-block; }
+.hz-ref.on { background: var(--brand); color: #fff; text-decoration: none; }
+.hz-co { position: relative; margin: 6px 0 10px 18px; padding: 8px 12px 6px; border: 1px solid rgba(179, 38, 30, 0.35); border-left: 4px solid var(--brand); border-radius: 0 10px 10px 10px; background: #fff7f5; font-size: 13.8px; line-height: 1.7; }
+.hz-co::before { content: ""; position: absolute; top: -7px; left: 22px; width: 12px; height: 12px; background: #fff7f5; border-left: 1px solid rgba(179, 38, 30, 0.35); border-top: 1px solid rgba(179, 38, 30, 0.35); transform: rotate(45deg); }
+.hz-co .hz-co { background: #fffdf3; border-color: rgba(29, 79, 145, 0.35); border-left-color: var(--accent); }
+.hz-co .hz-co::before { background: #fffdf3; border-color: rgba(29, 79, 145, 0.35); }
+.hz-co-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; font-weight: 800; color: var(--brand); margin-bottom: 2px; }
+.hz-co-h em { font-style: normal; font-weight: 500; color: var(--muted); }
+.hz-co-acts { display: inline-flex; gap: 6px; }
+.hz-co-acts button { font: inherit; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); color: var(--ink2); cursor: pointer; }
+.hz-co .hz-n.sec { margin-top: 2px; }
+.hz-co .hz-n.sec > .hz-l { font-size: 14px; border-left: 0; padding-left: 0; }
+.hz-co .hz-n.d1 { margin-left: 4px; }
+.hz-co .hz-n.d2, .hz-co .hz-n.d3, .hz-co .hz-n.d4, .hz-co .hz-n.d5 { margin-left: 12px; }
+.hz-x li { margin: 2px 0; }
+@media (max-width: 760px) {
+  .hz-co { margin-left: 4px; }
+}
+@media (prefers-color-scheme: dark) {
+  .hz-co, .hz-co::before { background: rgba(179, 38, 30, 0.1); }
+  .hz-co .hz-co, .hz-co .hz-co::before { background: rgba(127, 168, 224, 0.1); }
+  .hz-co::before { background: #2a1d1f; }
+  .hz-co .hz-co::before { background: #1c2535; }
+}

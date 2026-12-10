@@ -1,8 +1,8 @@
 // (v2.62.0) 기타 자료 › 위험물시설 기준 — 위험물안전관리법 시행규칙 별표 4~16(제조소등의 위치·구조 및 설비의 기준)
 //  · 자료: public/docs/haz/haz.json(국가법령정보센터 별표 PDF를 미리 변환, 표·그림은 원문 이미지 public/docs/haz/*.webp)
-//  · 「별표 4 Ⅲ제1호의 기준을 준용」 같은 참조 문구를 누르면 그 부분 원문을 옆 창(휴대폰은 아래 창)에 그대로 보여 줌
+//  · 「별표 4 Ⅲ제1호의 기준을 준용」 같은 다른 별표 참조를 누르면 그 원문을 바로 아래 말머리 상자로 펼침(v2.62.1 — 같은 별표 안 가목·제1호 등은 링크 안 함)
 //  · 실시간으로 별표를 받으면 느려서 현재 기준 법령으로 고정 — 법령이 바뀌면 PDF를 다시 변환해 haz.json 교체
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 export const HAZ_ASOF = "2026. 12. 3.";
 const SRC = "/docs/haz/haz.json";
@@ -89,8 +89,13 @@ function buildIndex(list) {
 const dot = (s) => String(s).replace(/[․ᆞ]/g, "·");
 const plain = (v) => dot(Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x : x.x)).join("") : v || "");
 
-/** 본문 글(참조는 링크) */
-function Txt({ v, onRef }) {
+const Ctx = createContext({ idx: {}, goto: () => {} });
+const noOf = (id) => String(id).split("-")[0].slice(1);
+// 「별표 ○」「같은 표」「동표」라고 적힌 다른 별표 참조만 링크(같은 별표 안 가목·제1호 등은 글자 그대로)
+const isCross = (x, cur) => x && x.r && noOf(x.r[0]) !== String(cur) && /별표|같은\s*표|동표/.test(x.x);
+
+/** 본문 글 — 다른 별표를 가리키는 참조만 링크(누르면 아래에 펼침) */
+function Txt({ v, cur, f, open, onToggle }) {
   if (!v) return null;
   const parts = Array.isArray(v) ? v : [v];
   const out = [];
@@ -102,114 +107,122 @@ function Txt({ v, onRef }) {
           if (j) out.push(<br key={`${i}-br${j}`} />);
           out.push(s);
         });
-    } else if (x.r) {
+    } else if (isCross(x, cur)) {
+      const k = `${f}${i}`;
+      const on = open.includes(k);
       out.push(
-        <button key={i} type="button" className={`hz-ref${x.j ? " j" : ""}`} title={`${pathLabel(x.r[0])}${x.r.length > 1 ? ` 외 ${x.r.length - 1}곳` : ""} 보기`} onClick={(e) => onRef(x, e)}>
+        <button
+          key={i}
+          type="button"
+          className={`hz-ref${x.j ? " j" : ""}${on ? " on" : ""}`}
+          aria-expanded={on}
+          title={on ? "접기" : `${pathLabel(x.r[0])}${x.r.length > 1 ? ` 외 ${x.r.length - 1}곳` : ""} 펼치기`}
+          onClick={() => onToggle(k)}
+        >
           {dot(x.x)}
-        </button>
+          <span className="hz-ref-i">{on ? "▴" : "▾"}</span>
+        </button>,
       );
-    } else {
+    } else if (x.miss) {
       out.push(
         <span key={i} className="hz-miss" title={`별표 ${x.miss}은(는) 이 자료에 없습니다 — 국가법령정보센터에서 확인하십시오.`}>
-          {x.x}
-        </span>
+          {dot(x.x)}
+        </span>,
       );
-    }
+    } else out.push(dot(x.x));
   });
   return out;
 }
 
-function Node({ n, depth, onRef, hi }) {
+const segOf = (v, i) => (Array.isArray(v) ? v[i] : null);
+
+/** 준용 원문 말머리 상자 — 본문을 밀어내고 바로 아래에 */
+function Callout({ x, onClose }) {
+  const { idx, goto } = useContext(Ctx);
+  return (
+    <div className="hz-co">
+      <div className="hz-co-h">
+        <span>
+          {x.r.length === 1 ? pathLabel(x.r[0]) : `${pathLabel(x.r[0])} 외 ${x.r.length - 1}곳`}
+          <em> · {NAME[noOf(x.r[0])] || ""}</em>
+        </span>
+        <span className="hz-co-acts">
+          <button type="button" onClick={() => goto(x.r[0])}>
+            본문에서 보기
+          </button>
+          <button type="button" onClick={onClose} aria-label="접기">
+            접기 ✕
+          </button>
+        </span>
+      </div>
+      {x.r.map((id) => (idx[id] ? <Node key={id} n={idx[id]} depth={0} inBox /> : null))}
+    </div>
+  );
+}
+
+function Node({ n, depth, hi, inBox }) {
+  const [open, setOpen] = useState([]);
   if (n.k === "img")
     return (
       <a className="hz-img" href={`/docs/haz/${n.src}`} target="_blank" rel="noreferrer" title="원문 표·그림(새 창에서 크게 보기)">
         <img src={`/docs/haz/${n.src}`} alt={n.alt || "원문 표"} width={n.w} height={n.h} loading="lazy" />
       </a>
     );
+  const cur = noOf(n.id);
+  const toggle = (k) => setOpen((o) => (o.includes(k) ? o.filter((x) => x !== k) : [...o, k]));
   const parts = String(n.id).split("-");
   const sec = parts.length === 2 && (ROMAN.test(parts[1]) || /^부표/.test(parts[1])); // Ⅰ·Ⅱ… 부표
   const head = sec ? n.h || n.t : n.h;
   const body = sec ? (n.h ? n.t : null) : n.t;
+  const hf = sec && !n.h ? "t" : "h";
+  const tp = { cur, open, onToggle: toggle };
+  const boxes = open.map((k) => ({ k, x: segOf(k[0] === "h" ? n.h : n.t, Number(k.slice(1))) })).filter((b) => b.x && b.x.r);
   return (
-    <div id={`hz-${n.id}`} className={`hz-n d${Math.min(depth, 5)}${hi === n.id ? " hi" : ""}${sec ? " sec" : ""}${n.m === "비고" ? " note" : ""}`}>
+    <div id={inBox ? undefined : `hz-${n.id}`} className={`hz-n d${Math.min(depth, 5)}${hi === n.id ? " hi" : ""}${sec ? " sec" : ""}${n.m === "비고" ? " note" : ""}`}>
       <div className="hz-l">
         {n.m && <span className="hz-m">{n.m}</span>}
         {head && (
           <b className="hz-h">
-            <Txt v={head} onRef={onRef} />
+            <Txt v={head} f={hf} {...tp} />
           </b>
         )}
         {body && !head && (
           <span className="hz-t">
-            <Txt v={body} onRef={onRef} />
+            <Txt v={body} f="t" {...tp} />
           </span>
         )}
       </div>
       {body && head && (
         <p className="hz-p">
-          <Txt v={body} onRef={onRef} />
+          <Txt v={body} f="t" {...tp} />
         </p>
       )}
+      {boxes.map((b) => (
+        <Callout key={b.k} x={b.x} onClose={() => toggle(b.k)} />
+      ))}
       {(n.c || []).map((c, i) => (
-        <Node key={c.id || `i${i}`} n={c} depth={depth + 1} onRef={onRef} hi={hi} />
+        <Node key={c.id || `i${i}`} n={c} depth={depth + 1} hi={hi} inBox={inBox} />
       ))}
     </div>
   );
 }
 
-/** 참조 원문 창 — 링크를 따라 계속 들어가고 뒤로 갈 수 있음 */
-function RefPanel({ stack, idx, onRef, onBack, onClose, onGoto }) {
-  const cur = stack[stack.length - 1];
-  const box = useRef(null);
-  useEffect(() => {
-    if (box.current) box.current.scrollTop = 0;
-  }, [stack.length]);
-  useEffect(() => {
-    const esc = (e) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [onClose]);
+/** 다른 별표 인용 목록의 한 줄(눌러서 펼침) */
+function XItem({ x, label }) {
+  const { goto } = useContext(Ctx);
+  const [on, setOn] = useState(false);
   return (
-    <div className="hz-pan-wrap no-print" role="dialog" aria-label="참조 원문">
-      <div className="hz-pan-bg" onClick={onClose} />
-      <aside className="hz-pan">
-        <div className="hz-pan-h">
-          {stack.length > 1 && (
-            <button type="button" className="hz-pan-btn" onClick={onBack} aria-label="뒤로">
-              ← 뒤로
-            </button>
-          )}
-          <div className="hz-pan-t">
-            <small>「{cur.x}」</small>
-            {cur.r.length === 1 ? pathLabel(cur.r[0]) : `${pathLabel(cur.r[0])} 외 ${cur.r.length - 1}곳`}
-          </div>
-          <button type="button" className="hz-pan-btn x" onClick={onClose} aria-label="닫기">
-            ✕
-          </button>
-        </div>
-        <div className="hz-pan-b" ref={box}>
-          {cur.r.map((id) => {
-            const n = idx[id];
-            if (!n) return null;
-            const no = id.split("-")[0].slice(1);
-            return (
-              <section key={id} className="hz-pan-s">
-                <div className="hz-pan-sh">
-                  <span>
-                    {pathLabel(id)}
-                    <em>{NAME[no] ? ` · ${NAME[no]}` : ""}</em>
-                  </span>
-                  <button type="button" className="hz-goto" onClick={() => onGoto(id)}>
-                    본문에서 보기
-                  </button>
-                </div>
-                <Node n={n} depth={0} onRef={onRef} />
-              </section>
-            );
-          })}
-        </div>
-      </aside>
-    </div>
+    <li>
+      <button type="button" className="hz-x-from" onClick={() => goto(x.from)}>
+        {label}
+      </button>
+      →{" "}
+      <button type="button" className={`hz-ref${x.ref.j ? " j" : ""}${on ? " on" : ""}`} aria-expanded={on} onClick={() => setOn((v) => !v)}>
+        {dot(x.ref.x)}
+        <span className="hz-ref-i">{on ? "▴" : "▾"}</span>
+      </button>
+      {on && <Callout x={x.ref} onClose={() => setOn(false)} />}
+    </li>
   );
 }
 
@@ -222,7 +235,7 @@ function crossRefs(b) {
       [c.h, c.t].forEach((v) => {
         if (!Array.isArray(v)) return;
         v.forEach((x) => {
-          if (x && x.r && !x.r[0].startsWith(`b${b.no}-`) && x.r[0] !== `b${b.no}`) out.push({ from: c.id, ref: x });
+          if (isCross(x, b.no)) out.push({ from: c.id, ref: x });
         });
       });
       walk(c);
@@ -243,7 +256,6 @@ export default function HazTab() {
       return 4;
     }
   });
-  const [stack, setStack] = useState([]);
   const [hi, setHi] = useState("");
   const [q, setQ] = useState("");
   const [xOpen, setXOpen] = useState(false);
@@ -272,15 +284,18 @@ export default function HazTab() {
       if (!id.includes("-")) return;
       const t = `${plain(n.h)} ${plain(n.t)}`;
       const k = t.indexOf(w);
-      if (k >= 0) out.push({ id, s: t.slice(Math.max(0, k - 24), k + w.length + 40), k: Math.max(0, Math.min(24, k)) });
+      if (k >= 0)
+        out.push({
+          id,
+          s: t.slice(Math.max(0, k - 24), k + w.length + 40),
+          k: Math.max(0, Math.min(24, k)),
+        });
     });
     return out.slice(0, 40);
   }, [q, idx, data]);
 
-  const onRef = (x) => setStack((s) => [...s, x]);
   const goto = (id) => {
     const n2 = Number(id.split("-")[0].slice(1));
-    setStack([]);
     setNo(n2);
     setHi(id);
     setTimeout(() => {
@@ -292,125 +307,120 @@ export default function HazTab() {
   const romans = b ? b.c.filter((c) => c.k !== "img") : [];
 
   return (
-    <div className="hz">
-      <div className="card hz-head">
-        <div className="hz-title">
-          위험물시설 기준 법령
-          <span className="hz-asof" title="별표를 실시간으로 받아오면 시간이 오래 걸려, 현재 법령을 미리 담아 두었습니다.">
-            현재 기준 법령 · {HAZ_ASOF}
-          </span>
-        </div>
-        <p className="hz-sub">
-          위험물안전관리법 시행규칙 별표 4~16 「제조소등의 위치·구조 및 설비의 기준」입니다. 시설을 고르면 기준이 나오고, <span className="hz-ref j demo">별표 4 Ⅲ제1호</span>처럼 다른 기준을 준용하는 문구를 누르면 그 원문을 바로 보여 줍니다.
-        </p>
-        <div className="hz-pick">
-          {HAZ_GROUPS.map(([g, list]) => (
-            <div key={g} className="hz-grp">
-              <span className="hz-gt">{g}</span>
-              {list.map(([k, l]) => (
-                <button
-                  key={k}
-                  type="button"
-                  className={`hz-chip${no === k ? " on" : ""}`}
-                  onClick={() => {
-                    setNo(k);
-                    setStack([]);
-                    window.scrollTo({ top: 0 });
-                  }}
-                >
-                  {l}
-                  <small>별표 {k}</small>
+    <Ctx.Provider value={{ idx, goto }}>
+      <div className="hz">
+        <div className="card hz-head">
+          <div className="hz-title">
+            위험물시설 기준 법령
+            <span className="hz-asof" title="별표를 실시간으로 받아오면 시간이 오래 걸려, 현재 법령을 미리 담아 두었습니다.">
+              현재 기준 법령 · {HAZ_ASOF}
+            </span>
+          </div>
+          <p className="hz-sub">
+            위험물시설 기준은 다른 별표를 준용하는 곳이 많아 찾아보기 어렵습니다. 준용되는 기준을 한 화면에서 바로 확인할 수 있게 만들었습니다 — <span className="hz-ref j demo">별표 4 Ⅲ제1호</span>
+            처럼 표시된 문구를 누르면 그 아래에 원문이 펼쳐집니다.
+          </p>
+          <section className="w-step hz-step">
+            <div className="w-step-h">
+              <span className="w-no">1</span>위험물시설
+            </div>
+            <select
+              className="w-big"
+              value={no}
+              onChange={(e) => {
+                setNo(Number(e.target.value));
+                setHi("");
+              }}
+              aria-label="위험물시설 선택"
+            >
+              {HAZ_GROUPS.map(([g, list]) => (
+                <optgroup key={g} label={g}>
+                  {list.map(([k, l]) => (
+                    <option key={k} value={k}>
+                      {l} (별표 {k})
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </section>
+          <div className="hz-search">
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="별표 4~16 전체에서 찾기 (예: 방유제, 보유공지, 피뢰침)" aria-label="위험물시설 기준 검색" />
+            {q && (
+              <button type="button" className="hz-pan-btn" onClick={() => setQ("")}>
+                지우기
+              </button>
+            )}
+          </div>
+          {q.trim().length >= 2 && (
+            <div className="hz-hits">
+              {hits.length === 0 && <div className="muted small">찾는 말이 없습니다.</div>}
+              {hits.map((h) => (
+                <button key={h.id} type="button" className="hz-hit" onClick={() => goto(h.id)}>
+                  <b>
+                    {pathLabel(h.id)} <em>{NAME[h.id.split("-")[0].slice(1)]}</em>
+                  </b>
+                  <span>
+                    {h.s.slice(0, h.k)}
+                    <mark>{h.s.slice(h.k, h.k + q.trim().length)}</mark>
+                    {h.s.slice(h.k + q.trim().length)}
+                  </span>
                 </button>
               ))}
+              {hits.length >= 40 && <div className="muted small">40곳까지 보여 줍니다 — 더 자세히 적어 주십시오.</div>}
             </div>
-          ))}
-        </div>
-        <div className="hz-search">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="별표 4~16 전체에서 찾기 (예: 방유제, 보유공지, 피뢰침)" aria-label="위험물시설 기준 검색" />
-          {q && (
-            <button type="button" className="hz-pan-btn" onClick={() => setQ("")}>
-              지우기
-            </button>
           )}
         </div>
-        {q.trim().length >= 2 && (
-          <div className="hz-hits">
-            {hits.length === 0 && <div className="muted small">찾는 말이 없습니다.</div>}
-            {hits.map((h) => (
-              <button key={h.id} type="button" className="hz-hit" onClick={() => goto(h.id)}>
-                <b>
-                  {pathLabel(h.id)} <em>{NAME[h.id.split("-")[0].slice(1)]}</em>
-                </b>
-                <span>
-                  {h.s.slice(0, h.k)}
-                  <mark>{h.s.slice(h.k, h.k + q.trim().length)}</mark>
-                  {h.s.slice(h.k + q.trim().length)}
-                </span>
-              </button>
-            ))}
-            {hits.length >= 40 && <div className="muted small">40곳까지 보여 줍니다 — 더 자세히 적어 주십시오.</div>}
+
+        {err && <div className="card w-err">{err}</div>}
+        {!data && !err && <div className="card muted">불러오는 중…</div>}
+
+        {b && (
+          <div className="hz-body">
+            <nav className="hz-toc no-print" aria-label="목차">
+              <div className="hz-toc-t">별표 {b.no} 목차</div>
+              {romans.map((c) => (
+                <button key={c.id} type="button" onClick={() => goto(c.id)}>
+                  <span>{c.m}</span> {plain(c.h) || plain(c.t).slice(0, 26)}
+                </button>
+              ))}
+            </nav>
+            <article className="card hz-doc" key={b.no}>
+              <div className="hz-doc-h">
+                <div>
+                  <span className="hz-no">[별표 {b.no}]</span> {dot(b.title)}
+                </div>
+                <small>
+                  위험물안전관리법 시행규칙 · 개정 {b.rev} ·{" "}
+                  <a href="https://www.law.go.kr/법령/위험물안전관리법시행규칙" target="_blank" rel="noreferrer">
+                    국가법령정보센터
+                  </a>
+                </small>
+              </div>
+              {xr.length > 0 && (
+                <div className="hz-x">
+                  <button type="button" className="hz-x-btn" onClick={() => setXOpen((v) => !v)} aria-expanded={xOpen}>
+                    다른 별표를 준용·인용하는 곳 {xr.length}곳 {xOpen ? "▴" : "▾"}
+                  </button>
+                  {xOpen && (
+                    <ul>
+                      {xr.map((x, i) => (
+                        <XItem key={i} x={x} label={pathLabel(x.from).replace(`별표 ${b.no} `, "")} />
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+              {b.c.map((c, i) => (
+                <Node key={c.id || `i${i}`} n={c} depth={0} hi={hi} />
+              ))}
+              <div className="hz-foot muted small">
+                국가법령정보센터 별표 원문({HAZ_ASOF} 기준)을 옮긴 것입니다. 표·그림은 원문 그림이며, 줄바꿈·띄어쓰기는 원문과 조금 다를 수 있습니다. 업무에는 원문을 함께 확인하십시오.
+              </div>
+            </article>
           </div>
         )}
       </div>
-
-      {err && <div className="card w-err">{err}</div>}
-      {!data && !err && <div className="card muted">불러오는 중…</div>}
-
-      {b && (
-        <div className="hz-body">
-          <nav className="hz-toc no-print" aria-label="목차">
-            <div className="hz-toc-t">별표 {b.no} 목차</div>
-            {romans.map((c) => (
-              <button key={c.id} type="button" onClick={() => goto(c.id)}>
-                <span>{c.m}</span> {plain(c.h) || plain(c.t).slice(0, 26)}
-              </button>
-            ))}
-          </nav>
-          <article className="card hz-doc">
-            <div className="hz-doc-h">
-              <div>
-                <span className="hz-no">[별표 {b.no}]</span> {dot(b.title)}
-              </div>
-              <small>
-                위험물안전관리법 시행규칙 · 개정 {b.rev} ·{" "}
-                <a href="https://www.law.go.kr/법령/위험물안전관리법시행규칙" target="_blank" rel="noreferrer">
-                  국가법령정보센터
-                </a>
-              </small>
-            </div>
-            {xr.length > 0 && (
-              <div className="hz-x">
-                <button type="button" className="hz-x-btn" onClick={() => setXOpen((v) => !v)} aria-expanded={xOpen}>
-                  다른 별표를 준용·인용하는 곳 {xr.length}곳 {xOpen ? "▴" : "▾"}
-                </button>
-                {xOpen && (
-                  <ul>
-                    {xr.map((x, i) => (
-                      <li key={i}>
-                        <button type="button" className="hz-x-from" onClick={() => goto(x.from)}>
-                          {pathLabel(x.from).replace(`별표 ${b.no} `, "")}
-                        </button>
-                        →{" "}
-                        <button type="button" className={`hz-ref${x.ref.j ? " j" : ""}`} onClick={() => onRef(x.ref)}>
-                          {x.ref.x}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-            {b.c.map((c, i) => (
-              <Node key={c.id || `i${i}`} n={c} depth={0} onRef={onRef} hi={hi} />
-            ))}
-            <div className="hz-foot muted small">
-              국가법령정보센터 별표 원문({HAZ_ASOF} 기준)을 옮긴 것입니다. 표·그림은 원문 그림이며, 줄바꿈·띄어쓰기는 원문과 조금 다를 수 있습니다. 업무에는 원문을 함께 확인하십시오.
-            </div>
-          </article>
-        </div>
-      )}
-
-      {stack.length > 0 && <RefPanel stack={stack} idx={idx} onRef={onRef} onBack={() => setStack((s) => s.slice(0, -1))} onClose={() => setStack([])} onGoto={goto} />}
-    </div>
+    </Ctx.Provider>
   );
 }
