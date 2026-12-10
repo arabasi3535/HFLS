@@ -48,15 +48,20 @@ export default function GovAdminTab({ adminPw }) {
           </button>
         </div>
         {d.error && <div className="w-err">{d.error}</div>}
-        {d.pw && (
+        {/* (v2.63.2) 비밀번호가 아직 없을 때(저장소 값·GOV_PW 모두 없음)도 정할 수 있게 */}
+        {!d.loading && !d.error && (
           <>
-            <p>
-              지금 비밀번호: <b className="ga-pw">{d.pw}</b>
-            </p>
+            {d.pw ? (
+              <p>
+                지금 비밀번호: <b className="ga-pw">{d.pw}</b>
+              </p>
+            ) : (
+              <p className="w-err">비밀번호가 아직 없습니다 — 지금은 아무도 공무원용에 로그인할 수 없습니다. 아래에서 정하십시오.</p>
+            )}
             <div className="ga-row">
               <input value={np} onChange={(e) => setNp(e.target.value)} maxLength={40} placeholder="새 비밀번호" aria-label="새 비밀번호" />
               <button type="button" className="btn" onClick={change}>
-                바꾸기
+                {d.pw ? "바꾸기" : "정하기"}
               </button>
             </div>
             <div className="muted small">바꾸면 저장된 비밀번호로는 로그인되지 않아 모두 새 비밀번호를 입력해야 합니다. {note}</div>
