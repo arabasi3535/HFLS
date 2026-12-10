@@ -1920,3 +1920,27 @@ details.excl[open] > summary { margin-bottom: 8px; }
 @media (prefers-color-scheme: dark) {
   .pd-warn { background: rgba(255, 200, 80, 0.1); color: #f0d48a; }
 }
+
+/* (v2.64.0) 관리자 › 방문 통계 */
+.st-ctl { display: flex; gap: 6px; flex-wrap: wrap; }
+.st-ctl .btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.st-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 6px 0 10px; }
+@media (max-width: 700px) { .st-row { grid-template-columns: minmax(0, 1fr); } }
+.st-sum { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.st-sum-h { font-weight: 700; margin-bottom: 4px; padding-left: 8px; border-left: 4px solid var(--accent); }
+.st-open .st-sum-h { border-left-color: #2e9d5b; }
+.st-tb { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.st-tb th, .st-tb td { padding: 5px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.st-tb th:first-child { text-align: left; font-weight: 600; }
+.st-tb thead th { color: var(--muted); font-weight: 600; font-size: 12px; }
+.st-tot th, .st-tot td { font-weight: 700; border-bottom: 0; }
+.st-wrap { overflow-x: auto; }
+.st-days td:nth-child(2), .st-days td:nth-child(5), .st-days td:last-child { min-width: 130px; }
+.st-days tr.st-today th, .st-days tr.st-today td { background: var(--m-bg); }
+.st-pre { text-align: center; }
+.st-bar { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.st-bar i { display: block; height: 8px; border-radius: 4px; min-width: 2px; max-width: 90px; flex: 0 0 auto; }
+.st-bar i.g { background: var(--accent); }
+.st-bar i.o { background: #2e9d5b; }
+.st-bar i.a { background: var(--muted); opacity: 0.5; }
+.st-bar b { font-weight: 600; min-width: 2.5em; }

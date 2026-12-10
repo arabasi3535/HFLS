@@ -48,7 +48,18 @@ module.exports = async (req, res) => {
     const key = `hfls:rl:gov:${ip}:${hour}`;
     if (await tooMany(key, 10)) return res.status(429).json({ ok: false, error: "시도 횟수 초과 — 1시간 뒤 다시 시도하십시오." });
     const pw = clip(b.gov, 40);
-    if (await pwOk(pw)) return res.status(200).json({ ok: true, token: tokenOf(pw) });
+    if (await pwOk(pw)) {
+      // (v2.64.0) 공무원용 로그인 성공 수(관리자 › 방문 통계)
+      if (configured()) {
+        const lk = `hfls:ed:gov:login:${todayKST()}`;
+        try {
+          await pipeline([["INCR", lk], ["EXPIRE", lk, 400 * 86400]]);
+        } catch (e) {
+          /* 통계 실패는 무시 */
+        }
+      }
+      return res.status(200).json({ ok: true, token: tokenOf(pw) });
+    }
     await bump(key);
     return res.status(200).json({ ok: false });
   }

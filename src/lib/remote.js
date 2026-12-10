@@ -1,4 +1,5 @@
 // 서버(Vercel 함수) 호출 — 저장소 미설정·로컬 실행 시 조용히 실패
+import { IS_PUBLIC } from "./edition";
 const json = async (r) => {
   let body = null;
   try {
@@ -19,11 +20,23 @@ export async function loadStats() {
     /* 저장 불가 환경 */
   }
   try {
-    const r = await json(await fetch("/api/stats", { method: first ? "POST" : "GET" }));
+    const r = await json(await fetch(first ? `/api/stats?ed=${IS_PUBLIC ? "open" : "gov"}` : "/api/stats", { method: first ? "POST" : "GET" }));
     if (!r.ok || !r.body || !r.body.configured) return null;
     return r.body;
   } catch (e) {
     return null;
+  }
+}
+
+/** (v2.64.0) 관리자 — 판별 방문 통계(최근 days일) */
+export async function loadStatsDetail(pw, days = 30) {
+  try {
+    const r = await json(await fetch(`/api/stats?op=detail&days=${days}`, { headers: { "x-admin-pw": pw } }));
+    if (r.ok && r.body) return { ok: true, ...r.body };
+    if (r.status === 503) return { error: "저장소(Upstash Redis)가 연결되지 않았습니다." };
+    return { error: (r.body && r.body.error) || `오류 ${r.status}` };
+  } catch (e) {
+    return { error: "서버에 연결할 수 없습니다." };
   }
 }
 

@@ -31,6 +31,7 @@ const EtcTab = lazy(() => import("./components/EtcTab"));
 const BldRegTab = lazy(() => import("./components/BldRegTab")); // (v2.56.0) 건축물대장 조회 → 기존 건축물 입력
 const FireCityGame = lazy(() => import("./components/MiniGame/FireCityGame"));
 const PermitDrop = lazy(() => import("./components/PermitDrop")); // (v2.63.0) 신축 › 허가서 PDF로 채우기
+const StatsAdminTab = lazy(() => import("./components/StatsAdminTab")); // (v2.64.0) 관리자 › 방문 통계(공무원용·일반용)
 const GovAdminTab = lazy(() => import("./components/GovAdminTab")); // (v2.61.0) 공무원용 비밀번호·사용 신청
 
 // 관리자 비밀번호
@@ -60,6 +61,8 @@ const restore = (k) => {
   const v = load(k, null);
   return v ? { ...EMPTY, ...v, f: v.f || {}, floors: v.floors || [] } : EMPTY;
 };
+
+const ADMIN_TABS = ["laws", "rules", "reports", "govadm", "stats"]; // 관리자 전용 탭
 
 /** 한국 시간 기준 오늘 'YYYY-MM-DD' */
 function todayKST() {
@@ -256,7 +259,7 @@ export default function App() {
     if (adminMode) {
       setAdminMode(false);
       setAdminPw("");
-      if (tab === "rules" || tab === "reports" || tab === "laws" || tab === "govadm") setTab("new");
+      if (ADMIN_TABS.includes(tab)) setTab("new");
       return;
     }
     const pw = window.prompt("관리자 비밀번호");
@@ -292,7 +295,8 @@ export default function App() {
       ["laws", "주요법령"],
       ["rules", "규칙·검증"],
       ["reports", "오류 신고함"],
-      ["govadm", "사용 신청"]
+      ["govadm", "사용 신청"],
+      ["stats", "방문 통계"]
     );
 
   if (!entered) return <GovGate version={BUILD.version} onEnter={() => setEntered(true)} />;
@@ -339,7 +343,7 @@ export default function App() {
         </div>
         <nav className="tabs">
           {tabs.map(([k, l]) => (
-            <button key={k} className={`${tab === k ? "on" : ""} ${k === "rules" || k === "reports" || k === "laws" || k === "govadm" ? "adm" : ""}`} onClick={() => setTab(k)}>
+            <button key={k} className={`${tab === k ? "on" : ""} ${ADMIN_TABS.includes(k) ? "adm" : ""}`} onClick={() => setTab(k)}>
               {l}
             </button>
           ))}
@@ -493,6 +497,7 @@ export default function App() {
           {adminMode && tab === "laws" && <KeyLawsTab />}
           {adminMode && tab === "rules" && <RulesTab adminMode={adminMode} overrides={overrides} setOverrides={setOverrides} />}
           {adminMode && tab === "govadm" && <GovAdminTab adminPw={adminPw} />}
+          {adminMode && tab === "stats" && <StatsAdminTab adminPw={adminPw} />}
           {adminMode && tab === "reports" && (
             <ReportsTab
               adminPw={adminPw}
