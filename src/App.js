@@ -30,6 +30,7 @@ const ProfileModal = lazy(() => import("./components/Profile"));
 const EtcTab = lazy(() => import("./components/EtcTab"));
 const BldRegTab = lazy(() => import("./components/BldRegTab")); // (v2.56.0) 건축물대장 조회 → 기존 건축물 입력
 const FireCityGame = lazy(() => import("./components/MiniGame/FireCityGame"));
+const PermitDrop = lazy(() => import("./components/PermitDrop")); // (v2.63.0) 신축 › 허가서 PDF로 채우기
 const GovAdminTab = lazy(() => import("./components/GovAdminTab")); // (v2.61.0) 공무원용 비밀번호·사용 신청
 
 // 관리자 비밀번호
@@ -386,6 +387,11 @@ export default function App() {
                   return `「${file.name}」을 불러왔습니다.` + (warn.length ? ` 확인할 점: ${warn.join(" / ")}` : "");
                 }}
               />
+              {mode === "new" && (
+                <Suspense fallback={null}>
+                  <PermitDrop hasInput={!!inputs.new.use} onApply={(input) => setInputs((p) => ({ ...p, new: { ...EMPTY, ...input, f: input.f || {}, floors: input.floors || [] } }))} />
+                </Suspense>
+              )}
               <Wizard key={mode} mode={mode} input={inputs[mode]} setInput={setInput} onReset={reset} onTool={openTool} errors={dateErr ? { date: dateErr.replace(/^건축허가일\(|\)$/g, "") } : {}} />
             </aside>
             <section id="result-top" className="results">
