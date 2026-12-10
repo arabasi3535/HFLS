@@ -216,14 +216,28 @@ async function search(q, efYd, sort, page) {
   const ls = j.LawSearch || {};
   return { list: arr(ls.law), total: +ls.totalCnt || 0 };
 }
+/**
+ * (v2.63.1) 먼저 공포돼 나중에 시행되는 판 — 예: 제35151호(2024.12.31. 공포, 2027.1.1. 시행)는 법제처 본문이 공포 당시 그대로라
+ *  그 뒤 공포된 개정(2025.11.25. 별표4 등)이 빠져 있음. 기준일까지 시행된 판 중 더 늦게 공포된 판이 있으면:
+ *  · 그중 일부·전부개정(타법개정 외)이 있으면 → 가장 늦게 공포된 판 본문을 쓰고 건너뛴 판(skipped)을 알림
+ *  · 타법개정뿐이면 → 원래 판을 쓰되 빠졌을 수 있는 판(stalePossible)을 알림
+ */
+function preferFresh(cands, best) {
+  if (!best || !best.pub) return best;
+  const newer = cands.filter((h) => h.pub && h.pub > best.pub);
+  if (!newer.length) return best;
+  const fresh = newer.reduce((f, h) => (!f || h.pub > f.pub || (h.pub === f.pub && later_(h, f)) ? h : f), null);
+  return newer.some((h) => !/타법/.test(h.why || "")) ? { ...fresh, skipped: best } : { ...best, stalePossible: fresh };
+}
 /** 기준일에 시행 중이던 판(efdes) 또는 기준일 다음 판(efasc) */
 async function findOne(famId, kind, efYd, dir) {
   const hv = await histVersions(famId, kind);
   if (hv) {
     const [a, b] = efYd.split("~");
+    const cands = hv.filter((v) => v.eff >= a && v.eff <= b);
     let best = null;
-    for (const h of hv.filter((v) => v.eff >= a && v.eff <= b)) if (!best || (dir === "prev" ? later_(h, best) : later_(best, h))) best = h;
-    if (best || hv.length > 1) return best; // 연혁이 여러 판이면 믿고, 1판뿐이면 eflaw로도 찾아봄
+    for (const h of cands) if (!best || (dir === "prev" ? later_(h, best) : later_(best, h))) best = h;
+    if (best || hv.length > 1) return dir === "prev" ? preferFresh(cands, best) : best; // 연혁이 여러 판이면 믿고, 1판뿐이면 eflaw로도 찾아봄
   }
   // 계열의 검색어별로 동시에 조회(응답 시간 단축)
   const found = await Promise.all(
@@ -239,7 +253,20 @@ async function findOne(famId, kind, efYd, dir) {
   );
   let best = null;
   for (const h of found.flat()) if (!best || (dir === "prev" ? later_(h, best) : later_(best, h))) best = h;
-  return best;
+  return dir === "prev" ? preferFresh(found.flat(), best) : best;
+}
+/** (v2.63.1) 판 선택 주의 문구 */
+function verNotes(ver) {
+  const out = [];
+  if (ver && ver.skipped) {
+    const s = ver.skipped;
+    out.push(`기준일 시행 판으로 잡히는 ${verLine(s)}은 법제처 본문이 ${dash(s.pub)} 공포 당시 그대로라 그 뒤 개정이 빠져 있어, 가장 늦게 공포된 이 판 본문을 보여 줍니다. ${dash(s.eff)} 시행분은 법제처 원문으로 따로 확인하십시오: ${lawLink(s)}`);
+  }
+  if (ver && ver.stalePossible) {
+    const s = ver.stalePossible;
+    out.push(`이 판 본문은 ${dash(ver.pub)} 공포 당시 그대로라, 그 뒤 공포된 ${verLine(s)}의 내용이 빠져 있을 수 있습니다 — 법제처 원문으로 확인하십시오.`);
+  }
+  return out;
 }
 async function listAll(famId, kind) {
   const out = new Map();
@@ -368,6 +395,7 @@ function render(out, format) {
   L.push(`[기준일] ${dash(out.date)}에 시행 중이던 판`, `[법령] ${verLine(out.ver)}`);
   L.push(`[이 판의 적용 기간] ${dash(out.ver.eff)} ~ ${out.next ? `${dash(out.next.eff)} 전날 (다음 판: ${out.next.name}, ${dash(out.next.eff)} 시행)` : "현재(또는 이후 판 없음)"}`);
   L.push(`[법제처 원문] ${lawLink(out.ver)}`);
+  for (const n of verNotes(out.ver)) L.push(`[주의] ${n}`);
   if (out.art) L.push("", `■ ${out.art.label}`, out.art.text);
   else if (out.byl) {
     L.push("", `■ 별표 ${noLabel(out.byl.k)} ${out.byl.title}`);
@@ -603,7 +631,7 @@ module.exports = async (req, res) => {
     }
     const nextFrom = toYmd(new Date(Date.UTC(+date.slice(0, 4), +date.slice(4, 6) - 1, +date.slice(6) + 1)).toISOString());
     const [nx, d] = await Promise.all([findOne(fam, kind, `${nextFrom}~99991231`, "next"), loadDoc(ver.mst, ver.eff)]);
-    const out = { ok: true, fam, kind, date, ver, next: nx, link: lawLink(ver) };
+    const out = { ok: true, fam, kind, date, ver, next: nx, link: lawLink(ver), warn: verNotes(ver) };
     if (qy.jo) {
       const k = normNo(qy.jo);
       const art = d.arts.find((a) => !a.head && a.k === k);
@@ -625,4 +653,4 @@ module.exports = async (req, res) => {
     return fail(502, `법제처 응답을 받지 못했습니다(${e.message}).`, e.keys ? { keys: e.keys } : undefined);
   }
 };
-module.exports._t = { parseHistHtml, matches, toYmd, normNo, parseLaw, render, snippets, absLink, usageText, shapeOf, FAMS, fsc, ADMS, pickAdmRow, pickAdmCur };
+module.exports._t = { preferFresh, verNotes, parseHistHtml, matches, toYmd, normNo, parseLaw, render, snippets, absLink, usageText, shapeOf, FAMS, fsc, ADMS, pickAdmRow, pickAdmCur };

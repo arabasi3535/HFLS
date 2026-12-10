@@ -23,6 +23,7 @@ describe("api/auth — 공무원용", () => {
     process.env.KV_REST_API_TOKEN = "T";
     process.env.ADMIN_PW = "admin!";
     process.env.BLD_KEY = "K";
+    process.env.GOV_PW = "TEST-PW-1"; // (v2.63.1) 처음 비밀번호는 환경변수
     global.fetch = jest.fn(fakeRedis);
     jest.resetModules();
     api = require("../../api/auth.js");
@@ -38,17 +39,17 @@ describe("api/auth — 공무원용", () => {
     return res;
   };
 
-  test("처음 비밀번호 LJH3535 → 확인값, 관리자가 바꾸면 예전 비밀번호·확인값은 무효", async () => {
+  test("처음 비밀번호(GOV_PW) TEST-PW-1 → 확인값, 관리자가 바꾸면 예전 비밀번호·확인값은 무효", async () => {
     const gov = require("../../api/_gov.js");
-    const a = await call("POST", { gov: "LJH3535" });
-    expect(a.j).toEqual({ ok: true, token: gov.tokenOf("LJH3535") });
+    const a = await call("POST", { gov: "TEST-PW-1" });
+    expect(a.j).toEqual({ ok: true, token: gov.tokenOf("TEST-PW-1") });
     expect((await call("POST", { gov: "틀림" })).j.ok).toBe(false);
     expect((await call("POST", { setGov: "NEW1234" })).code).toBe(401); // 관리자 아님
     const s = await call("POST", { setGov: "NEW1234" }, {}, { "x-admin-pw": "admin!" });
     expect(s.j).toMatchObject({ ok: true, pw: "NEW1234", token: gov.tokenOf("NEW1234") });
-    expect((await call("POST", { gov: "LJH3535" })).j.ok).toBe(false);
+    expect((await call("POST", { gov: "TEST-PW-1" })).j.ok).toBe(false);
     expect((await call("POST", { gov: "NEW1234" })).j.ok).toBe(true);
-    expect(await gov.tokenOk(gov.tokenOf("LJH3535"))).toBe(false);
+    expect(await gov.tokenOk(gov.tokenOf("TEST-PW-1"))).toBe(false);
     expect(await gov.tokenOk(gov.tokenOf("NEW1234"))).toBe(true);
     expect((await call("POST", { setGov: "a b" }, {}, { "x-admin-pw": "admin!" })).code).toBe(400);
   });
@@ -58,7 +59,7 @@ describe("api/auth — 공무원용", () => {
     expect((await call("POST", { apply: { name: "가나소방서 홍길동", phone: "010-1234-5678", msg: "예방 업무", agree: true } })).j.ok).toBe(true);
     expect((await call("GET", undefined, { op: "gov" })).code).toBe(401);
     const l = await call("GET", undefined, { op: "gov" }, { "x-admin-pw": "admin!" });
-    expect(l.j.pw).toBe("LJH3535");
+    expect(l.j.pw).toBe("TEST-PW-1");
     expect(l.j.items).toEqual([expect.objectContaining({ name: "가나소방서 홍길동", phone: "010-1234-5678", msg: "예방 업무" })]);
     expect(l.j.usage).toHaveLength(7);
     const d = await call("DELETE", undefined, { id: l.j.items[0].id }, { "x-admin-pw": "admin!" });
@@ -67,14 +68,14 @@ describe("api/auth — 공무원용", () => {
   });
   test("공무원용 비밀번호 무작위 대입 — 1시간 10회 실패면 차단", async () => {
     for (let i = 0; i < 10; i += 1) await call("POST", { gov: `x${i}` });
-    const r = await call("POST", { gov: "LJH3535" });
+    const r = await call("POST", { gov: "TEST-PW-1" });
     expect(r.code).toBe(429);
   });
   test("저장소를 못 읽으면(한도 초과·장애) 처음 비밀번호로 로그인되지 않음", async () => {
     global.fetch = jest.fn(async () => ({ ok: false, status: 429, json: async () => ({ error: "max requests limit exceeded" }) }));
     const gov = require("../../api/_gov.js");
-    expect(await gov.pwOk("LJH3535")).toBe(false);
-    expect(await gov.tokenOk(gov.tokenOf("LJH3535"))).toBe(false);
+    expect(await gov.pwOk("TEST-PW-1")).toBe(false);
+    expect(await gov.tokenOk(gov.tokenOf("TEST-PW-1"))).toBe(false);
   });
   test("관리자 로그인(기존) 유지", async () => {
     expect((await call("POST", { pw: "admin!" })).j.ok).toBe(true);

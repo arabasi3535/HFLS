@@ -1254,6 +1254,8 @@ button.foot-author { font: inherit; font-weight: 600; color: var(--ink2); backgr
 .lh-seg button:disabled { opacity: 0.4; cursor: not-allowed; }
 .lh-mode button.on { background: var(--accent); }
 .lh-note { color: var(--ink2); font-size: 12.5px; }
+.lh-warn { color: #8a5a00; font-size: 12.5px; background: #fff8e6; border-radius: 6px; padding: 4px 8px; margin-top: 4px; }
+@media (prefers-color-scheme: dark) { .lh-warn { color: #f0d48a; background: rgba(255, 200, 80, 0.1); } }
 .lh-err .lh-hint { margin-left: 8px; }
 .lh-toc h5 small { font-weight: 400; }
 .lh-filelist li a { display: block; font-size: 13px; padding: 4px 6px; color: var(--accent); word-break: break-all; }

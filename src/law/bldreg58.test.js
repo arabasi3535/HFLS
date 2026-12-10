@@ -118,7 +118,8 @@ describe("api/bld — v2.58.0", () => {
   const call = async (query) => {
     const res = { code: 200, body: "", headers: {}, status(c) { this.code = c; return this; }, send(b) { this.body = b; return this; }, setHeader(k, v) { this.headers[k] = v; } };
     // (v2.61.0) 공무원용 확인값 — 저장소가 없으면 처음 비밀번호
-    const k = require("../../api/_gov.js").tokenOf("LJH3535");
+    process.env.GOV_PW = "TEST-PW-1"; // (v2.63.1) 저장소가 없으면 환경변수 GOV_PW
+    const k = require("../../api/_gov.js").tokenOf("TEST-PW-1");
     await api({ method: "GET", query: { k, ...query }, headers: { "x-forwarded-for": "1.1.1.2" } }, res);
     return { code: res.code, j: JSON.parse(res.body), headers: res.headers };
   };

@@ -969,13 +969,13 @@ export const CRITERIA = [
   },
   {
     id: "res-scba", fac: "rescue", from: D.B12, to: INF, cert: "M", src: "manual,hist24,cur4", cur: "3)",
-    text: "공기호흡기: 영화상영관(수용 100명 이상), 대규모점포, 지하역사, 지하상가 — 2012.2.5.~2014.10.7.은 네 용도 모두 수용인원 100명 이상 요건", scope: "해당 시설",
+    text: "공기호흡기: 수용인원 100명 이상인 영화상영관, 대규모점포, 지하역사, 지하상가 (수용인원 요건은 영화상영관만) — 2012.2.5.~2014.10.7.은 네 용도 모두 수용인원 100명 이상 요건(연혁자료)", scope: "해당 시설",
     when: (c) => {
       if (c.g("cinema")) return ge(c.x.occ, 100);
       if (!c.g("bigstore", "station", "ugmall")) return F;
       return c.d < D.U14b ? ge(c.x.occ, 100) : T;
     },
-    basis: (c) => `${c.u.name}, 수용인원 ${fmt(c.x.occ)}명`,
+    basis: (c) => `${c.u.name}${c.g("cinema") || c.d < D.U14b ? `, 수용인원 ${fmt(c.x.occ)}명` : ""}`,
   },
   {
     id: "res-co2", fac: "rescue", from: D.B12, to: INF, cert: "V", src: "eflaw,use24,hist24,cur4", cur: "3)마)",
@@ -1033,9 +1033,10 @@ export const CRITERIA = [
   },
   {
     id: "pl-1", fac: "plight", from: D.A, to: INF, cert: "V", src: "manual,hist24,s1,s2,cur4", cur: "1)·2)",
-    text: "숙박시설, 수용인원 100명 이상의 영화상영관·대규모점포(백화점 등)·지하역사·지하상가 (수용인원 요건은 숙박시설 외 전체에 적용)", scope: "해당 시설",
-    when: (c) => or(c.g("lodging"), c.g("cinema", "bigstore", "station", "ugmall") ? ge(c.x.occ, 100) : F),
-    basis: (c) => `${c.u.name}${c.g("lodging") ? "" : `, 수용인원 ${fmt(c.x.occ)}명`}`,
+    // (v2.63.1) 「수용인원 100명 이상」은 영화상영관에만 걸림 — 대규모점포·지하역사·지하상가는 규모 무관(공기호흡기 3)과 같은 구조)
+    text: "숙박시설, 수용인원 100명 이상의 영화상영관, 판매시설 중 대규모점포, 철도 및 도시철도 시설 중 지하역사, 지하상가 (수용인원 요건은 영화상영관만)", scope: "해당 시설",
+    when: (c) => (c.g("lodging", "bigstore", "station", "ugmall") ? T : c.g("cinema") ? ge(c.x.occ, 100) : F),
+    basis: (c) => `${c.u.name}${c.g("cinema") ? `, 수용인원 ${fmt(c.x.occ)}명` : ""}`,
   },
 
   // ───────────────────────── 상수도소화용수설비 ─────────────────────────

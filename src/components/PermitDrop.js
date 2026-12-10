@@ -10,7 +10,8 @@ const fmt = (n) => (n == null ? "-" : Number(n).toLocaleString("ko-KR", { maximu
 async function readPdf(file) {
   const pdfjs = await import("pdfjs-dist/build/pdf");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.js";
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  // (v2.63.1) isEvalSupported:false — 악성 PDF 글꼴로 스크립트를 실행하는 pdf.js 취약점(GHSA-wgrm-67xf-hhpq) 차단, 글자만 읽으므로 글꼴 렌더링 불필요
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, disableFontFace: true, useSystemFonts: false }).promise;
   const pages = [];
   for (let i = 1; i <= doc.numPages; i++) pages.push(rowsOf((await (await doc.getPage(i)).getTextContent()).items));
   doc.destroy();

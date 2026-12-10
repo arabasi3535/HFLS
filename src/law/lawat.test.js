@@ -209,3 +209,23 @@ test("연혁 목록으로 옛 기준일 판 찾기, 연혁 목록이 비면 efla
   j = await J({ fam: "fire", kind: "dec", date: "2012-03-01", jo: "1" });
   expect(j.ver).toMatchObject({ mst: "2002", eff: "20120205" });
 });
+
+test("(v2.63.1) 먼저 공포돼 나중에 시행되는 판 — 늦게 공포된 일부개정이 있으면 그 판 본문, 타법개정뿐이면 주의만", () => {
+  const { preferFresh, verNotes } = require("../../api/lawat.js")._t;
+  const v = (mst, eff, pub, why) => ({ name: "소방시설 설치 및 관리에 관한 법률 시행령", kind: "대통령령", no: mst, mst, eff, pub, why });
+  const old27 = v("35151", "20270101", "20241231", "일부개정");
+  const may = v("35860", "20260301", "20251125", "일부개정");
+  const oct = v("36728", "20261002", "20260929", "타법개정");
+  const r = preferFresh([old27, may, oct], old27);
+  expect(r.mst).toBe("36728");
+  expect(r.skipped.mst).toBe("35151");
+  expect(verNotes(r)[0]).toMatch(/2027-01-01 시행분은 법제처 원문으로 따로 확인/);
+  // 타법개정만 뒤에 있으면 원래 판 + 주의
+  const a = v("26370", "20151001", "20150630", "일부개정");
+  const b = v("26438", "20150729", "20150724", "타법개정");
+  const r2 = preferFresh([a, b], a);
+  expect(r2.mst).toBe("26370");
+  expect(r2.stalePossible.mst).toBe("26438");
+  // 보통의 경우(가장 늦게 시행 = 가장 늦게 공포)는 그대로
+  expect(preferFresh([may, oct], oct)).toBe(oct);
+});

@@ -260,6 +260,9 @@ export default function LawHistTab() {
             적용 기간: <b>{dash(ver.eff)} ~ {res.next ? dash(prevDay(res.next.eff)) : "현재"}</b>
             {res.next && <span className="lh-sub"> (다음 판 {dash(res.next.eff)} 시행{res.next.name !== ver.name ? ` — 「${res.next.name}」` : ""})</span>}
           </div>
+          {(res.warn || []).map((n, i) => (
+            <div key={`w${i}`} className="lh-ver-m lh-warn">⚠ {n}</div>
+          ))}
           {(res.notes || []).map((n, i) => (
             <div key={i} className="lh-ver-m lh-note">ⓘ {n}</div>
           ))}
