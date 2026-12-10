@@ -8,6 +8,7 @@ import LawTimelineTab from "./LawTimelineTab";
 import DefsTab from "./DefsTab";
 import { GuideTab, SiteTab, PracticeTab } from "./RefLinksTab";
 import FjTab from "./FjTab";
+import HazTab from "./HazTab";
 import { IS_PUBLIC } from "../lib/edition";
 
 // ============================================================
@@ -22,6 +23,7 @@ const SUBS = [
   ["terms", "용어 정의"],
   ["qa", "질의회신"],
   ["guide", "해설서·매뉴얼"],
+  ["haz", "위험물시설 기준"], // (v2.62.0) 위험물안전관리법 시행규칙 별표 4~16, 준용 문구 누르면 원문
   ["paper", "논문 자료"],
   ["site", "관련 사이트"],
   ["practice", "실무 자료"],
@@ -64,6 +66,7 @@ export default function EtcTab({ onGo }) {
       )}
       {sub === "qa" && <QaTab />}
       {sub === "guide" && <GuideTab />}
+      {sub === "haz" && <HazTab />}
       {sub === "paper" && <PaperTab />}
       {sub === "site" && <SiteTab />}
       {sub === "practice" && <PracticeTab />}
