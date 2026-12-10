@@ -614,7 +614,7 @@ select.w-big { font-size: 15px; padding: 11px 12px; font-weight: 600; }
 
 /* ===================== v2.11 — 관계인 작동점검 보고서 ===================== */
 .ir { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-@media (max-width: 1100px) { .ir { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .ir { grid-template-columns: minmax(0, 1fr); } } /* (v2.63.3) 1fr은 내용 최소 폭만큼 넓어져 휴대폰에서 가로 넘침 */
 .ir-form { display: flex; flex-direction: column; gap: 10px; }
 .ir-intro { font-size: 13px; color: var(--ink2); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 .ir-sec { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }

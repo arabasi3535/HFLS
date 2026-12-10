@@ -1,5 +1,5 @@
 // 업데이트 메모(머리말 버전 옆 한 줄): GET 조회(누구나) / POST 저장(관리자, 헤더 x-admin-pw)
-const { configured, pipeline, adminOk, adminSet } = require("./_redis");
+const { configured, pipeline, adminOk, adminSet, bodyOf } = require("./_redis");
 
 const KEY = "hfls:notice";
 const clip = (s, n) => String(s == null ? "" : s).replace(/[\r\n]+/g, " ").trim().slice(0, n);
@@ -15,7 +15,7 @@ module.exports = async (req, res) => {
     if (req.method === "POST") {
       if (!adminSet()) return res.status(403).json({ error: "Vercel 환경변수 ADMIN_PW가 설정되지 않아 저장할 수 없습니다." });
       if (!adminOk(req)) return res.status(401).json({ error: "관리자 비밀번호가 올바르지 않습니다." });
-      const b = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+      const b = bodyOf(req);
       const notice = {
         version: clip(b.version, 30),
         text: clip(b.text, 120),

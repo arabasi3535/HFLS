@@ -131,7 +131,9 @@ export function derive(b, u) {
   };
 
   const ugSum = bf > 0 ? sumR(ug) : 0;
-  const f12 = sumR(above.filter((f) => f.level === 1 || f.level === 2));
+  let f12 = sumR(above.filter((f) => f.level === 1 || f.level === 2));
+  // (v2.63.3) 지상 1·2층뿐인 건물은 층별 면적을 비워도 1·2층 합계 = 연면적 − 지하층 합계(지하층 합계를 알 때)
+  if (isRange(f12) && gf >= 1 && gf <= 2 && area !== null && typeof ugSum === "number" && above.every((f) => f.level <= 2)) f12 = Math.max(0, area - ugSum);
   const wlSum = sumR(wl);
   const ugWlSum = sumR(floors.filter((f) => (f.level < 0 && bf > 0) || f.windowless));
   const aboveSum = sumR(above);

@@ -6,7 +6,7 @@
 // 닉네임·비밀키는 난이도 공통(닉네임 변경 시 모든 난이도 기록에 반영). 초급은 기존 키(hfls:fc:*) 그대로 사용
 // 계급·도시 단계는 서버가 XP·인구로 다시 계산(클라이언트 값 불신)
 const crypto = require("crypto");
-const { configured, pipeline, clientIp, adminOk, adminSet } = require("./_redis");
+const { configured, pipeline, clientIp, adminOk, adminSet, bodyOf } = require("./_redis");
 
 const NICKS = "hfls:fc:nicks";
 const TOP_N = 50;
@@ -95,7 +95,7 @@ async function rebuildTop(lv) {
   return top;
 }
 
-const body = (req) => (typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {});
+const body = (req) => bodyOf(req);
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");

@@ -6,14 +6,18 @@
 //  · GET  ?op=gov              (관리자) 현재 비밀번호·사용 신청 목록·최근 공공데이터 호출 수
 //  · POST {setGov}             (관리자) 공무원용 비밀번호 변경 — 바꾸면 기존 로그인은 모두 다시 입력
 //  · DELETE ?id=               (관리자) 사용 신청 삭제(회신 후)
-const { configured, pipeline, clientIp, adminSet, adminOk, todayKST } = require("./_redis");
+const { configured, pipeline, clientIp, adminSet, adminOk, todayKST, sameText, bodyOf } = require("./_redis");
 const { tokenOf, currentPw, setPw, pwOk } = require("./_gov");
 
 const REQ = "hfls:gov:req";
 const KEEP_DAYS = 180; // 사용 신청 보관 최대 기간(회신 후 삭제가 원칙)
 const clip = (v, n) => String(v == null ? "" : v).slice(0, n).trim();
 
+// (v2.63.3) 저장소가 없거나 장애일 때도 시도 횟수 제한 — 이 서버 인스턴스 메모리로 대신 셈(완전하지 않지만 무제한은 막음)
+const memTry = new Map();
+const memN = (key) => (memTry.get(key) || 0);
 async function tooMany(key, max) {
+  if (memN(key) >= max) return true;
   if (!configured()) return false;
   try {
     const [n] = await pipeline([["GET", key]]);
@@ -23,6 +27,8 @@ async function tooMany(key, max) {
   }
 }
 async function bump(key) {
+  memTry.set(key, memN(key) + 1);
+  if (memTry.size > 5000) memTry.clear(); // 시간 단위 열쇠라 오래된 것은 비움
   if (!configured()) return;
   try {
     await pipeline([["INCR", key], ["EXPIRE", key, 3600]]);
@@ -35,7 +41,7 @@ module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const hour = new Date().toISOString().slice(0, 13);
   const ip = clientIp(req);
-  const b = req.method === "POST" ? (typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {}) : {};
+  const b = req.method === "POST" ? bodyOf(req) : {};
 
   // ---- 공무원용 로그인 ----
   if (req.method === "POST" && b.gov !== undefined) {
@@ -119,7 +125,7 @@ module.exports = async (req, res) => {
   // 무작위 대입 방지: IP당 1시간 10회 실패 시 차단 (저장소 연결 시)
   const key = `hfls:rl:auth:${ip}:${hour}`;
   if (await tooMany(key, 10)) return res.status(429).json({ ok: false, error: "시도 횟수 초과 — 1시간 뒤 다시 시도하십시오." });
-  const ok = String(b.pw || "") === process.env.ADMIN_PW;
+  const ok = sameText(String(b.pw || ""), process.env.ADMIN_PW);
   if (!ok) await bump(key);
   return res.status(200).json({ ok });
 };

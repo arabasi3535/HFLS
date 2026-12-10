@@ -1,5 +1,5 @@
 // 오류 신고: POST 접수(누구나) / GET 목록·DELETE 삭제(관리자, 헤더 x-admin-pw)
-const { configured, pipeline, todayKST, clientIp, adminOk, adminSet } = require("./_redis");
+const { configured, pipeline, todayKST, clientIp, adminOk, adminSet, bodyOf } = require("./_redis");
 
 const KEY = "hfls:reports";
 const MAX_KEEP = 2000;
@@ -11,7 +11,7 @@ module.exports = async (req, res) => {
   if (!configured()) return res.status(503).json({ configured: false });
   try {
     if (req.method === "POST") {
-      const b = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+      const b = bodyOf(req);
       const message = clip(b.message, 3000).trim();
       if (message.length < 5) return res.status(400).json({ error: "내용을 5자 이상 입력하십시오." });
       // 남용 방지: IP당 1시간 10건

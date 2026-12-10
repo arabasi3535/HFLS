@@ -334,7 +334,7 @@ export const CRITERIA = [
   },
   {
     id: "spk-corr", fac: "spk", from: D.B08, to: INF, cert: "V", src: "manual,reasons,s2,cur4", cur: "11)",
-    text: "교정시설(교도소·구치소 등 수용거실, 출입국 보호장소, 경찰서 유치장) (2008.8.16.; 출입국 보호시설이 임차건물에 있는 경우 제외 — 간이스프링클러설비)", scope: "해당 장소",
+    text: "교정시설(교도소·구치소 등 수용거실, 출입국 보호장소, 「경찰관 직무집행법」 제9조 유치장 — 2026.10.2.부터 「중대범죄수사청 조직 및 운영에 관한 법률」 제46조제1항 유치장 추가) (2008.8.16.; 출입국 보호시설이 임차건물에 있는 경우 제외 — 간이스프링클러설비)", scope: "해당 장소",
     when: (c) => c.g("correction") && !c.g("military") && !c.f.immigLeased, basis: (c) => c.u.name,
   },
   {

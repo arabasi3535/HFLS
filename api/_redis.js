@@ -30,10 +30,26 @@ function clientIp(req) {
   return xf || req.headers["x-real-ip"] || "unknown";
 }
 
+/** (v2.63.3) 같은 값인지 — 걸린 시간으로 비밀번호를 짐작하지 못하게(길이가 달라도 같은 시간) */
+const crypto = require("crypto");
+function sameText(a, b) {
+  const h = (v) => crypto.createHash("sha256").update(String(v == null ? "" : v)).digest();
+  return crypto.timingSafeEqual(h(a), h(b)) && String(a) === String(b);
+}
+/** (v2.63.3) POST 본문 — 잘못된 JSON이면 빈 값(서버 오류 500 대신 각 API의 입력 오류로) */
+function bodyOf(req) {
+  if (typeof req.body !== "string") return req.body || {};
+  try {
+    return JSON.parse(req.body || "{}") || {};
+  } catch (e) {
+    return {};
+  }
+}
+
 /** 관리자 비밀번호(서버 전용) — Vercel 환경변수 ADMIN_PW. 미설정이면 신고함 열람 불가 */
 const adminSet = () => !!process.env.ADMIN_PW;
 function adminOk(req) {
-  return adminSet() && (req.headers["x-admin-pw"] || "") === process.env.ADMIN_PW;
+  return adminSet() && sameText(req.headers["x-admin-pw"] || "", process.env.ADMIN_PW);
 }
 
-module.exports = { configured, pipeline, todayKST, clientIp, adminOk, adminSet };
+module.exports = { configured, pipeline, todayKST, clientIp, adminOk, adminSet, sameText, bodyOf };
