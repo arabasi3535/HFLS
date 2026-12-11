@@ -34,7 +34,7 @@ export function MarkCam({ onShot, onFile, onClose }) {
   const trackRef = useRef(null);
   const shotRef = useRef(null);
   const [state, setState] = useState({ live: false, err: "", note: "카메라를 여는 중…" });
-  const [zoom, setZoom] = useState({ hw: false, steps: [1, 2, 3], v: 2 }); // hw: 카메라 확대, 아니면 화면 확대
+  const [zoom, setZoom] = useState({ hw: false, steps: [1, 2, 3], v: 3 }); // hw: 카메라 확대, 아니면 화면 확대 · (v2.72.1) 처음 3배
 
   useEffect(() => {
     let stream = null;
@@ -63,7 +63,7 @@ export function MarkCam({ onShot, onFile, onClose }) {
             const lo = Math.max(cap.zoom.min, 1);
             const hi = Math.min(cap.zoom.max, 4);
             const steps = [1, 2, 3].map((x) => Math.min(hi, Math.max(lo, x))).filter((x, i, a) => a.indexOf(x) === i);
-            const def = steps.includes(Math.min(hi, 2)) ? Math.min(hi, 2) : steps[steps.length - 1];
+            const def = steps[steps.length - 1]; // (v2.72.1) 처음 3배(카메라가 3배까지 안 되면 가장 큰 배율)
             await tr.applyConstraints({ advanced: [{ zoom: def }] }).catch(() => {});
             setZoom({ hw: true, steps, v: (tr.getSettings && tr.getSettings().zoom) || def });
           }
