@@ -226,6 +226,7 @@ export default function KfiCheckTab() {
               ) : (
                 <>
                   기술원 누리집에 연결하지 못해({r.siteErr || "원인 모름"}) 공공데이터(승인정보·승인취소 정보)로 판정 · 받은 시각 {when(r.at)} · {statLine(r.stat)}
+                  {r.apiVariant ? ` · 요청 조합 ${r.apiVariant}` : ""}
                 </>
               )}{" "}
               <button type="button" className="linklike" onClick={() => run(true)} disabled={busy}>

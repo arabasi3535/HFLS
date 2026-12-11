@@ -132,3 +132,15 @@ test("승인번호 — 누리집 연결 실패 + 공공데이터에 없음 = 확
   const r = await kfi.check(fake, "K", "수소18-18", false, noSite);
   expect(r).toMatchObject({ status: "unknown", src: "api", siteErr: "연결 안 됨" });
 });
+test("공공데이터 — 요청변수 오류면 다른 조합(ServiceKey·검색 시작일 20020101·형식 지정 없음)으로 다시", async () => {
+  kfi._t.resetApi();
+  const ERR = "<OpenAPI_ServiceResponse><cmmMsgHeader><errMsg>SERVICE ERROR</errMsg><returnAuthMsg>INVALID_REQUEST_PARAMETER_ERROR</returnAuthMsg><returnReasonCode>10</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>";
+  const strict = (url) => {
+    const u = new URL(url);
+    if (!u.searchParams.get("ServiceKey") || u.searchParams.has("type") || u.searchParams.get("fromAprv") < "20020101") return Promise.resolve({ status: 200, text: ERR });
+    return fake(url);
+  };
+  const r = await kfi.check(strict, "K", "약 11-1", true, noSite);
+  expect(r.status).toBe("cancel");
+  expect(r.apiVariant).toBe(2);
+});

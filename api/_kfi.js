@@ -24,7 +24,6 @@ const KINDS = [
 ];
 const CLS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
 const TTL = 24 * 3600;
-const PER = 1000;
 const TIMEOUT = 12000;
 
 const s = (v) => (v == null ? "" : String(v).trim());
@@ -81,17 +80,54 @@ function parse(text) {
 
 const ymd8 = (d) => d.toISOString().slice(0, 10).replace(/-/g, "");
 
+// (v2.69.2) 실서버에서 모든 요청이 INVALID_REQUEST_PARAMETER_ERROR — 포털 명세(ServiceKey·검색 시작일 예 20020101·형식 JSON)에
+//  맞춘 여러 조합을 차례로 시도하고, 처음 되는 조합을 기억(출처 줄에 「조합 n」으로 표시)
+const ymdAgo = (years) => {
+  const d = new Date(Date.now() + 9 * 3600 * 1000);
+  d.setUTCFullYear(d.getUTCFullYear() - years);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return ymd8(d);
+};
+const VARIANTS = [
+  { key: "serviceKey", rows: 1000, from: () => "19700101", type: true },
+  { key: "ServiceKey", rows: 1000, from: () => "20020101", type: false },
+  { key: "ServiceKey", rows: 100, from: () => "20020101", type: false },
+  { key: "ServiceKey", rows: 100, from: () => ymdAgo(10), type: false },
+  { key: "ServiceKey", rows: 100, from: () => ymdAgo(1), type: false },
+];
+let apiV = -1;
+const apiVariant = () => apiV;
+const apiUrl = (v, key, svc, op, cls, page) => {
+  const V = VARIANTS[v];
+  const p = new URLSearchParams({ [V.key]: key, pageNo: String(page), numOfRows: String(V.rows), fromAprv: V.from(), toAprv: ymd8(new Date(Date.now() + 9 * 3600 * 1000)), gdsClCd: cls });
+  if (V.type) {
+    p.set("type", "json");
+    p.set("_type", "json");
+  }
+  return `${BASE}/${svc}/${op}?${p}`;
+};
 /** 한 오퍼레이션 · 한 분류코드의 모든 쪽 */
 async function fetchAll(getText, key, svc, op, cls) {
   const out = [];
-  const to = ymd8(new Date(Date.now() + 9 * 3600 * 1000));
-  for (let page = 1; page <= 20; page++) {
-    const p = new URLSearchParams({ serviceKey: key, pageNo: String(page), numOfRows: String(PER), fromAprv: "19700101", toAprv: to, gdsClCd: cls, type: "json", _type: "json" });
-    const r = await getText(`${BASE}/${svc}/${op}?${p}`, TIMEOUT);
-    if (r.status === 404) throw new Error("서비스 없음");
-    const { items, total } = parse(r.text);
-    out.push(...items);
-    if (!items.length || out.length >= total) break;
+  for (let page = 1; page <= 200; page++) {
+    const vs = apiV >= 0 ? [apiV] : VARIANTS.map((x, k) => k);
+    let got = null;
+    let last = null;
+    for (const v of vs) {
+      try {
+        const r = await getText(apiUrl(v, key, svc, op, cls, page), TIMEOUT);
+        if (r.status === 404) throw new Error("서비스 없음");
+        got = parse(r.text);
+        if (apiV < 0) apiV = v;
+        break;
+      } catch (e) {
+        last = e;
+        if (!/INVALID_REQUEST_PARAMETER/.test(e.message || "")) throw e;
+      }
+    }
+    if (!got) throw last;
+    out.push(...got.items);
+    if (!got.items.length || out.length >= got.total) break;
   }
   return out;
 }
@@ -254,7 +290,11 @@ async function siteGet(url) {
     const r = await fetch(url, { signal: ac.signal, headers: { "User-Agent": "Mozilla/5.0 (compatible; hfls.vercel.app)", Accept: "text/html,*/*", "Accept-Language": "ko-KR,ko" } });
     return { status: r.status, text: await r.text() };
   } catch (e) {
-    throw new Error(e.name === "AbortError" ? "시간 초과" : e.message || String(e));
+    if (e.name === "AbortError") throw new Error("시간 초과");
+    // (v2.69.2) 「fetch failed」만으로는 원인을 알 수 없어 속 원인(코드·내용)을 붙임 — 예: UND_ERR_CONNECT_TIMEOUT, ECONNRESET, UNABLE_TO_VERIFY_LEAF_SIGNATURE
+    const c = e && e.cause;
+    const detail = c ? [c.code, c.message].filter(Boolean).join(" ") : "";
+    throw new Error(detail ? `${e.message || "fetch failed"} — ${detail.slice(0, 160)}` : e.message || String(e));
   } finally {
     clearTimeout(tm);
   }
@@ -397,6 +437,7 @@ async function check(getText, key, raw, force, get = siteGet) {
     rtrcn: R,
     near,
     siteErr,
+    apiVariant: apiVariant() >= 0 ? apiVariant() + 1 : 0,
     idxErr,
     view: SITE_VIEW,
     at: m ? m.at : "",
@@ -404,4 +445,4 @@ async function check(getText, key, raw, force, get = siteGet) {
   };
 }
 
-module.exports = { check, mark, PURPOSE, ready, normNo, prefixOf, parse, parseSite, parseMarkList, parseMarkDetail, build, _t: { packA, packR, pool, sendChunks } };
+module.exports = { check, mark, PURPOSE, ready, normNo, prefixOf, parse, parseSite, parseMarkList, parseMarkDetail, build, _t: { packA, packR, pool, resetApi: () => (apiV = -1) } };
