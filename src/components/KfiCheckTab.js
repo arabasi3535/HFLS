@@ -246,7 +246,6 @@ export default function KfiCheckTab() {
             초기화
           </button>
         </form>
-        <div className="muted small kc-note">기술원은 합격표시 조회 때 조회목적과 날짜를 기록합니다. 결과의 제품명을 누르면 승인번호·검사일·종합판정이 나옵니다.</div>
         <Viewer url={mUrl} title="합격표시조회" onClose={() => setMUrl("")} />
       </div>
     </div>
