@@ -1,9 +1,9 @@
 // (v2.67.0) 기타 자료 › 소방용품 확인(공무원용)
 //  · 승인번호(명판) — 한국소방산업기술원 공공데이터(승인정보·승인취소 정보)로 이 화면에서 판정
-//  · 합격표시(제품마다 붙는 KC·방염 표시) — 공개 API가 없어 기술원 「합격표시조회」로 이동(영문·숫자 복사)
+//  · 합격표시(제품 하나하나에 붙는 KC·방염·KFI 표시) — 공개 API가 없어 기술원 「합격표시조회」 바로가기만
+//  (v2.67.1) 예시 그림: 한국소방산업기술원 「합격표시안내」·「형식승인」 안내 페이지 그림(public/kfi)
 import { useState } from "react";
 import { govToken, govLogout } from "../lib/gov";
-import { copyText } from "../lib/share";
 
 const KFI_APRV = "https://www.kfi.or.kr/portal/openDataCtfcnAprv/openDataCtfcnAprv/opnCtfcnAprv.do?menuNo=500362";
 const KFI_MARK = "https://www.kfi.or.kr/portal/openData/openData/opnPsmrk.do?menuNo=500336";
@@ -28,10 +28,10 @@ async function check(no, force) {
 
 function Item({ x, cancel }) {
   return (
-    <div className="kf-item">
-      <div className="kf-item-h">
+    <div className="kc-item">
+      <div className="kc-item-h">
         <b>{x.gds || "-"}</b>
-        <span className="kf-tag">{x.kind}</span>
+        <span className="kc-tag">{x.kind}</span>
         <span className="muted small">{x.cmpy}</span>
       </div>
       <div className="small">
@@ -43,8 +43,24 @@ function Item({ x, cancel }) {
           <>승인일 {dt(x.ymd)}</>
         )}
       </div>
-      {x.fom && <div className="small muted kf-fom">{x.fom}</div>}
+      {x.fom && <div className="small muted kc-fom">{x.fom}</div>}
     </div>
+  );
+}
+
+function Examples({ items }) {
+  return (
+    <>
+      <div className="kc-ex">
+        {items.map((x) => (
+          <figure key={x.src}>
+            <img src={x.src} alt={x.cap} loading="lazy" />
+            <figcaption>{x.cap}</figcaption>
+          </figure>
+        ))}
+      </div>
+      <div className="kc-ex-src">그림 출처: 한국소방산업기술원 누리집</div>
+    </>
   );
 }
 
@@ -52,9 +68,6 @@ export default function KfiCheckTab() {
   const [no, setNo] = useState("");
   const [busy, setBusy] = useState(false);
   const [r, setR] = useState(null);
-  const [en, setEn] = useState("");
-  const [nu, setNu] = useState("");
-  const [copied, setCopied] = useState("");
 
   const run = async (force) => {
     if (!no.trim() && !force) return;
@@ -63,35 +76,29 @@ export default function KfiCheckTab() {
     setR(await check(no.trim(), force));
     setBusy(false);
   };
-  const cp = async (k, v) => {
-    if (!v) return;
-    if (await copyText(v)) {
-      setCopied(k);
-      setTimeout(() => setCopied(""), 1500);
-    }
-  };
   const statLine = (st) =>
     Object.entries(st || {})
       .map(([k, v]) => `${k} ${v.n.toLocaleString("ko-KR")}건${Object.keys(v.err || {}).length ? `(일부 실패: ${Object.keys(v.err)[0]})` : ""}`)
       .join(" · ");
 
   return (
-    <div className="info kf">
+    <div className="info kc">
       <div className="card prose">
         <div className="card-t">소방용품 확인</div>
-        <p className="muted small kf-lead">
+        <p className="muted small kc-lead">
           형식승인을 받지 않았거나 제품검사·합격표시가 없는 소방용품은 판매·진열·공사 사용 금지(소방시설법 제37조제6항) — 승인번호와 합격표시를 함께 확인합니다.
         </p>
       </div>
 
       <div className="card prose">
-        <div className="kf-h">
-          <span className="kf-no">1</span>
+        <div className="kc-h">
+          <span className="kc-no">1</span>
           <b>승인번호</b>
-          <span className="muted small">명판의 형식승인·성능인증 번호 — 이 화면에서 판정</span>
+          <span className="kc-sub">제품의 모델(형식) 하나</span>
         </div>
+        <Examples items={[{ src: "/kfi/model-extinguisher.png", cap: "같은 모델은 같은 번호(명판)" }]} />
         <form
-          className="kf-row"
+          className="kc-row"
           onSubmit={(e) => {
             e.preventDefault();
             run(false);
@@ -105,10 +112,10 @@ export default function KfiCheckTab() {
         {busy && <div className="muted small">처음 한 번(하루 1회)은 기술원 자료 전체를 받느라 30초쯤 걸릴 수 있습니다.</div>}
         {r && !r.ok && <div className="w-err">{r.error}</div>}
         {r && r.ok && (
-          <div className={`kf-res kf-${r.status}`}>
+          <div className={`kc-res kc-${r.status}`}>
             {r.status === "ok" && (
               <>
-                <div className="kf-verdict">✅ 승인 유효 — {r.no}</div>
+                <div className="kc-verdict">✅ 승인 유효 — {r.no}</div>
                 {r.aprv.map((x, i) => (
                   <Item key={i} x={x} />
                 ))}
@@ -116,7 +123,7 @@ export default function KfiCheckTab() {
             )}
             {r.status === "cancel" && (
               <>
-                <div className="kf-verdict">⛔ 승인 취소 — {r.no}</div>
+                <div className="kc-verdict">⛔ 승인 취소 — {r.no}</div>
                 {r.rtrcn.map((x, i) => (
                   <Item key={i} x={x} cancel />
                 ))}
@@ -125,17 +132,17 @@ export default function KfiCheckTab() {
             )}
             {r.status === "none" && (
               <>
-                <div className="kf-verdict">❓ 기술원 공개 자료에 없음 — {r.no || "(빈 번호)"}</div>
+                <div className="kc-verdict">❓ 기술원 공개 자료에 없음 — {r.no || "(빈 번호)"}</div>
                 <div className="small">
                   번호 표기(한글·줄표)를 다시 확인하십시오.
                   {r.near && r.near.length > 0 && <> 비슷한 번호: {r.near.join(", ")}</>}
                 </div>
-                <a className="btn small kf-go" href={KFI_APRV} target="_blank" rel="noreferrer">
+                <a className="btn small kc-go" href={KFI_APRV} target="_blank" rel="noreferrer">
                   기술원 승인번호조회에서 확인 ↗
                 </a>
               </>
             )}
-            <div className="muted small kf-src">
+            <div className="muted small kc-src">
               한국소방산업기술원 공공데이터(소방용품 승인정보·승인취소 정보) · 받은 시각 {when(r.at)} · {statLine(r.stat)}{" "}
               <button type="button" className="linklike" onClick={() => run(true)} disabled={busy}>
                 지금 다시 받기
@@ -146,37 +153,22 @@ export default function KfiCheckTab() {
       </div>
 
       <div className="card prose">
-        <div className="kf-h">
-          <span className="kf-no">2</span>
+        <div className="kc-h">
+          <span className="kc-no">2</span>
           <b>합격표시</b>
-          <span className="muted small">제품마다 붙는 KC·방염 표시 — 공개 API가 없어 기술원 누리집에서 조회</span>
+          <span className="kc-sub">그 모델로 만든 제품 하나하나</span>
         </div>
-        <div className="kf-row kf-mark">
-          <label>
-            영문
-            <input value={en} onChange={(e) => setEn(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ""))} placeholder="예: BAAA" maxLength={12} />
-          </label>
-          <label>
-            숫자
-            <input value={nu} onChange={(e) => setNu(e.target.value.replace(/\D/g, ""))} placeholder="예: 00000" inputMode="numeric" maxLength={10} />
-          </label>
-        </div>
-        <div className="kf-acts">
-          <button type="button" className="btn small" onClick={() => cp("en", en)} disabled={!en}>
-            {copied === "en" ? "복사됨" : "영문 복사"}
-          </button>
-          <button type="button" className="btn small" onClick={() => cp("nu", nu)} disabled={!nu}>
-            {copied === "nu" ? "복사됨" : "숫자 복사"}
-          </button>
-          <a className="btn small kf-go" href={KFI_MARK} target="_blank" rel="noreferrer">
-            기술원 합격표시조회 열기 ↗
-          </a>
-        </div>
-        <ol className="small muted kf-steps">
-          <li>영문·숫자를 기술원 화면의 칸에 나눠 붙여 넣기</li>
-          <li>조회목적(감리·소방검사·소비자·기타) 고르고 검색</li>
-          <li>종별·제조업체·형식이 실물·명판과 같은지 확인</li>
-        </ol>
+        <Examples
+          items={[
+            { src: "/kfi/mark-position.png", cap: "부착 위치 예(소화기 명판)" },
+            { src: "/kfi/mark-kc.png", cap: "형식승인 제품검사(KC)" },
+            { src: "/kfi/mark-flame.png", cap: "방염성능검사(KC 방염)" },
+            { src: "/kfi/mark-kfi.png", cap: "KFI인정 제품검사(KFI)" },
+          ]}
+        />
+        <a className="btn kc-go" href={KFI_MARK} target="_blank" rel="noreferrer">
+          기술원 합격표시조회 바로가기 ↗
+        </a>
       </div>
     </div>
   );
