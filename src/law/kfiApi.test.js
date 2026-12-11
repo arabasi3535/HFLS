@@ -72,7 +72,7 @@ test("승인 취소 · XML 응답 · 없음(비슷한 번호)", async () => {
   const x = await kfi.check(fake, "K", "성축19-3", false, noSite);
   expect(x).toMatchObject({ status: "ok", aprv: [{ kind: "성능인증", gds: "축광표지" }] });
   const n = await kfi.check(fake, "K", "소공20-17호", false, noSite);
-  expect(n.status).toBe("none");
+  expect(n.status).toBe("unknown"); // (v2.69.0) 누리집 연결 실패면 「없음」 대신 「확인 못 함」
   const n2 = await kfi.check(fake, "K", "소공2017", false, noSite);
   expect(n2.near).toContain("소공20-17");
 });
@@ -99,4 +99,36 @@ test("누리집 화면 해석", () => {
   const p = kfi.parseSite(page(SITE_ROWS, 5));
   expect(p.total).toBe(5);
   expect(p.items[0]).toMatchObject({ cmpy: "씨더블유소방산업(주)", gds: "소화기", no: "수소18-18-4", ymd: "2022-09-14" });
+});
+
+// (v2.69.0) 합격표시조회 — 실제 화면(2026. 12. 11.)과 같은 구조
+const LIST_HIT = `<h5>합격표시결과 목록</h5><div class="matrix purpose-tbl"><table><caption>합격표시조회 결과 목록</caption><thead><tr><th scope="col">종별</th><th scope="col">제조업체</th><th scope="col">형식 및 소재</th></tr></thead>
+<tbody>
+  <tr>
+    <td class="tc"><a href="javascript:openDataView('01020101','2422004','1','','','')">소화기</a></td>
+    <td class="tc"><a href="javascript:openDataView('01020101','2422004','1','','','')">씨더블유소방산업(주)</a></td>
+    <td class="tc"><a href="javascript:openDataView('01020101','2422004','1','','','')">분말(ABC) 3.3 ㎏ (N₂축압식, 철제)</a></td>
+  </tr>
+</tbody></table></div>`;
+const LIST_NONE = `<h5>합격표시결과 목록</h5><table><tbody><tr><td colspan="3" style="text-align:center">검색결과가 존재하지 않습니다.</td></tr></tbody></table>`;
+const DETAIL = `<table> <caption>합격표시번호 조회</caption> <tbody> <tr> <th scope="row" rowspan="4">제품정보</th> <th scope="row" class="th-2">종별</th> <td>소화기</td> </tr> <tr> <th scope="row" class="th-2">제조업체</th> <td>씨더블유소방산업(주)</td> </tr> <tr> <th scope="row" class="th-2">승인번호 및 승인일자</th> <td> 수소18-18&nbsp;&nbsp;/&nbsp;&nbsp;2018-06-14 </td> </tr> <tr> <th scope="row" class="th-2">형식명</th> <td>분말(ABC) 3.3 ㎏ (N₂축압식, 철제)</td> </tr> <tr> <th scope="row" rowspan="7">검사정보</th> <th class="th-2" scope="row">검사종류</th> <td>생산제품검사(형식)</td> </tr> <tr> <th scope="row" class="th-2">접수번호 및 접수일자</th> <td>2422004&nbsp;&nbsp;/&nbsp;&nbsp;2024.09.11</td> </tr> <tr> <th scope="row" class="th-2">검사자 및 검사일자</th> <td> 홍길동&nbsp;&nbsp;/&nbsp;&nbsp;2024.09.24 </td> </tr> <tr> <th scope="row" class="th-2">로트번호 또는 제조번호</th> <td>방염성능검사에한해 제조번호/로트번호가 출력됩니다.</td> </tr> <tr> <th scope="row" class="th-2">수량</th> <td>방염성능검사에한해 수량이 출력됩니다.</td> </tr> <tr> <th scope="row" class="th-2">종합판정</th> <td>합격</td> </tr> <tr> <th scope="row" class="th-2">합격번호</th> <td>방염성능검사에한해 합격번호가 출력됩니다.</td> </tr> </tbody> </table>`;
+test("합격표시조회 — 목록·상세(승인번호·검사), 검사자 이름은 빼고, 조회목적 전달", async () => {
+  const seen = [];
+  const get = (url) => {
+    const u = new URL(url);
+    seen.push(u);
+    if (u.pathname.endsWith("opnPsmrkDtl.do")) return Promise.resolve({ status: 200, text: DETAIL });
+    return Promise.resolve({ status: 200, text: u.searchParams.get("prfc") === "BEVH" && u.searchParams.get("psmrkNo") === "05047" ? LIST_HIT : LIST_NONE });
+  };
+  const r = await kfi.mark("be-vh", "05047", "009001", get);
+  expect(r).toMatchObject({ status: "ok", pf: "BE-VH", purpose: "감리" });
+  expect(r.items[0]).toMatchObject({ gds: "소화기", cmpy: "씨더블유소방산업(주)", aprvNo: "수소18-18", aprvYmd: "2018-06-14", inspKind: "생산제품검사(형식)", inspYmd: "2024-09-24", verdict: "합격", lot: "", passNo: "" });
+  expect(JSON.stringify(r)).not.toMatch(/홍길동/);
+  expect(seen[0].searchParams.get("checkPurpose")).toBe("009001");
+  expect(seen.find((u) => u.pathname.endsWith("opnPsmrkDtl.do")).searchParams.get("inspRcptNo")).toBe("2422004");
+  expect((await kfi.mark("ZZ", "1", "x", get)).status).toBe("none");
+});
+test("승인번호 — 누리집 연결 실패 + 공공데이터에 없음 = 확인 못 함", async () => {
+  const r = await kfi.check(fake, "K", "수소18-18", false, noSite);
+  expect(r).toMatchObject({ status: "unknown", src: "api", siteErr: "연결 안 됨" });
 });

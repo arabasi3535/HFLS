@@ -649,7 +649,8 @@ module.exports = async (req, res) => {
   if (op === "kfi") {
     if (!(await rateOk(req))) return send(429, { ok: false, error: "요청이 너무 많습니다. 10분 뒤 다시 시도하십시오." });
     try {
-      const r = await kfi.check(getText, bldKey(), s(qy.no).slice(0, 40), s(qy.force) === "1");
+      // (v2.69.0) 합격표시(mark=1) — 기술원 합격표시조회
+      const r = s(qy.mark) === "1" ? await kfi.mark(s(qy.pf), s(qy.pn), s(qy.pp)) : await kfi.check(getText, bldKey(), s(qy.no).slice(0, 40), s(qy.force) === "1");
       await flushCalls();
       return send(200, { ok: true, ...r });
     } catch (e) {

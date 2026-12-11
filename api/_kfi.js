@@ -10,6 +10,9 @@
 //  · 공공데이터 승인정보에 없는 번호(예: 수소18-18)가 있어 누리집을 먼저 봄 — 누리집에 연결하지 못할 때만 공공데이터 색인으로 대신
 //  · 승인 취소는 공공데이터 승인취소 정보(색인)로 함께 확인
 //  · 색인은 앞글자+연도(「수소18」)로 나눠 저장, 저장소 요청은 600KB 안팎으로 끊어 보냄(한 요청 크기 제한)
+// (v2.69.0) 합격표시 — 기술원 누리집 「합격표시조회」(합격번호 영문·숫자 + 조회목적)로 종별·제조업체·형식, 상세에서 승인번호·검사 정보
+//  · 기술원은 조회 기록(조회목적·일자)을 남김 → 조회목적은 사용자가 고름
+//  · 누리집 판정이 안 되고(연결 실패) 공공데이터에도 없으면 「없음」이 아니라 「확인 못 함」(unknown)
 // ============================================================
 const { configured, pipeline } = require("./_redis");
 
@@ -272,6 +275,79 @@ async function siteSearch(get, raw) {
   return { rows, total };
 }
 
+// ---------- 기술원 누리집 「합격표시조회」 ----------
+const MARK = "https://www.kfi.or.kr/portal/openData/openData";
+const PURPOSE = { "009001": "감리", "009002": "소방검사", "009003": "소비자", "009004": "기타" };
+/** 목록 → [{ gds, cmpy, fom, tic, rcpt, gb }] */
+function parseMarkList(html) {
+  const h = s(html);
+  const m = /합격표시결과 목록[\s\S]*?<tbody[^>]*>([\s\S]*?)<\/tbody>/.exec(h);
+  if (!m) throw new Error("누리집 화면 형식이 바뀌었습니다");
+  const out = [];
+  for (const tr of m[1].split(/<tr[\s>]/i).slice(1)) {
+    const td = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((x) => x[1]);
+    if (td.length < 3) continue;
+    const a = /openDataView\('([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'/.exec(tr) || [];
+    out.push({ gds: ent(td[0]), cmpy: ent(td[1]), fom: cut(ent(td[2]), 300), tic: s(a[1]), rcpt: s(a[2]), gb: s(a[3]) });
+  }
+  return out;
+}
+/** 상세(제품정보·검사정보) — 검사자 이름은 빼고 날짜만 */
+function parseMarkDetail(html) {
+  const o = {};
+  for (const m of s(html).matchAll(/<th[^>]*class="th-2"[^>]*>([\s\S]*?)<\/th>\s*<td[^>]*>([\s\S]*?)<\/td>/gi)) o[ent(m[1])] = ent(m[2]);
+  const two = (v) => s(v).split(/\s*\/\s*/);
+  const only = (v) => (/에한해/.test(s(v)) ? "" : s(v));
+  const [aprvNo, aprvYmd] = two(o["승인번호 및 승인일자"]);
+  const [rcptNo, rcptYmd] = two(o["접수번호 및 접수일자"]);
+  const insp = two(o["검사자 및 검사일자"]);
+  return {
+    aprvNo: s(aprvNo),
+    aprvYmd: s(aprvYmd).replace(/\./g, "-"),
+    fomNm: s(o["형식명"]),
+    inspKind: s(o["검사종류"]),
+    rcptNo: s(rcptNo),
+    rcptYmd: s(rcptYmd).replace(/\./g, "-"),
+    inspYmd: s(insp[insp.length - 1]).replace(/\./g, "-"),
+    lot: only(o["로트번호 또는 제조번호"]),
+    qty: only(o["수량"]),
+    passNo: only(o["합격번호"]),
+    verdict: s(o["종합판정"]),
+  };
+}
+/** 합격표시 확인 → { status: ok|none, pf, pn, purpose, items:[{…목록, …상세}], view } */
+async function mark(pfRaw, pnRaw, purpose, get = siteGet) {
+  const pf = s(pfRaw).toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 12);
+  const pn = s(pnRaw).replace(/\D/g, "").slice(0, 10);
+  const pp = PURPOSE[purpose] ? purpose : "009002";
+  if (!pf || !pn) return { status: "none", pf, pn, purpose: PURPOSE[pp], items: [], view: `${MARK}/opnPsmrk.do?menuNo=500336` };
+  const q = (p) => new URLSearchParams({ menuNo: "500336", searchGb: "01", hisMode: "Y", serMode: "Y", prfc: p, psmrkNo: pn, checkPurpose: pp });
+  let list = [];
+  for (const p of [...new Set([pf, pf.replace(/-/g, "")])]) {
+    const r = await get(`${MARK}/opnPsmrk.do?${q(p)}`);
+    if (r.status >= 400) throw new Error(`응답 ${r.status}`);
+    list = parseMarkList(r.text);
+    if (list.length) break;
+  }
+  const items = [];
+  for (const it of list.slice(0, 3)) {
+    let d = {};
+    if (it.tic && it.rcpt && it.gb !== "4" && it.gb !== "5") {
+      try {
+        const p = q(pf);
+        p.set("ticWrtsCd", it.tic);
+        p.set("inspRcptNo", it.rcpt);
+        const r = await get(`${MARK}/opnPsmrkDtl.do?${p}`);
+        if (r.status < 400) d = parseMarkDetail(r.text);
+      } catch (e) {
+        d = {};
+      }
+    }
+    items.push({ gds: it.gds, cmpy: it.cmpy, fom: it.fom, ...d });
+  }
+  return { status: items.length ? "ok" : "none", pf, pn, purpose: PURPOSE[pp], items, view: `${MARK}/opnPsmrk.do?menuNo=500336` };
+}
+
 const unpackA = ([kind, cmpy, gds, no, ymd, fom, cls]) => ({ kind, cmpy, gds, no, ymd, fom, cls });
 const unpackR = ([kind, cmpy, gds, no, ymd, fom, why]) => ({ kind, cmpy, gds, no, ymd, fom, why });
 
@@ -313,7 +389,7 @@ async function check(getText, key, raw, force, get = siteGet) {
     if (!A.length && !R.length) near = [...new Set(a.map((x) => s(x[3])).filter((x) => normNo(x).replace(/\D/g, "") === n.replace(/\D/g, "")))].slice(0, 5);
   }
   return {
-    status: R.length ? "cancel" : A.length ? "ok" : "none",
+    status: R.length ? "cancel" : A.length ? "ok" : site ? "none" : "unknown",
     src: site ? "site" : "api",
     no: n,
     aprv: A,
@@ -328,4 +404,4 @@ async function check(getText, key, raw, force, get = siteGet) {
   };
 }
 
-module.exports = { check, ready, normNo, prefixOf, parse, parseSite, build, _t: { packA, packR, pool, sendChunks } };
+module.exports = { check, mark, PURPOSE, ready, normNo, prefixOf, parse, parseSite, parseMarkList, parseMarkDetail, build, _t: { packA, packR, pool, sendChunks } };

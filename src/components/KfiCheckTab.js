@@ -23,7 +23,10 @@ const when = (iso) => {
 };
 
 async function check(no, force) {
-  const p = new URLSearchParams({ op: "kfi", no, k: govToken(), ...(force ? { force: "1" } : {}) });
+  return call({ no, ...(force ? { force: "1" } : {}) });
+}
+async function call(q) {
+  const p = new URLSearchParams({ op: "kfi", k: govToken(), ...q });
   try {
     const r = await fetch(`/api/bld?${p}`);
     const j = await r.json();
@@ -93,12 +96,30 @@ export default function KfiCheckTab() {
   const [busy, setBusy] = useState(false);
   const [r, setR] = useState(null);
 
-  const run = async (force) => {
-    if (!no.trim() && !force) return;
+  const [pf, setPf] = useState("");
+  const [pn, setPn] = useState("");
+  const [pp, setPp] = useState("009002");
+  const [mBusy, setMBusy] = useState(false);
+  const [m, setM] = useState(null);
+  const run = async (force, n = no) => {
+    if (!String(n).trim() && !force) return;
     setBusy(true);
     setR(null);
-    setR(await check(no.trim(), force));
+    setR(await check(String(n).trim(), force));
     setBusy(false);
+  };
+  const runMark = async () => {
+    if (!pf || !pn) return;
+    setMBusy(true);
+    setM(null);
+    setM(await call({ mark: "1", pf, pn, pp }));
+    setMBusy(false);
+  };
+  const toAprv = (n) => {
+    setNo(n);
+    run(false, n);
+    const el = document.querySelector(".kc");
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   const statLine = (st) =>
     Object.entries(st || {})
@@ -163,6 +184,15 @@ export default function KfiCheckTab() {
                 {r.aprv.length > 0 && <div className="muted small">승인 이력도 있습니다 — 취소일 전 제조품인지 제조연월로 확인하십시오.</div>}
               </>
             )}
+            {r.status === "unknown" && (
+              <>
+                <div className="kc-verdict">⚠️ 확인 못 함 — {r.no}</div>
+                <div className="small">기술원 누리집에 연결하지 못했고({r.siteErr || "원인 모름"}) 공공데이터에도 없습니다. 기술원 승인번호조회에서 직접 확인하십시오.</div>
+                <a className="btn small kc-go" href={KFI_APRV} target="_blank" rel="noreferrer">
+                  기술원 승인번호조회에서 확인 ↗
+                </a>
+              </>
+            )}
             {r.status === "none" && (
               <>
                 <div className="kc-verdict">❓ 기술원 공개 자료에 없음 — {r.no || "(빈 번호)"}</div>
@@ -210,7 +240,84 @@ export default function KfiCheckTab() {
             { src: "/kfi/mark-kfi.png", cap: "KFI인정 제품검사(KFI)" },
           ]}
         />
-        <a className="btn kc-go" href={KFI_MARK} target="_blank" rel="noreferrer">
+        <form
+          className="kc-row kc-mark"
+          onSubmit={(e) => {
+            e.preventDefault();
+            runMark();
+          }}
+        >
+          <label>
+            영문
+            <input value={pf} onChange={(e) => setPf(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ""))} placeholder="예: BEVH" maxLength={12} aria-label="합격번호 영문" />
+          </label>
+          <label>
+            숫자
+            <input value={pn} onChange={(e) => setPn(e.target.value.replace(/\D/g, ""))} placeholder="예: 05047" inputMode="numeric" maxLength={10} aria-label="합격번호 숫자" />
+          </label>
+          <label>
+            조회목적
+            <select value={pp} onChange={(e) => setPp(e.target.value)} aria-label="조회목적">
+              <option value="009001">감리</option>
+              <option value="009002">소방검사</option>
+              <option value="009003">소비자</option>
+              <option value="009004">기타</option>
+            </select>
+          </label>
+          <button type="submit" className="btn" disabled={mBusy || !pf || !pn}>
+            {mBusy ? "확인 중…" : "확인"}
+          </button>
+        </form>
+        <div className="muted small kc-note">기술원은 합격표시 조회 때 조회목적과 날짜를 기록합니다.</div>
+        {m && !m.ok && <div className="w-err">{m.error}</div>}
+        {m && m.ok && (
+          <div className={`kc-res kc-${m.status}`}>
+            {m.status === "ok" ? (
+              <>
+                <div className="kc-verdict">
+                  ✅ 기술원 합격표시 확인 — {m.pf} {m.pn}
+                </div>
+                {m.items.map((x, i) => (
+                  <div key={i} className="kc-item">
+                    <div className="kc-item-h">
+                      <b>{x.gds || "-"}</b>
+                      <span className="muted small">{x.cmpy}</span>
+                    </div>
+                    <div className="small muted kc-fom">{x.fomNm || x.fom}</div>
+                    {x.aprvNo && (
+                      <div className="small">
+                        승인번호{" "}
+                        <button type="button" className="linklike" onClick={() => toAprv(x.aprvNo)} title="① 승인번호에서 승인 유효·취소 확인">
+                          {x.aprvNo}
+                        </button>{" "}
+                        · 승인일 {dt(x.aprvYmd)}
+                      </div>
+                    )}
+                    {x.inspKind && (
+                      <div className="small">
+                        {x.inspKind} · 검사일 {dt(x.inspYmd)} · 판정 <b>{x.verdict || "-"}</b>
+                      </div>
+                    )}
+                    {(x.lot || x.qty || x.passNo) && (
+                      <div className="small muted">
+                        {[x.lot && `제조·로트번호 ${x.lot}`, x.qty && `수량 ${x.qty}`, x.passNo && `합격번호 ${x.passNo}`].filter(Boolean).join(" · ")}
+                      </div>
+                    )}
+                  </div>
+                ))}
+                <div className="muted small kc-src">승인번호를 누르면 ①에서 승인 유효·취소를 확인합니다. · 출처: 한국소방산업기술원 「합격표시조회」(조회목적 {m.purpose})</div>
+              </>
+            ) : (
+              <>
+                <div className="kc-verdict">
+                  ❓ 기술원 합격표시조회에 없음 — {m.pf} {m.pn}
+                </div>
+                <div className="small">영문·숫자를 증지 그대로 다시 확인하십시오(영문 줄표 포함 여부 등). 없으면 미검사·위조 표시일 수 있습니다.</div>
+              </>
+            )}
+          </div>
+        )}
+        <a className="btn small kc-go" href={KFI_MARK} target="_blank" rel="noreferrer">
           기술원 합격표시조회 바로가기 ↗
         </a>
       </div>
