@@ -1,55 +1,133 @@
-/* 서비스워커 — 오프라인 실행 지원
- * 페이지(HTML): 네트워크 우선 → 실패 시 캐시 (배포 즉시 최신 반영)
- * 정적 파일(/static, 아이콘): 캐시 우선 (파일명에 해시 포함)
+/* 서비스워커 — 오프라인·느린 망(행정망 등) 대비
+ * (v2.69.3) 행정망에서 「느려짐 · 예전 버전으로 열리며 멈춤」 대응
+ *  · 화면(HTML): 네트워크 우선이되 3초 안에 답이 없으면 보관본으로 먼저 열고, 뒤에서 받은 새 화면은 다음에 쓰도록 보관
+ *    → 새 화면을 받으면 열린 창에 「새 버전」 알림(누르면 새로고침)
+ *  · 정적 파일(/static): 버전과 상관없이 한 보관함(hfls-static)에 계속 보관 — 예전 화면이 열려도 그 화면의 파일이 남아 있어 멈추지 않음
+ *  · 설치 때 그 버전 화면이 처음 쓰는 파일(main.js·main.css)을 미리 받아 둠
  */
-const CACHE = "hfls-v2.69.2";
-const CORE = ["/", "/index.html", "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"];
+const VER = "hfls-v2.69.3";
+const PAGE = `${VER}-page`;
+const STATIC = "hfls-static";
+const KEEP = 160; // 정적 보관함 최대 개수(오래된 것부터 지움)
+const WAIT = 3000; // 화면을 기다리는 시간(밀리초)
+
+const assetsOf = (html) => [...new Set([...String(html).matchAll(/(?:src|href)="(\/static\/[^"]+)"/g)].map((m) => m[1]))];
+
+async function trim() {
+  const c = await caches.open(STATIC);
+  const keys = await c.keys();
+  for (let i = 0; i < keys.length - KEEP; i++) await c.delete(keys[i]);
+}
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    (async () => {
+      const page = await caches.open(PAGE);
+      const res = await fetch("/", { cache: "no-store" });
+      const html = await res.clone().text();
+      await page.put("/index.html", res);
+      await page.addAll(["/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"]).catch(() => {});
+      const st = await caches.open(STATIC);
+      await Promise.all(assetsOf(html).map((u) => st.match(u).then((hit) => hit || st.add(u)).catch(() => {})));
+      await self.skipWaiting();
+    })()
+  );
 });
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+    (async () => {
+      const keys = await caches.keys();
+      // 예전 버전의 화면 보관함만 지움(정적 보관함 hfls-static은 남김)
+      await Promise.all(keys.filter((k) => k !== PAGE && k !== STATIC).map((k) => caches.delete(k)));
+      await trim();
+      await self.clients.claim();
+    })()
   );
 });
+
+async function tell() {
+  const list = await self.clients.matchAll({ type: "window" });
+  list.forEach((c) => c.postMessage({ type: "hfls-new" }));
+}
+
+/** 받은 새 화면을 보관하고, 그 화면이 쓰는 정적 파일도 미리 받아 둠 */
+async function keepPage(res, servedOld) {
+  if (!res.ok || !(res.headers.get("content-type") || "").includes("text/html")) return;
+  const html = await res.clone().text();
+  const page = await caches.open(PAGE);
+  const old = await page.match("/index.html");
+  const oldHtml = old ? await old.text() : "";
+  await page.put("/index.html", res);
+  const st = await caches.open(STATIC);
+  await Promise.all(assetsOf(html).map((u) => st.match(u).then((hit) => hit || st.add(u)).catch(() => {})));
+  if (servedOld && oldHtml && oldHtml !== html) await tell();
+}
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/")) return; // 사용 통계·오류 신고는 항상 네트워크
-  if (url.pathname.startsWith("/docs/")) return; // 실무 자료 PDF 등은 브라우저에 맡김(캐시 안 함)
+  if (url.pathname.startsWith("/api/")) return; // 조회·통계·신고는 항상 네트워크
+  if (url.pathname.startsWith("/docs/")) return; // 실무 자료 PDF 등은 브라우저에 맡김
+  if (url.pathname === "/sw.js") return;
 
   if (req.mode === "navigate") {
     e.respondWith(
-      fetch(req)
-        .then((res) => {
-          // 앱 화면(HTML)만 오프라인용으로 보관 — PDF 등 다른 파일을 index.html로 저장하지 않음
-          if (res.ok && (res.headers.get("content-type") || "").includes("text/html")) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put("/index.html", copy));
-          }
+      (async () => {
+        const page = await caches.open(PAGE);
+        const cached = await page.match("/index.html");
+        const net = fetch(req);
+        if (!cached) {
+          const res = await net;
+          e.waitUntil(keepPage(res.clone(), false).catch(() => {}));
           return res;
-        })
-        .catch(() => caches.match("/index.html"))
+        }
+        let servedOld = false;
+        const timer = new Promise((ok) => setTimeout(() => ok("late"), WAIT));
+        const first = await Promise.race([net.catch(() => "fail"), timer]);
+        if (first !== "late" && first !== "fail" && first.status < 500) {
+          e.waitUntil(keepPage(first.clone(), false).catch(() => {}));
+          return first;
+        }
+        servedOld = true;
+        // 늦거나 실패 → 보관본으로 먼저 열고, 늦게라도 오면 보관(다음 방문 반영 + 새 버전 알림)
+        e.waitUntil(
+          net
+            .then((res) => (res.status < 500 ? keepPage(res, servedOld) : null))
+            .catch(() => {})
+        );
+        return cached;
+      })()
+    );
+    return;
+  }
+
+  if (url.pathname.startsWith("/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/kfi/")) {
+    e.respondWith(
+      (async () => {
+        const st = await caches.open(STATIC);
+        const hit = await st.match(req);
+        if (hit) return hit;
+        const res = await fetch(req);
+        if (res.ok) e.waitUntil(st.put(req, res.clone()).then(trim).catch(() => {}));
+        return res;
+      })()
     );
     return;
   }
 
   e.respondWith(
-    caches.match(req).then(
-      (hit) =>
-        hit ||
-        fetch(req).then((res) => {
-          if (res.ok && (url.pathname.startsWith("/static/") || url.pathname.startsWith("/icons/"))) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
-          }
-          return res;
-        })
-    )
+    (async () => {
+      const page = await caches.open(PAGE);
+      try {
+        return await fetch(req);
+      } catch (err) {
+        const hit = await page.match(req);
+        if (hit) return hit;
+        throw err;
+      }
+    })()
   );
 });
