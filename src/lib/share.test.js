@@ -5,7 +5,7 @@ test("공유 링크 — 입력값 왕복", () => {
   const url = makeShareUrl("existing", input, "https://hfls.vercel.app/");
   const hash = url.slice(url.indexOf("#"));
   expect(hash.startsWith("#share=e.")).toBe(true);
-  expect(readShareHash(hash)).toEqual({ mode: "existing", input });
+  expect(readShareHash(hash)).toEqual({ mode: "existing", input, sel: null }); // (v2.66.0) 검토 선택 없으면 sel: null
   expect(readShareHash("#share=n.@@@")).toBeNull();
   expect(readShareHash("#other")).toBeNull();
 });

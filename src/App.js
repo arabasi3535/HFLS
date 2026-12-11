@@ -30,7 +30,7 @@ const ProfileModal = lazy(() => import("./components/Profile"));
 const EtcTab = lazy(() => import("./components/EtcTab"));
 const BldRegTab = lazy(() => import("./components/BldRegTab")); // (v2.56.0) 건축물대장 조회 → 기존 건축물 입력
 const FireCityGame = lazy(() => import("./components/MiniGame/FireCityGame"));
-const PermitDrop = lazy(() => import("./components/PermitDrop")); // (v2.63.0) 신축 › 허가서 PDF로 채우기
+const PermitDrop = lazy(() => import("./components/PermitDrop")); // (v2.63.0) 신축 › 허가서 PDF로 채우기 · (v2.65.0) 신축·기존 › 요약본 PDF 되살리기
 const StatsAdminTab = lazy(() => import("./components/StatsAdminTab")); // (v2.64.0) 관리자 › 방문 통계(공무원용·일반용)
 const GovAdminTab = lazy(() => import("./components/GovAdminTab")); // (v2.61.0) 공무원용 비밀번호·사용 신청
 
@@ -168,6 +168,7 @@ export default function App() {
         if (!window.confirm(`공유받은 「${label}」 검토 조건을 불러올까요?\n지금 「${label}」에 입력한 내용은 공유받은 내용으로 바뀝니다.`)) return;
       }
       setInputs((p) => ({ ...p, [sh.mode]: next }));
+      if (sh.sel) setSels((p) => ({ ...p, [sh.mode]: sh.sel })); // (v2.66.0) 요약본 QR — 설치 제외·대체·담당자 의견까지
       setTab(sh.mode);
     };
     apply();
@@ -391,11 +392,24 @@ export default function App() {
                   return `「${file.name}」을 불러왔습니다.` + (warn.length ? ` 확인할 점: ${warn.join(" / ")}` : "");
                 }}
               />
-              {mode === "new" && (
-                <Suspense fallback={null}>
-                  <PermitDrop hasInput={!!inputs.new.use} onApply={(input) => setInputs((p) => ({ ...p, new: { ...EMPTY, ...input, f: input.f || {}, floors: input.floors || [] } }))} />
-                </Suspense>
-              )}
+              <Suspense fallback={null}>
+                <PermitDrop
+                  key={mode}
+                  mode={mode}
+                  hasInput={!!inputs[mode].use}
+                  onApply={(input) =>
+                    setInputs((p) => ({ ...p, [mode]: { ...EMPTY, ...input, date: mode === "existing" ? p.existing.date || "" : input.date, f: input.f || {}, floors: input.floors || [] } }))
+                  }
+                  onRestore={(r) => {
+                    // (v2.65.0) 요약본 PDF — 만든 탭(신축·기존)으로 되살림
+                    if (inputs[r.mode].use && !window.confirm(`${r.mode === "existing" ? "기존" : "신축"} 건축물에 지금 입력한 내용을 요약본 내용으로 바꿀까요?`)) return false;
+                    setInputs((p) => ({ ...p, [r.mode]: { ...EMPTY, ...r.input, f: r.input.f || {}, floors: r.input.floors || [], extExceptions: r.input.extExceptions || {} } }));
+                    setSels((p) => ({ ...p, [r.mode]: r.sel || {} }));
+                    if (r.mode !== mode) setTab(r.mode);
+                    return true;
+                  }}
+                />
+              </Suspense>
               <Wizard key={mode} mode={mode} input={inputs[mode]} setInput={setInput} onReset={reset} onTool={openTool} errors={dateErr ? { date: dateErr.replace(/^건축허가일\(|\)$/g, "") } : {}} />
             </aside>
             <section id="result-top" className="results">

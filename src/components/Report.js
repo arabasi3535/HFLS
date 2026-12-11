@@ -13,6 +13,8 @@ import { USE_GROUPS, getUse } from "../law/uses";
 import { mixedParts } from "../law/mixed";
 import QaLink from "./QaLink";
 import { floorRows, inputItems } from "../law/inputSummary";
+import { packRestore, makeShareUrl } from "../lib/share";
+import QrSvg from "./QrSvg";
 import { drawPoints, mergeDrawPoints, DP_VER } from "../law/drawPoints";
 
 // ============================================================
@@ -785,6 +787,16 @@ export default function Report({ rv, sv, onMakeReport, mode, adminMode, sel: sel
         </button>
       </div>
       <div className="rep-foot">업무 참고용(법적 효력 없음) — 최종 판단은 국가법령정보센터 연혁본·부칙과 소방청 질의회신으로 확인하십시오.</div>
+      {/* (v2.65.0) 입력 복원 코드 — 이 PDF를 「PDF로 채우기」에 다시 넣으면 입력·검토 선택(제외·의견 등)이 그대로 돌아옴
+          (v2.66.0) + QR — 휴대폰 카메라나 「QR 찍기」로 찍으면 같은 검토 화면이 열림 */}
+      <div className="restore-code print-only">
+        <QrSvg className="rc-qr" text={makeShareUrl(mode, existing ? rv.input : { ...rv.input, date: "" }, undefined, selIn || {})} title="검토 화면 다시 열기 QR" />
+        <div className="rc-txt">
+          <b>다시 열기</b>
+          <span>QR을 휴대폰 카메라나 「QR 찍기」로 찍거나, 이 PDF를 「PDF로 채우기」에 넣으면 입력과 검토 선택이 그대로 돌아옵니다.</span>
+          <code>{packRestore(mode, existing ? rv.input : { ...rv.input, date: "" }, selIn || {})}</code>
+        </div>
+      </div>
 
       {adminMode && (
         <div className="admin-detail no-print">

@@ -15,9 +15,9 @@ export const HIST24_PAGES = {
 
 /** 판정 규칙 개정 이력 표시용 (사이트 머리말·바닥글에 노출) */
 export const RULES_REV = {
-  version: "2.64.0",
-  date: "2026-12-10",
-  note: "관리자 › 방문 통계(공무원용·일반용) 추가(판정 규칙 변경 없음)",
+  version: "2.66.0",
+  date: "2026-12-11",
+  note: "요약본 QR·QR 찍기(판정 규칙 변경 없음)",
 };
 
 export const D = {
