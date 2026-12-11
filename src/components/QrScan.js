@@ -1,6 +1,8 @@
 // (v2.66.0) QR 찍기 — 요약본 QR을 카메라(휴대폰·PC 웹캠)나 사진으로 읽어 검토 화면을 되살림
 //  · 카메라 허용은 브라우저가 묻는 창으로 받음(https에서만 동작) — 영상은 이 화면 안에서만 읽고 저장·전송하지 않음
 //  · 읽기: BarcodeDetector(되는 브라우저) → 안 되면 jsQR(필요할 때만 불러옴)
+//  · (v2.66.2) 인식률: 고해상도 요청·연속 초점, 가운데 네모를 원래 해상도로 잘라 읽기(전체 화면 축소와 번갈아),
+//    확대(카메라가 지원하면), 「사진 찍기」(휴대폰 카메라 앱으로 찍은 선명한 사진을 읽음)
 import { useEffect, useRef, useState } from "react";
 
 let jsqr = null;
@@ -20,12 +22,12 @@ const getDetector = async () => {
   return detector;
 };
 
-/** 캔버스 그림 → QR 글자(없으면 "") */
-async function decode(canvas) {
+/** 캔버스(또는 영상) → QR 글자(없으면 "") — src를 주면 BarcodeDetector는 원본(영상)으로 읽음 */
+async function decode(canvas, src) {
   const d = await getDetector();
   if (d) {
     try {
-      const r = await d.detect(canvas);
+      const r = await d.detect(src || canvas);
       if (r && r[0] && r[0].rawValue) return r[0].rawValue;
     } catch (e) {
       /* jsQR로 */
@@ -50,7 +52,10 @@ export default function QrScan({ onText, onClose }) {
   const video = useRef(null);
   const canvas = useRef(null);
   const fileRef = useRef(null);
+  const shotRef = useRef(null);
+  const trackRef = useRef(null);
   const [state, setState] = useState({ live: false, err: "", note: "카메라를 여는 중…" });
+  const [zoom, setZoom] = useState(null); // {min, max, v} — 카메라가 확대를 지원할 때만
 
   useEffect(() => {
     let stream = null;
@@ -61,35 +66,60 @@ export default function QrScan({ onText, onClose }) {
       clearTimeout(timer);
       if (stream) stream.getTracks().forEach((t) => t.stop());
     };
+    let n = 0;
     const tick = async () => {
       if (!alive) return;
       const v = video.current;
       const c = canvas.current;
       if (v && c && v.readyState >= 2 && v.videoWidth) {
-        const k = Math.min(1, 900 / Math.max(v.videoWidth, v.videoHeight));
-        c.width = Math.round(v.videoWidth * k);
-        c.height = Math.round(v.videoHeight * k);
-        c.getContext("2d", { willReadFrequently: true }).drawImage(v, 0, 0, c.width, c.height);
-        const t = await decode(c);
+        const W = v.videoWidth;
+        const H = v.videoHeight;
+        const ctx = c.getContext("2d", { willReadFrequently: true });
+        // 차례대로: ① 가운데 네모(짧은 변의 75%) 원래 해상도 ② 가운데 50%를 크게 키워(멀리서 작게 찍힐 때) ③ 전체를 1280px 이하로
+        const step = n++ % 3;
+        if (step < 2) {
+          const s = Math.round(Math.min(W, H) * (step === 0 ? 0.75 : 0.5));
+          const out = step === 0 ? Math.min(s, 1100) : Math.min(1000, s * 2.5);
+          c.width = c.height = Math.round(out);
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(v, (W - s) / 2, (H - s) / 2, s, s, 0, 0, c.width, c.height);
+        } else {
+          const k = Math.min(1, 1280 / Math.max(W, H));
+          c.width = Math.round(W * k);
+          c.height = Math.round(H * k);
+          ctx.drawImage(v, 0, 0, c.width, c.height);
+        }
+        const t = await decode(c, v);
         if (t && alive) {
           stop();
           return onText(t);
         }
       }
-      timer = setTimeout(tick, 180);
+      timer = setTimeout(tick, 120);
     };
     (async () => {
       if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         return setState({ live: false, err: "이 브라우저에서는 카메라를 쓸 수 없습니다 — 「사진으로 고르기」를 쓰십시오.", note: "" });
       }
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
         if (!alive) return stop();
         const v = video.current;
-        v.srcObject = stream;
         v.setAttribute("playsinline", "true"); // 아이폰 — 전체 화면으로 튀지 않게
+        v.srcObject = stream;
         await v.play();
-        setState({ live: true, err: "", note: "요약본 QR을 네모 안에 맞추십시오" });
+        // 연속 초점(지원하는 카메라만) · 확대 범위
+        const tr = stream.getVideoTracks()[0];
+        trackRef.current = tr;
+        try {
+          const cap = tr.getCapabilities ? tr.getCapabilities() : {};
+          if (cap.focusMode && cap.focusMode.includes("continuous")) await tr.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+          if (cap.zoom && cap.zoom.max > cap.zoom.min) setZoom({ min: cap.zoom.min, max: Math.min(cap.zoom.max, 4), v: (tr.getSettings && tr.getSettings().zoom) || cap.zoom.min });
+        } catch (e) {
+          /* 지원하지 않으면 그대로 */
+        }
+        setState({ live: true, err: "", note: "QR을 네모 안에 크게 맞추십시오 — 흐리면 조금 떨어뜨리거나 「사진 찍기」" });
         tick();
       } catch (e) {
         if (alive) setState({ live: false, err: camError(e), note: "" });
@@ -111,7 +141,7 @@ export default function QrScan({ onText, onClose }) {
         i.src = url;
       });
       const c = canvas.current;
-      for (const max of [1600, 1000, 2400]) {
+      for (const max of [1600, 1000, 2400, 700]) {
         const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
         c.width = Math.round(img.naturalWidth * k);
         c.height = Math.round(img.naturalHeight * k);
@@ -146,6 +176,39 @@ export default function QrScan({ onText, onClose }) {
         {state.note && <div className="qs-note">{state.note}</div>}
         {state.err && <div className="pd-err">{state.err}</div>}
         <div className="qs-acts">
+          {zoom && (
+            <button
+              type="button"
+              className="btn small"
+              onClick={async () => {
+                // 1배 → 2배 → 3배(최대) → 1배
+                const steps = [zoom.min, Math.min(zoom.max, 2), Math.min(zoom.max, 3)].filter((x, i, a) => a.indexOf(x) === i);
+                const next = steps[(steps.findIndex((x) => Math.abs(x - zoom.v) < 0.05) + 1) % steps.length];
+                try {
+                  await trackRef.current.applyConstraints({ advanced: [{ zoom: next }] });
+                  setZoom({ ...zoom, v: next });
+                } catch (e) {
+                  /* 무시 */
+                }
+              }}
+            >
+              확대 {Math.round(zoom.v * 10) / 10}배
+            </button>
+          )}
+          <button type="button" className="btn small" onClick={() => shotRef.current && shotRef.current.click()} title="휴대폰 카메라 앱으로 찍은 사진을 읽음(초점이 잘 맞음)">
+            사진 찍기
+          </button>
+          <input
+            ref={shotRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+            onChange={(e) => {
+              fromPhoto(e.target.files[0]);
+              e.target.value = "";
+            }}
+          />
           <button type="button" className="btn small" onClick={() => fileRef.current && fileRef.current.click()}>
             사진으로 고르기
           </button>

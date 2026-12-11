@@ -2,7 +2,7 @@
 // (v2.65.0) 신축·기존 건축물 › PDF로 채우기 — 이 시스템 요약본 PDF도 받아 입력을 되살림
 //  · 요약본: 복원 코드(v2.65.0~ 인쇄본)가 있으면 입력·검토 선택 그대로, 없으면(옛 인쇄본) 보이는 글자로 되살림
 //  · PDF는 이 브라우저 안에서만 읽음(서버로 보내거나 저장하지 않음)
-import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { rowsOf } from "../lib/pdfRows";
 import { parsePermit, permitToInput } from "../law/permitPdf";
 import { findRestore, readShareText } from "../lib/share";
@@ -40,6 +40,13 @@ export default function PermitDrop({ mode = "new", onApply, onRestore, hasInput 
   const [pick, setPick] = useState([]);
   const [done, setDone] = useState(false);
   const [scan, setScan] = useState(false);
+  // (v2.66.1) 초기화 등으로 입력이 비면 「되살렸습니다」·「입력했습니다」 문구도 지움
+  useEffect(() => {
+    if (hasInput) return;
+    setMsg(null);
+    setDone(false);
+    setErr("");
+  }, [hasInput]);
   const fileRef = useRef(null);
 
   // 되살린 뒤 문구 — 다른 탭이면 그 탭에서 보여 줌
