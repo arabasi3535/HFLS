@@ -5,7 +5,9 @@
 //   · 기술원 화면은 다른 누리집이라 이 시스템이 내용을 읽지 않음(보여 주기만)
 //   · 승인번호·합격표시 칸마다 「초기화」
 //  (v2.71.0) 합격표시 — 사진을 찍거나 골라 영문·숫자를 채움(이 기기 안에서만 글자 읽기, src/lib/kcOcr.js)
+//  (v2.72.0) 주위 숫자·글자가 섞이지 않게 — 카메라는 네모 안만 잘라 찍고, 고른 사진은 네모로 합격표시만 골라 읽음(MarkCam.js)
 import { useRef, useState } from "react";
+import { MarkCam, MarkCrop } from "./MarkCam";
 
 const KFI_APRV = "https://www.kfi.or.kr/portal/openDataCtfcnAprv/openDataCtfcnAprv/opnCtfcnAprv.do?menuNo=500362";
 const KFI_MARK = "https://www.kfi.or.kr/portal/openData/openData/opnPsmrk.do?menuNo=500336";
@@ -66,17 +68,16 @@ export default function KfiCheckTab() {
   const [pp, setPp] = useState("009002");
   const [mUrl, setMUrl] = useState("");
   const [ocr, setOcr] = useState(null); // { busy, step, msg, err, img }
-  const camRef = useRef(null);
   const pickRef = useRef(null);
-  const onPhoto = async (e) => {
-    const f = e.target.files && e.target.files[0];
-    e.target.value = "";
-    if (!f) return;
-    const img = URL.createObjectURL(f);
+  const [cam, setCam] = useState(false);
+  const [cropFile, setCropFile] = useState(null);
+  /** (v2.72.0) 네모로 자른 캔버스(또는 사진 파일) → 글자 읽기 */
+  const runOcr = async (src) => {
+    const img = src instanceof HTMLCanvasElement ? src.toDataURL("image/jpeg", 0.85) : URL.createObjectURL(src);
     setOcr({ busy: true, step: "글자 읽기 준비 중… (처음 한 번은 읽기 도구 약 7MB를 받습니다)", img });
     try {
       const { readMarkPhoto } = await import("../lib/kcOcr");
-      const r = await readMarkPhoto(f, (i, n) => setOcr((o) => ({ ...o, step: `글자 읽는 중… (${i}/${n})` })));
+      const r = await readMarkPhoto(src, (i, n) => setOcr((o) => ({ ...o, step: `글자 읽는 중… (${i}/${n})` })));
       if (r.pf) setPf(r.pf.slice(0, 12));
       if (r.pn) setPn(r.pn.slice(0, 10));
       setMUrl("");
@@ -85,11 +86,16 @@ export default function KfiCheckTab() {
         img,
         msg: r.pf && r.pn ? `읽은 값: ${r.pf} ${r.pn} — 증지와 같은지 확인한 뒤 「기술원에서 보기」를 누르십시오.` : r.pn ? `숫자만 읽었습니다(${r.pn}) — 영문을 직접 넣으십시오.` : "",
         raw: r.text,
-        err: r.pf || r.pn ? "" : "글자를 읽지 못했습니다 — 증지만 화면에 가득 차게, 흔들림·빛 반사 없이 다시 찍거나 직접 입력하십시오.",
+        err: r.pf || r.pn ? "" : "글자를 읽지 못했습니다 — 네모를 합격표시에 더 딱 맞추거나(영문·숫자만), 흔들림·빛 반사 없이 다시 찍거나 직접 입력하십시오.",
       });
     } catch (err) {
       setOcr({ busy: false, img, err: `글자 읽기 도구를 불러오지 못했습니다(${(err && err.message) || err}) — 직접 입력하십시오.` });
     }
+  };
+  const onPick = (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (f) setCropFile(f);
   };
 
   const showA = (n = no) => {
@@ -161,16 +167,38 @@ export default function KfiCheckTab() {
           ]}
         />
         <div className="kc-photo">
-          <button type="button" className="btn" onClick={() => camRef.current && camRef.current.click()} disabled={ocr && ocr.busy}>
+          <button type="button" className="btn" onClick={() => setCam(true)} disabled={ocr && ocr.busy}>
             📷 사진 찍기
           </button>
           <button type="button" className="btn" onClick={() => pickRef.current && pickRef.current.click()} disabled={ocr && ocr.busy}>
             🖼 사진 고르기
           </button>
-          <span className="muted small">증지를 가까이 찍으면 영문·숫자를 자동으로 채웁니다(사진은 이 기기 안에서만 읽음)</span>
-          <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={onPhoto} />
-          <input ref={pickRef} type="file" accept="image/*" hidden onChange={onPhoto} />
+          <span className="muted small">네모 안에 합격표시만 넣으면 영문·숫자를 자동으로 채웁니다(사진은 이 기기 안에서만 읽음)</span>
+          <input ref={pickRef} type="file" accept="image/*" hidden onChange={onPick} />
         </div>
+        {cam && (
+          <MarkCam
+            onShot={(c) => {
+              setCam(false);
+              runOcr(c);
+            }}
+            onFile={(f) => {
+              setCam(false);
+              setCropFile(f);
+            }}
+            onClose={() => setCam(false)}
+          />
+        )}
+        {cropFile && (
+          <MarkCrop
+            file={cropFile}
+            onCrop={(c) => {
+              setCropFile(null);
+              runOcr(c);
+            }}
+            onClose={() => setCropFile(null)}
+          />
+        )}
         {ocr && (
           <div className="kc-ocr">
             {ocr.img && <img src={ocr.img} alt="찍은 합격표시" />}

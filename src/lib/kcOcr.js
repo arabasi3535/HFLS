@@ -141,8 +141,10 @@ function binarize(c) {
 }
 
 /** 사진 → 읽기용 캔버스 몇 가지(그대로·흑백·조금 돌림·가운데) — 긴 변 1600px 안팎 */
-async function variants(file) {
-  const bmp = await createImageBitmap(file);
+async function variants(src) {
+  // (v2.72.0) 네모로 잘라 온 캔버스면 그 안만(테두리 조금 뺀 것 포함), 사진 파일이면 전체·가운데
+  const cropped = typeof HTMLCanvasElement !== "undefined" && src instanceof HTMLCanvasElement;
+  const bmp = cropped ? src : await createImageBitmap(src);
   const W = bmp.width;
   const H = bmp.height;
   const mk = (sx, sy, sw, sh, rot = 0) => {
@@ -161,6 +163,16 @@ async function variants(file) {
     g.drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height);
     return c;
   };
+  if (cropped)
+    return [
+      () => mk(0, 0, W, H),
+      () => binarize(mk(0, 0, W, H)),
+      () => mk(0, 0, W, H, -4),
+      () => mk(0, 0, W, H, 4),
+      () => binarize(mk(W * 0.06, H * 0.06, W * 0.88, H * 0.88)),
+      () => mk(0, 0, W, H, -8),
+      () => mk(0, 0, W, H, 8),
+    ];
   return [
     () => mk(0, 0, W, H),
     () => binarize(mk(0, 0, W, H)),
@@ -172,7 +184,7 @@ async function variants(file) {
   ];
 }
 
-/** 사진 파일 → { pf, pn, text } — 여러 방식으로 읽어 같은 값이 두 번 나오면 그 값(한 번 잘못 읽은 값을 거름) */
+/** 사진 파일 또는 네모로 자른 캔버스 → { pf, pn, text } — 여러 방식으로 읽어 같은 값이 두 번 나오면 그 값(한 번 잘못 읽은 값을 거름) */
 export async function readMarkPhoto(file, onStep) {
   const w = await worker();
   const texts = [];

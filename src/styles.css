@@ -1989,6 +1989,17 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .kc .kc-row { display: flex; flex-direction: row; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
 .kc-row input { font: inherit; font-size: 15px; height: 40px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); flex: 1 1 0; min-width: 150px; max-width: 260px; }
 .kc-row > .btn { height: 40px; flex: none; }
+.mc-frame { width: 60%; }
+.mc-cam video { transform-origin: center center; }
+.mc-shoot { min-width: 84px; }
+.mc-crop { width: min(560px, 100%); }
+.mc-wrap { display: flex; justify-content: center; width: 100%; border-radius: 10px; background: #111; touch-action: none; user-select: none; overflow: hidden; }
+.mc-stage { position: relative; line-height: 0; overflow: hidden; }
+.mc-stage img { display: block; max-width: 100%; max-height: 62vh; width: auto; height: auto; pointer-events: none; }
+.mc-sq { position: absolute; border: 3px solid #fff; border-radius: 6px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55); cursor: move; touch-action: none; }
+.mc-handle { position: absolute; right: -12px; bottom: -12px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; cursor: nwse-resize; touch-action: none; }
+.mc-size { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--muted); }
+.mc-size input { flex: 1; }
 .kc-photo { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 4px 0 8px; }
 .kc-ocr { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; padding: 8px; border: 1px dashed var(--line); border-radius: 10px; }
 .kc-ocr img { width: 96px; height: 72px; object-fit: cover; border-radius: 6px; flex: none; }
