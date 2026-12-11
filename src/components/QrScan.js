@@ -114,8 +114,17 @@ export default function QrScan({ onText, onClose }) {
         trackRef.current = tr;
         try {
           const cap = tr.getCapabilities ? tr.getCapabilities() : {};
-          if (cap.focusMode && cap.focusMode.includes("continuous")) await tr.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
-          if (cap.zoom && cap.zoom.max > cap.zoom.min) setZoom({ min: cap.zoom.min, max: Math.min(cap.zoom.max, 4), v: (tr.getSettings && tr.getSettings().zoom) || cap.zoom.min });
+          if (cap.focusMode && cap.focusMode.includes("continuous")) await tr.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
+          if (cap.zoom && cap.zoom.max > cap.zoom.min) {
+            // (v2.66.3) 기본 1배 — 광각(0.5배 등)으로 시작하는 휴대폰은 QR이 작게 잡혀 인식이 늦음
+            const one = Math.min(cap.zoom.max, Math.max(cap.zoom.min, 1));
+            try {
+              await tr.applyConstraints({ advanced: [{ zoom: one }] });
+            } catch (e) {
+              /* 못 바꾸면 그대로 */
+            }
+            setZoom({ min: one, max: Math.min(cap.zoom.max, 4), v: (tr.getSettings && tr.getSettings().zoom) || one });
+          }
         } catch (e) {
           /* 지원하지 않으면 그대로 */
         }
