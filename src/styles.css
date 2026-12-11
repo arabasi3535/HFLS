@@ -2002,6 +2002,11 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .kc-src { margin-top: 8px; }
 .kc-go { display: inline-block; margin-top: 6px; text-decoration: none; }
 .kc-sub { font-size: 13px; color: var(--accent); font-weight: 600; }
+.kc-desc { margin: 0 0 8px; font-size: 13px; line-height: 1.55; color: var(--ink); }
+.kc-eg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+.kc-chip { font: inherit; font-size: 12.5px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.kc-chip span { color: var(--muted); font-size: 11.5px; margin-left: 2px; }
+.kc-chip:hover { border-color: var(--accent); }
 .kc-ex { display: flex; gap: 10px; flex-wrap: wrap; margin: 2px 0 4px; }
 .kc-ex figure { margin: 0; width: 132px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .kc-ex img { width: 120px; height: 110px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-sizing: border-box; }

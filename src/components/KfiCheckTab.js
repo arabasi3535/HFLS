@@ -7,6 +7,14 @@ import { govToken, govLogout } from "../lib/gov";
 
 const KFI_APRV = "https://www.kfi.or.kr/portal/openDataCtfcnAprv/openDataCtfcnAprv/opnCtfcnAprv.do?menuNo=500362";
 const KFI_MARK = "https://www.kfi.or.kr/portal/openData/openData/opnPsmrk.do?menuNo=500336";
+// 기술원 승인번호조회에서 확인한 실제 번호(2026. 12. 11.)
+const EXAMPLES = [
+  ["수소26-45", "소화기"],
+  ["감26-108", "감지기"],
+  ["수26-62", "수신기"],
+  ["유26-168", "유도등"],
+  ["완26-2", "완강기"],
+];
 const dt = (v) => (v ? `${String(v).slice(0, 10).replace(/-/g, ".")}.` : "-");
 const when = (iso) => {
   if (!iso) return "";
@@ -94,9 +102,17 @@ export default function KfiCheckTab() {
         <div className="kc-h">
           <span className="kc-no">1</span>
           <b>승인번호</b>
-          <span className="kc-sub">제품의 모델(형식) 하나</span>
+          <span className="kc-sub">모델(형식)마다 하나</span>
         </div>
-        <Examples items={[{ src: "/kfi/model-extinguisher.png", cap: "같은 모델은 같은 번호(명판)" }]} />
+        <p className="kc-desc">형식승인·성능인증을 받은 모델에 부여되는 번호입니다. 같은 모델이면 모든 제품이 같은 번호이며, 명판에 적혀 있습니다.</p>
+        <div className="kc-eg">
+          <span className="muted small">예시</span>
+          {EXAMPLES.map(([n, k]) => (
+            <button key={n} type="button" className="kc-chip" onClick={() => setNo(n)} title={`${k} — 눌러서 입력`}>
+              {n} <span>{k}</span>
+            </button>
+          ))}
+        </div>
         <form
           className="kc-row"
           onSubmit={(e) => {
@@ -104,7 +120,7 @@ export default function KfiCheckTab() {
             run(false);
           }}
         >
-          <input value={no} onChange={(e) => setNo(e.target.value)} placeholder="예: 소공20-17" aria-label="승인번호" maxLength={40} />
+          <input value={no} onChange={(e) => setNo(e.target.value)} placeholder="예: 감26-108" aria-label="승인번호" maxLength={40} />
           <button type="submit" className="btn" disabled={busy || !no.trim()}>
             {busy ? "확인 중…" : "확인"}
           </button>
@@ -156,8 +172,9 @@ export default function KfiCheckTab() {
         <div className="kc-h">
           <span className="kc-no">2</span>
           <b>합격표시</b>
-          <span className="kc-sub">그 모델로 만든 제품 하나하나</span>
+          <span className="kc-sub">제품 1개마다 하나</span>
         </div>
+        <p className="kc-desc">제품검사(방염은 방염성능검사)에 합격한 제품 하나하나에 붙이는 증지·각인입니다. 영문과 일련번호로 되어 있어 제품마다 번호가 다릅니다.</p>
         <Examples
           items={[
             { src: "/kfi/mark-position.png", cap: "부착 위치 예(소화기 명판)" },
