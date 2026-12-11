@@ -7,6 +7,10 @@ import { govToken, govLogout } from "../lib/gov";
 
 const KFI_APRV = "https://www.kfi.or.kr/portal/openDataCtfcnAprv/openDataCtfcnAprv/opnCtfcnAprv.do?menuNo=500362";
 const KFI_MARK = "https://www.kfi.or.kr/portal/openData/openData/opnPsmrk.do?menuNo=500336";
+// (v2.69.1) 기술원 결과 화면을 번호가 채워진 채로 바로 엶 — 내 브라우저가 기술원에 직접 접속(서버가 기술원에 연결 못 해도 됨)
+const aprvUrl = (no) => (String(no).trim() ? `${KFI_APRV}&searchYn=Y&ctfcnNo=${encodeURIComponent(String(no).trim())}` : KFI_APRV);
+const markUrl = (pf, pn, pp) =>
+  pf && pn ? `${KFI_MARK}&${new URLSearchParams({ searchGb: "01", hisMode: "Y", serMode: "Y", prfc: pf, psmrkNo: pn, checkPurpose: pp, serPrfc: pf, serPsmrkNo: pn, serCheckPurpose: pp })}` : KFI_MARK;
 // 기술원 승인번호조회에서 확인한 실제 번호(2026. 12. 11.)
 const EXAMPLES = [
   ["수소26-45", "소화기"],
@@ -161,9 +165,16 @@ export default function KfiCheckTab() {
           <button type="submit" className="btn" disabled={busy || !no.trim()}>
             {busy ? "확인 중…" : "확인"}
           </button>
+          <a className={`btn kc-open${no.trim() ? "" : " off"}`} href={aprvUrl(no)} target="_blank" rel="noreferrer" title="기술원 승인번호조회 결과를 새 창으로">
+            기술원에서 보기 ↗
+          </a>
         </form>
         {busy && <div className="muted small">기술원에서 찾는 중… (하루 처음 한 번은 승인취소 자료를 받느라 더 걸릴 수 있습니다)</div>}
-        {r && !r.ok && <div className="w-err">{r.error}</div>}
+        {r && !r.ok && (
+          <div className="w-err">
+            {r.error} — 「기술원에서 보기」로 기술원 결과를 바로 여십시오.
+          </div>
+        )}
         {r && r.ok && (
           <div className={`kc-res kc-${r.status}`}>
             {r.status === "ok" && (
@@ -188,8 +199,8 @@ export default function KfiCheckTab() {
               <>
                 <div className="kc-verdict">⚠️ 확인 못 함 — {r.no}</div>
                 <div className="small">기술원 누리집에 연결하지 못했고({r.siteErr || "원인 모름"}) 공공데이터에도 없습니다. 기술원 승인번호조회에서 직접 확인하십시오.</div>
-                <a className="btn small kc-go" href={KFI_APRV} target="_blank" rel="noreferrer">
-                  기술원 승인번호조회에서 확인 ↗
+                <a className="btn small kc-go" href={aprvUrl(r.no)} target="_blank" rel="noreferrer">
+                  기술원 승인번호조회 결과 열기 ↗
                 </a>
               </>
             )}
@@ -200,8 +211,8 @@ export default function KfiCheckTab() {
                   번호 표기(한글·줄표)를 다시 확인하십시오.
                   {r.near && r.near.length > 0 && <> 비슷한 번호: {r.near.join(", ")}</>}
                 </div>
-                <a className="btn small kc-go" href={KFI_APRV} target="_blank" rel="noreferrer">
-                  기술원 승인번호조회에서 확인 ↗
+                <a className="btn small kc-go" href={aprvUrl(r.no)} target="_blank" rel="noreferrer">
+                  기술원 승인번호조회 결과 열기 ↗
                 </a>
               </>
             )}
@@ -267,9 +278,16 @@ export default function KfiCheckTab() {
           <button type="submit" className="btn" disabled={mBusy || !pf || !pn}>
             {mBusy ? "확인 중…" : "확인"}
           </button>
+          <a className={`btn kc-open${pf && pn ? "" : " off"}`} href={markUrl(pf, pn, pp)} target="_blank" rel="noreferrer" title="기술원 합격표시조회 결과를 새 창으로">
+            기술원에서 보기 ↗
+          </a>
         </form>
         <div className="muted small kc-note">기술원은 합격표시 조회 때 조회목적과 날짜를 기록합니다.</div>
-        {m && !m.ok && <div className="w-err">{m.error}</div>}
+        {m && !m.ok && (
+          <div className="w-err">
+            {m.error} — 「기술원에서 보기」로 기술원 결과를 바로 여십시오.
+          </div>
+        )}
         {m && m.ok && (
           <div className={`kc-res kc-${m.status}`}>
             {m.status === "ok" ? (
@@ -317,9 +335,6 @@ export default function KfiCheckTab() {
             )}
           </div>
         )}
-        <a className="btn small kc-go" href={KFI_MARK} target="_blank" rel="noreferrer">
-          기술원 합격표시조회 바로가기 ↗
-        </a>
       </div>
     </div>
   );
