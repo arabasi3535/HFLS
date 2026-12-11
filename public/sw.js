@@ -5,7 +5,7 @@
  *  · 정적 파일(/static): 버전과 상관없이 한 보관함(hfls-static)에 계속 보관 — 예전 화면이 열려도 그 화면의 파일이 남아 있어 멈추지 않음
  *  · 설치 때 그 버전 화면이 처음 쓰는 파일(main.js·main.css)을 미리 받아 둠
  */
-const VER = "hfls-v2.69.3";
+const VER = "hfls-v2.70.0";
 const PAGE = `${VER}-page`;
 const STATIC = "hfls-static";
 const KEEP = 160; // 정적 보관함 최대 개수(오래된 것부터 지움)

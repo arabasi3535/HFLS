@@ -15,9 +15,9 @@ export const HIST24_PAGES = {
 
 /** 판정 규칙 개정 이력 표시용 (사이트 머리말·바닥글에 노출) */
 export const RULES_REV = {
-  version: "2.69.3",
+  version: "2.70.0",
   date: "2026-12-11",
-  note: "느린 망(행정망) 대비 — 서비스워커 개선(판정 규칙 변경 없음)",
+  note: "소방용품 확인 — 기술원 화면을 시스템 안에(판정 규칙 변경 없음)",
 };
 
 export const D = {
