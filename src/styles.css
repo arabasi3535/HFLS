@@ -1981,3 +1981,29 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .qs-zoom button + button { border-left: 1px solid var(--line); }
 .qs-zoom button.on { background: var(--accent); color: #fff; font-weight: 700; }
 .qs-acts { flex-wrap: wrap; align-items: center; }
+
+/* (v2.67.0) 기타 자료 › 소방용품 확인 */
+.kf-lead { margin: 4px 0 0; }
+.kf-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.kf-no { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; }
+.kf .kf-row { display: flex; flex-direction: row; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+.kf-row input { font: inherit; font-size: 15px; height: 40px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); flex: 1 1 0; min-width: 150px; max-width: 260px; }
+.kf-row > .btn { height: 40px; flex: none; }
+.kf-mark label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); flex: 1 1 0; min-width: 120px; max-width: 200px; }
+.kf-mark input { flex: none; width: 100%; max-width: none; letter-spacing: 1px; }
+.kf-res { margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); }
+.kf-res.kf-ok { border-color: rgba(46, 157, 91, 0.5); background: rgba(46, 157, 91, 0.06); }
+.kf-res.kf-cancel { border-color: rgba(200, 50, 50, 0.5); background: rgba(200, 50, 50, 0.06); }
+.kf-res.kf-none { border-color: rgba(200, 150, 0, 0.5); background: rgba(255, 200, 80, 0.08); }
+.kf-verdict { font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+.kf-item { padding: 6px 0; border-top: 1px dashed var(--line); }
+.kf-item:first-of-type { border-top: 0; }
+.kf-item-h { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.kf-tag { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--m-bg); color: var(--accent); }
+.kf-fom { margin-top: 2px; line-height: 1.45; }
+.kf-src { margin-top: 8px; }
+.kf-go { display: inline-block; margin-top: 6px; text-decoration: none; }
+.kf-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+.kf-acts .kf-go { margin-top: 0; }
+.kf-steps { margin: 10px 0 0; padding-left: 18px; line-height: 1.6; }
+.linklike { font: inherit; background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; }

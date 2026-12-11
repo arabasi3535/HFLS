@@ -16,6 +16,7 @@
 const crypto = require("crypto");
 const { configured, pipeline, clientIp, adminOk, todayKST } = require("./_redis");
 const { tokenOk } = require("./_gov");
+const kfi = require("./_kfi"); // (v2.67.0) 소방용품 승인번호 확인
 
 const HUB = "https://apis.data.go.kr/1613000";
 const JUSO = "https://business.juso.go.kr/addrlink/addrLinkApi.do";
@@ -639,11 +640,23 @@ module.exports = async (req, res) => {
     return res.status(code).send(JSON.stringify(out));
   };
   const op = s(qy.op);
-  if (op !== "addr" && op !== "bld" && op !== "biz") return send(400, { ok: false, error: "op=addr(주소 검색) · op=bld(대장 조회) · op=biz(다중이용업 업소)" });
+  if (op !== "addr" && op !== "bld" && op !== "biz" && op !== "kfi") return send(400, { ok: false, error: "op=addr(주소 검색) · op=bld(대장 조회) · op=biz(다중이용업 업소) · op=kfi(소방용품 승인번호)" });
   if (op === "addr" && !jusoKey()) return send(503, { ok: false, error: "서버에 주소검색 승인키(JUSO_KEY)가 설정되지 않았습니다." });
-  if ((op === "bld" || op === "biz") && !bldKey()) return send(503, { ok: false, error: "서버에 공공데이터포털 인증키(BLD_KEY)가 설정되지 않았습니다." });
+  if ((op === "bld" || op === "biz" || op === "kfi") && !bldKey()) return send(503, { ok: false, error: "서버에 공공데이터포털 인증키(BLD_KEY)가 설정되지 않았습니다." });
   // (v2.61.0) 공무원용만 — 확인값(k)이 없거나 비밀번호가 바뀌었으면 401
   if (!adminOk(req) && !(await tokenOk(s(qy.k)))) return send(401, { ok: false, gov: true, error: "공무원용 로그인이 필요합니다(비밀번호가 바뀌었으면 다시 로그인해 주십시오)." });
+  // (v2.67.0) 소방용품 승인번호 — 기술원 승인·취소 정보 색인(저장소 하루 보관)에서 찾음
+  if (op === "kfi") {
+    if (!(await rateOk(req))) return send(429, { ok: false, error: "요청이 너무 많습니다. 10분 뒤 다시 시도하십시오." });
+    try {
+      const r = await kfi.check(getText, bldKey(), s(qy.no).slice(0, 40), s(qy.force) === "1");
+      await flushCalls();
+      return send(200, { ok: true, ...r });
+    } catch (e) {
+      await flushCalls();
+      return send(502, { ok: false, error: `기술원 자료를 받지 못했습니다 — ${e.message || e}` });
+    }
+  }
   const debug = s(qy.debug) === "1";
   // (v2.61.0) 저장소 캐시 — CDN 캐시가 비어도(다른 지역·만료) 같은 조회는 공공데이터를 다시 부르지 않음
   const ck = debug ? "" : cacheKey(op, qy);

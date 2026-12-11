@@ -9,6 +9,7 @@ import DefsTab from "./DefsTab";
 import { GuideTab, SiteTab, PracticeTab } from "./RefLinksTab";
 import FjTab from "./FjTab";
 import HazTab from "./HazTab";
+import KfiCheckTab from "./KfiCheckTab";
 import { IS_PUBLIC } from "../lib/edition";
 
 // ============================================================
@@ -24,6 +25,7 @@ const SUBS = [
   ["qa", "질의회신"],
   ["guide", "해설서·매뉴얼"],
   ["haz", "위험물시설 기준"], // (v2.62.0) 위험물안전관리법 시행규칙 별표 4~16, 준용 문구 누르면 원문
+  ...(IS_PUBLIC ? [] : [["kfi", "소방용품 확인"]]), // (v2.67.0) 승인번호(기술원 공공데이터로 판정)·합격표시(기술원 조회로 이동) — 공무원용만
   ["paper", "논문 자료"],
   ["site", "관련 사이트"],
   ["practice", "실무 자료"],
@@ -67,6 +69,7 @@ export default function EtcTab({ onGo }) {
       {sub === "qa" && <QaTab />}
       {sub === "guide" && <GuideTab />}
       {sub === "haz" && <HazTab />}
+      {sub === "kfi" && !IS_PUBLIC && <KfiCheckTab />}
       {sub === "paper" && <PaperTab />}
       {sub === "site" && <SiteTab />}
       {sub === "practice" && <PracticeTab />}
