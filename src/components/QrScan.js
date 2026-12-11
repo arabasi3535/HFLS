@@ -55,7 +55,7 @@ export default function QrScan({ onText, onClose }) {
   const shotRef = useRef(null);
   const trackRef = useRef(null);
   const [state, setState] = useState({ live: false, err: "", note: "카메라를 여는 중…" });
-  const [zoom, setZoom] = useState(null); // {min, max, v} — 카메라가 확대를 지원할 때만
+  const [zoom, setZoom] = useState(null); // {steps, v} — 카메라가 확대를 지원할 때만
 
   useEffect(() => {
     let stream = null;
@@ -116,19 +116,23 @@ export default function QrScan({ onText, onClose }) {
           const cap = tr.getCapabilities ? tr.getCapabilities() : {};
           if (cap.focusMode && cap.focusMode.includes("continuous")) await tr.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
           if (cap.zoom && cap.zoom.max > cap.zoom.min) {
-            // (v2.66.3) 기본 1배 — 광각(0.5배 등)으로 시작하는 휴대폰은 QR이 작게 잡혀 인식이 늦음
-            const one = Math.min(cap.zoom.max, Math.max(cap.zoom.min, 1));
+            // (v2.66.4) 기본 2배 — 1배·광각으로는 QR이 작게 잡혀 잘 안 찍힘(실기기 확인: 2배에서 바로 인식)
+            const lo = Math.max(cap.zoom.min, 1);
+            const hi = Math.min(cap.zoom.max, 4);
+            const steps = [1, 2, 3].map((x) => Math.min(hi, Math.max(lo, x))).filter((x, i, a) => a.indexOf(x) === i);
+            const def = steps.includes(Math.min(hi, 2)) ? Math.min(hi, 2) : steps[steps.length - 1];
+            let v = def;
             try {
-              await tr.applyConstraints({ advanced: [{ zoom: one }] });
+              await tr.applyConstraints({ advanced: [{ zoom: def }] });
             } catch (e) {
-              /* 못 바꾸면 그대로 */
+              v = (tr.getSettings && tr.getSettings().zoom) || lo; // 못 바꾸면 지금 값
             }
-            setZoom({ min: one, max: Math.min(cap.zoom.max, 4), v: (tr.getSettings && tr.getSettings().zoom) || one });
+            setZoom({ steps, v });
           }
         } catch (e) {
           /* 지원하지 않으면 그대로 */
         }
-        setState({ live: true, err: "", note: "QR을 네모 안에 크게 맞추십시오 — 흐리면 조금 떨어뜨리거나 「사진 찍기」" });
+        setState({ live: true, err: "", note: "QR을 네모 안에 맞추십시오 — 안 찍히면 배율을 바꾸거나 「사진 찍기」" });
         tick();
       } catch (e) {
         if (alive) setState({ live: false, err: camError(e), note: "" });
@@ -185,24 +189,28 @@ export default function QrScan({ onText, onClose }) {
         {state.note && <div className="qs-note">{state.note}</div>}
         {state.err && <div className="pd-err">{state.err}</div>}
         <div className="qs-acts">
-          {zoom && (
-            <button
-              type="button"
-              className="btn small"
-              onClick={async () => {
-                // 1배 → 2배 → 3배(최대) → 1배
-                const steps = [zoom.min, Math.min(zoom.max, 2), Math.min(zoom.max, 3)].filter((x, i, a) => a.indexOf(x) === i);
-                const next = steps[(steps.findIndex((x) => Math.abs(x - zoom.v) < 0.05) + 1) % steps.length];
-                try {
-                  await trackRef.current.applyConstraints({ advanced: [{ zoom: next }] });
-                  setZoom({ ...zoom, v: next });
-                } catch (e) {
-                  /* 무시 */
-                }
-              }}
-            >
-              확대 {Math.round(zoom.v * 10) / 10}배
-            </button>
+          {/* (v2.66.4) 확대 — 지금 배율이 눌린 모양으로 보이게(1배 · 2배 · 3배), 기본 2배 */}
+          {zoom && zoom.steps.length > 1 && (
+            <span className="qs-zoom" role="group" aria-label="확대">
+              {zoom.steps.map((x) => (
+                <button
+                  key={x}
+                  type="button"
+                  className={Math.abs(x - zoom.v) < 0.05 ? "on" : ""}
+                  aria-pressed={Math.abs(x - zoom.v) < 0.05}
+                  onClick={async () => {
+                    try {
+                      await trackRef.current.applyConstraints({ advanced: [{ zoom: x }] });
+                      setZoom({ ...zoom, v: x });
+                    } catch (e) {
+                      /* 무시 */
+                    }
+                  }}
+                >
+                  {Math.round(x * 10) / 10}배
+                </button>
+              ))}
+            </span>
           )}
           <button type="button" className="btn small" onClick={() => shotRef.current && shotRef.current.click()} title="휴대폰 카메라 앱으로 찍은 사진을 읽음(초점이 잘 맞음)">
             사진 찍기

@@ -1975,3 +1975,9 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .qs-frame { position: absolute; left: 50%; top: 50%; width: 58%; aspect-ratio: 1; transform: translate(-50%, -50%); border: 3px solid rgba(255, 255, 255, 0.85); border-radius: 12px; box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.28); }
 .qs-note { margin-top: 8px; font-size: 13px; color: var(--muted); }
 .qs-acts { display: flex; gap: 6px; margin: 10px 0 6px; }
+/* (v2.66.4) QR 찍기 배율 */
+.qs-zoom { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.qs-zoom button { font: inherit; font-size: 12.5px; padding: 4px 10px; border: 0; background: var(--panel); color: var(--ink); cursor: pointer; }
+.qs-zoom button + button { border-left: 1px solid var(--line); }
+.qs-zoom button.on { background: var(--accent); color: #fff; font-weight: 700; }
+.qs-acts { flex-wrap: wrap; align-items: center; }
