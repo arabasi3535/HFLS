@@ -6,6 +6,10 @@
 //    분류코드 01~12 전체를 받아 승인번호로 묶은 색인을 저장소(Redis)에 하루 보관하고 그 안에서 찾음
 //  · 02·03 오퍼레이션 이름과 분류코드 범위는 포털 화면(01만 공개 예시)에서 미루어 정함 — 없으면 「없음」으로 넘어감
 //  · 키: BLD_KEY(공공데이터포털 일반 인증키) — 활용신청한 서비스만 응답
+// (v2.68.0) 승인 여부는 기술원 누리집 「승인번호조회」를 번호로 직접 찾아 판정(실시간, 기술원 화면과 같은 결과)
+//  · 공공데이터 승인정보에 없는 번호(예: 수소18-18)가 있어 누리집을 먼저 봄 — 누리집에 연결하지 못할 때만 공공데이터 색인으로 대신
+//  · 승인 취소는 공공데이터 승인취소 정보(색인)로 함께 확인
+//  · 색인은 앞글자+연도(「수소18」)로 나눠 저장, 저장소 요청은 600KB 안팎으로 끊어 보냄(한 요청 크기 제한)
 // ============================================================
 const { configured, pipeline } = require("./_redis");
 
@@ -27,8 +31,8 @@ const normNo = (v) =>
     .replace(/\s+/g, "")
     .replace(/[‐-―−－~〜]/g, "-")
     .toUpperCase();
-/** 앞쪽 글자(숫자 전) — 「소공20-17」 → 「소공」 */
-const prefixOf = (no) => (/^[^\d]*/.exec(normNo(no)) || [""])[0] || "_";
+/** 색인 칸 — 앞쪽 글자 + 연도 두 자리(「수소18-18」 → 「수소18」) */
+const prefixOf = (no) => (/^[^\d]*\d{0,2}/.exec(normNo(no)) || [""])[0] || "_";
 
 const arr = (v) => (Array.isArray(v) ? v : v && typeof v === "object" ? [v] : []);
 /** 응답(JSON 또는 XML) → { items, total } — 오류면 throw */
@@ -114,12 +118,12 @@ const packA = (kind, cls, it) => [kind, s(it.cmpyNm), s(it.gdsNm), s(it.ctfcnNo)
 /** 취소 한 건 — [종류, 업체, 품목, 승인번호, 취소일, 형식, 사유] */
 const packR = (kind, it) => [kind, s(it.cmpyNm), s(it.gdsNm), s(it.ctfcnNo), s(it.rtrcnYmd), cut(it.ctfcnFomNm, 300), cut(it.dspsCn, 200)];
 
-/** 색인 만들기 — 승인·취소 × 3종류 × 분류코드 12 */
-async function build(getText, key) {
+/** 색인 만들기 — (승인·)취소 × 3종류 × 분류코드 12 · which: "r"(취소만) | "ar"(둘 다) */
+async function build(getText, key, which = "ar") {
   const jobs = [];
   for (const [n, kind] of KINDS)
     for (const cls of CLS) {
-      jobs.push({ t: "a", kind, cls, f: () => fetchAll(getText, key, "opnFsuplAprv", `opnFsuplAprv${n}`, cls) });
+      if (which.includes("a")) jobs.push({ t: "a", kind, cls, f: () => fetchAll(getText, key, "opnFsuplAprv", `opnFsuplAprv${n}`, cls) });
       jobs.push({ t: "r", kind, cls, f: () => fetchAll(getText, key, "opnFsuplRtrcn", `opnFsuplRtrcn${n}`, cls) });
     }
   const res = await pool(
@@ -147,67 +151,181 @@ async function build(getText, key) {
       (box[px] = box[px] || []).push(j.t === "a" ? packA(j.kind, j.cls, it) : packR(j.kind, it));
     }
   });
-  return { A, R, stat, at: new Date().toISOString() };
+  return { A, R, stat, which, at: new Date().toISOString() };
 }
 
-let mem = null; // 저장소가 없을 때(로컬) 이 서버 인스턴스에서만
-/** 색인 보관 — 앞글자별로 나눠 저장(한 값이 너무 커지지 않게) */
+let mem = { a: null, r: null }; // 저장소가 없을 때(로컬) 이 서버 인스턴스에서만
+const MKEY = { a: "hfls:kfi:meta", r: "hfls:kfi:rmeta" };
+/** 저장소 명령을 요청 크기(약 600KB) 안에서 끊어 보냄 */
+async function sendChunks(cmds) {
+  let buf = [];
+  let size = 0;
+  for (const c of cmds) {
+    const n = Buffer.byteLength(JSON.stringify(c));
+    if (buf.length && size + n > 600000) {
+      await pipeline(buf);
+      buf = [];
+      size = 0;
+    }
+    buf.push(c);
+    size += n;
+  }
+  if (buf.length) await pipeline(buf);
+}
+/** 색인 보관 — 앞글자+연도별로 나눠 저장 */
 async function save(ix) {
-  mem = ix;
+  const parts = ix.which.includes("a") ? ["a", "r"] : ["r"];
+  for (const t of parts) mem[t] = { at: ix.at, stat: ix.stat, box: t === "a" ? ix.A : ix.R };
   if (!configured()) return;
   const cmds = [];
-  for (const [px, v] of Object.entries(ix.A)) cmds.push(["SET", `hfls:kfi:a:${px}`, JSON.stringify(v), "EX", TTL + 3600]);
+  if (parts.includes("a")) for (const [px, v] of Object.entries(ix.A)) cmds.push(["SET", `hfls:kfi:a:${px}`, JSON.stringify(v), "EX", TTL + 3600]);
   for (const [px, v] of Object.entries(ix.R)) cmds.push(["SET", `hfls:kfi:r:${px}`, JSON.stringify(v), "EX", TTL + 3600]);
-  cmds.push(["SET", "hfls:kfi:meta", JSON.stringify({ at: ix.at, stat: ix.stat, px: Object.keys(ix.A).length }), "EX", TTL]);
-  for (let i = 0; i < cmds.length; i += 40) await pipeline(cmds.slice(i, i + 40));
+  for (const t of parts) cmds.push(["SET", MKEY[t], JSON.stringify({ at: ix.at, stat: ix.stat }), "EX", TTL]);
+  await sendChunks(cmds);
 }
-async function meta() {
-  if (!configured()) return mem ? { at: mem.at, stat: mem.stat } : null;
+async function meta(t) {
+  if (!configured()) return mem[t] ? { at: mem[t].at, stat: mem[t].stat } : null;
   try {
-    const [m] = await pipeline([["GET", "hfls:kfi:meta"]]);
+    const [m] = await pipeline([["GET", MKEY[t]]]);
     return m ? JSON.parse(m) : null;
   } catch (e) {
     return null;
   }
 }
-async function bucket(px) {
-  if (!configured()) return mem ? { a: mem.A[px] || [], r: mem.R[px] || [] } : { a: [], r: [] };
-  const [a, r] = await pipeline([
-    ["GET", `hfls:kfi:a:${px}`],
-    ["GET", `hfls:kfi:r:${px}`],
-  ]);
-  return { a: a ? JSON.parse(a) : [], r: r ? JSON.parse(r) : [] };
+async function bucket(t, px) {
+  if (!configured()) return (mem[t] && mem[t].box[px]) || [];
+  const [v] = await pipeline([["GET", `hfls:kfi:${t}:${px}`]]);
+  return v ? JSON.parse(v) : [];
 }
 
-/** 색인을 준비(없거나 하루 지났으면 새로 받음, force면 무조건) */
-async function ready(getText, key, force) {
-  const m = await meta();
+/** 색인을 준비(없거나 하루 지났으면 새로 받음, force면 무조건) · t: "a"(승인+취소) | "r"(취소) */
+async function ready(getText, key, force, t = "a") {
+  const m = await meta(t);
   if (m && !force) return m;
-  // 여러 사람이 동시에 새로 받지 않게 1분 잠금
+  // 여러 사람이 동시에 새로 받지 않게 잠금
   if (configured()) {
-    const [lock] = await pipeline([["SET", "hfls:kfi:lock", "1", "NX", "EX", 90]]);
+    const [lock] = await pipeline([["SET", `hfls:kfi:lock:${t}`, "1", "NX", "EX", 90]]);
     if (!lock && m) return m;
   }
-  const ix = await build(getText, key);
+  const ix = await build(getText, key, t === "a" ? "ar" : "r");
   await save(ix);
   return { at: ix.at, stat: ix.stat };
 }
 
-/** 승인번호 확인 → { status: ok|cancel|none, aprv, rtrcn, at, stat } */
-async function check(getText, key, no, force) {
-  const n = normNo(no);
-  const m = await ready(getText, key, force);
-  if (!n) return { status: "none", no: n, aprv: [], rtrcn: [], at: m.at, stat: m.stat };
-  const { a, r } = await bucket(prefixOf(n));
-  const A = a
-    .filter((x) => normNo(x[3]) === n)
-    .map(([kind, cmpy, gds, ctfcnNo, ymd, fom, cls]) => ({ kind, cmpy, gds, no: ctfcnNo, ymd, fom, cls }));
-  const R = r
-    .filter((x) => normNo(x[3]) === n)
-    .map(([kind, cmpy, gds, ctfcnNo, ymd, fom, why]) => ({ kind, cmpy, gds, no: ctfcnNo, ymd, fom, why }));
-  // 같은 번호의 비슷한 표기(앞글자 같고 숫자만 같은 것) — 오타 도움
-  const near = A.length || R.length ? [] : [...new Set(a.map((x) => s(x[3])).filter((x) => normNo(x).replace(/\D/g, "") === n.replace(/\D/g, "")))].slice(0, 5);
-  return { status: R.length ? "cancel" : A.length ? "ok" : "none", no: n, aprv: A, rtrcn: R, near, at: m.at, stat: m.stat };
+// ---------- 기술원 누리집 「승인번호조회」 ----------
+const SITE = "https://www.kfi.or.kr/portal/openDataCtfcnAprv/openDataCtfcnAprv/opnCtfcnAprv.do";
+const SITE_VIEW = `${SITE}?menuNo=500362`;
+const ent = (v) =>
+  s(v)
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#(\d+);/g, (m, d) => String.fromCharCode(+d))
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+/** 누리집 검색 결과 → { items:[{cmpy,gds,no,ymd,fom}], total } */
+function parseSite(html) {
+  const h = s(html);
+  const tb = /<tbody[^>]*>([\s\S]*?)<\/tbody>/i.exec(h);
+  if (!tb && !/승인\(인정\)번호/.test(h)) throw new Error("누리집 화면 형식이 바뀌었습니다");
+  const items = [];
+  for (const tr of (tb ? tb[1] : "").split(/<tr[\s>]/i).slice(1)) {
+    const dd = [...tr.matchAll(/<dd[^>]*>([\s\S]*?)<\/dd>/gi)].map((m) => ent(m[1]));
+    const td = [...tr.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => ent(m[1]));
+    const first = /<span[^>]*>([\s\S]*?)<\/span>/i.exec(tr); // 업체명(PC 화면 칸)
+    const v = dd.length >= 5 ? dd : td.length >= 5 ? [first ? ent(first[1]) : td[0], ...td.slice(1)] : null;
+    if (!v || !v[2]) continue;
+    items.push({ cmpy: v[0], gds: v[1], no: v[2], ymd: v[3].replace(/\./g, "-"), fom: cut(v[4], 300) });
+  }
+  const t = /전체글\s*:?\s*(?:<[^>]*>\s*)*([\d,]+)/.exec(h);
+  return { items, total: t ? parseInt(t[1].replace(/,/g, ""), 10) : items.length };
+}
+async function siteGet(url) {
+  const ac = new AbortController();
+  const tm = setTimeout(() => ac.abort(), 9000);
+  try {
+    const r = await fetch(url, { signal: ac.signal, headers: { "User-Agent": "Mozilla/5.0 (compatible; hfls.vercel.app)", Accept: "text/html,*/*", "Accept-Language": "ko-KR,ko" } });
+    return { status: r.status, text: await r.text() };
+  } catch (e) {
+    throw new Error(e.name === "AbortError" ? "시간 초과" : e.message || String(e));
+  } finally {
+    clearTimeout(tm);
+  }
+}
+/** 번호로 누리집 검색(포함 검색이라 여러 쪽일 수 있음 — 같은 번호가 나올 때까지 최대 5쪽) */
+async function siteSearch(get, raw) {
+  const n = normNo(raw);
+  const rows = [];
+  let total = 0;
+  for (let pi = 1; pi <= 5; pi++) {
+    const r = await get(`${SITE}?menuNo=500362&searchYn=Y&ctfcnNo=${encodeURIComponent(s(raw))}&pageIndex=${pi}`);
+    if (r.status >= 400) throw new Error(`응답 ${r.status}`);
+    const p = parseSite(r.text);
+    total = p.total;
+    rows.push(...p.items);
+    if (!p.items.length || rows.length >= total || rows.some((x) => normNo(x.no) === n)) break;
+  }
+  return { rows, total };
 }
 
-module.exports = { check, ready, normNo, prefixOf, parse, build, _t: { packA, packR, pool } };
+const unpackA = ([kind, cmpy, gds, no, ymd, fom, cls]) => ({ kind, cmpy, gds, no, ymd, fom, cls });
+const unpackR = ([kind, cmpy, gds, no, ymd, fom, why]) => ({ kind, cmpy, gds, no, ymd, fom, why });
+
+/** 승인번호 확인 → { status: ok|cancel|none, src: site|api, aprv, related, rtrcn, near, at, stat, siteErr } */
+async function check(getText, key, raw, force, get = siteGet) {
+  const n = normNo(raw);
+  const px = prefixOf(n);
+  // ① 누리집(실시간)
+  let site = null;
+  let siteErr = "";
+  if (n) {
+    try {
+      site = await siteSearch(get, raw);
+    } catch (e) {
+      siteErr = e.message || String(e);
+    }
+  }
+  // ② 공공데이터 색인 — 누리집이 되면 취소 정보만, 안 되면 승인·취소 모두
+  const t = site ? "r" : "a";
+  let m = null;
+  let idxErr = "";
+  try {
+    m = await ready(getText, key, force, t);
+  } catch (e) {
+    idxErr = e.message || String(e);
+    if (!site) throw e;
+  }
+  const R = m && n ? (await bucket("r", px)).filter((x) => normNo(x[3]) === n).map(unpackR) : [];
+  let A = [];
+  let related = [];
+  let near = [];
+  if (site) {
+    A = site.rows.filter((x) => normNo(x.no) === n);
+    related = site.rows.filter((x) => normNo(x.no).startsWith(`${n}-`));
+  } else if (n) {
+    const a = await bucket("a", px);
+    A = a.filter((x) => normNo(x[3]) === n).map(unpackA);
+    related = a.filter((x) => normNo(x[3]).startsWith(`${n}-`)).map(unpackA);
+    if (!A.length && !R.length) near = [...new Set(a.map((x) => s(x[3])).filter((x) => normNo(x).replace(/\D/g, "") === n.replace(/\D/g, "")))].slice(0, 5);
+  }
+  return {
+    status: R.length ? "cancel" : A.length ? "ok" : "none",
+    src: site ? "site" : "api",
+    no: n,
+    aprv: A,
+    related: related.slice(0, 10),
+    rtrcn: R,
+    near,
+    siteErr,
+    idxErr,
+    view: SITE_VIEW,
+    at: m ? m.at : "",
+    stat: m ? m.stat : {},
+  };
+}
+
+module.exports = { check, ready, normNo, prefixOf, parse, parseSite, build, _t: { packA, packR, pool, sendChunks } };

@@ -15,9 +15,9 @@ export const HIST24_PAGES = {
 
 /** 판정 규칙 개정 이력 표시용 (사이트 머리말·바닥글에 노출) */
 export const RULES_REV = {
-  version: "2.67.2",
+  version: "2.68.0",
   date: "2026-12-11",
-  note: "소방용품 확인 설명·예시 번호(판정 규칙 변경 없음)",
+  note: "소방용품 승인번호 — 기술원 승인번호조회로 판정(판정 규칙 변경 없음)",
 };
 
 export const D = {

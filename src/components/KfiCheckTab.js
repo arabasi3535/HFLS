@@ -39,7 +39,7 @@ function Item({ x, cancel }) {
     <div className="kc-item">
       <div className="kc-item-h">
         <b>{x.gds || "-"}</b>
-        <span className="kc-tag">{x.kind}</span>
+        {x.kind && <span className="kc-tag">{x.kind}</span>}
         <span className="muted small">{x.cmpy}</span>
       </div>
       <div className="small">
@@ -52,6 +52,22 @@ function Item({ x, cancel }) {
         )}
       </div>
       {x.fom && <div className="small muted kc-fom">{x.fom}</div>}
+    </div>
+  );
+}
+
+function Related({ list }) {
+  if (!list || !list.length) return null;
+  return (
+    <div className="kc-rel">
+      <div className="small">
+        <b>같은 번호의 변경 승인</b> <span className="muted">— 명판 번호 끝에 「-1」「-2」가 붙어 있으면 아래 형식과 맞춰 보십시오</span>
+      </div>
+      {list.map((x, i) => (
+        <div key={i} className="small kc-rel-row">
+          <b>{x.no}</b> · {dt(x.ymd)} · <span className="muted">{x.fom}</span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -125,7 +141,7 @@ export default function KfiCheckTab() {
             {busy ? "확인 중…" : "확인"}
           </button>
         </form>
-        {busy && <div className="muted small">처음 한 번(하루 1회)은 기술원 자료 전체를 받느라 30초쯤 걸릴 수 있습니다.</div>}
+        {busy && <div className="muted small">기술원에서 찾는 중… (하루 처음 한 번은 승인취소 자료를 받느라 더 걸릴 수 있습니다)</div>}
         {r && !r.ok && <div className="w-err">{r.error}</div>}
         {r && r.ok && (
           <div className={`kc-res kc-${r.status}`}>
@@ -135,6 +151,7 @@ export default function KfiCheckTab() {
                 {r.aprv.map((x, i) => (
                   <Item key={i} x={x} />
                 ))}
+                <Related list={r.related} />
               </>
             )}
             {r.status === "cancel" && (
@@ -159,9 +176,19 @@ export default function KfiCheckTab() {
               </>
             )}
             <div className="muted small kc-src">
-              한국소방산업기술원 공공데이터(소방용품 승인정보·승인취소 정보) · 받은 시각 {when(r.at)} · {statLine(r.stat)}{" "}
+              {r.src === "site" ? (
+                <>
+                  승인: 한국소방산업기술원 「승인번호조회」(실시간) · 취소: 기술원 공공데이터(승인취소 정보
+                  {r.at ? `, 받은 시각 ${when(r.at)}` : ""}
+                  {r.idxErr ? ` — 받지 못함: ${r.idxErr}` : ""})
+                </>
+              ) : (
+                <>
+                  기술원 누리집에 연결하지 못해({r.siteErr || "원인 모름"}) 공공데이터(승인정보·승인취소 정보)로 판정 · 받은 시각 {when(r.at)} · {statLine(r.stat)}
+                </>
+              )}{" "}
               <button type="button" className="linklike" onClick={() => run(true)} disabled={busy}>
-                지금 다시 받기
+                취소 자료 다시 받기
               </button>
             </div>
           </div>

@@ -2000,6 +2000,8 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .kc-tag { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--m-bg); color: var(--accent); }
 .kc-fom { margin-top: 2px; line-height: 1.45; }
 .kc-src { margin-top: 8px; }
+.kc-rel { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.kc-rel-row { margin-top: 3px; line-height: 1.45; }
 .kc-go { display: inline-block; margin-top: 6px; text-decoration: none; }
 .kc-sub { font-size: 13px; color: var(--accent); font-weight: 600; }
 .kc-desc { margin: 0 0 8px; font-size: 13px; line-height: 1.55; color: var(--ink); }
