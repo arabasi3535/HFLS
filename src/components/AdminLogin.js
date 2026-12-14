@@ -1,0 +1,62 @@
+import { useEffect, useState } from "react";
+
+// ============================================================
+// (v2.72.3) 관리자 로그인 창 — 비밀번호를 ●●●●로 가려 입력
+//  - 예전 window.prompt는 입력한 글자가 그대로 보여 바꿈
+//  - 확인 로직은 App.js의 checkAdmin(pw)이 그대로 처리 → 실패 문구만 창 안에 표시
+// ============================================================
+export default function AdminLogin({ onSubmit, onClose }) {
+  const [pw, setPw] = useState("");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const k = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setMsg("");
+    const err = await onSubmit(pw);
+    setBusy(false);
+    if (err) {
+      setMsg(err);
+      setPw("");
+    }
+  };
+
+  return (
+    <div className="modal-bg no-print" onClick={onClose}>
+      <div className="modal al" role="dialog" aria-modal="true" aria-label="관리자 로그인" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-h">
+          <b>관리자 비밀번호</b>
+          <button type="button" className="modal-x" onClick={onClose} aria-label="닫기">
+            ×
+          </button>
+        </div>
+        <form className="gate-login" onSubmit={submit}>
+          <div className="gate-row">
+            <input
+              type="password"
+              value={pw}
+              onChange={(e) => setPw(e.target.value)}
+              placeholder="비밀번호"
+              autoComplete="current-password"
+              maxLength={60}
+              autoFocus
+              aria-label="관리자 비밀번호"
+            />
+            <button type="submit" className="gate-btn" disabled={busy}>
+              {busy ? "확인 중…" : "확인"}
+            </button>
+          </div>
+          {msg && <div className="w-err">{msg}</div>}
+        </form>
+      </div>
+    </div>
+  );
+}

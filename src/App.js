@@ -18,6 +18,7 @@ import PublicNotice from "./components/PublicNotice";
 import { govInSession } from "./lib/gov";
 import { diagEnv } from "./lib/diag";
 import GovGate from "./components/GovGate";
+import AdminLogin from "./components/AdminLogin";
 
 // 첫 화면(신축 건축물)에 필요 없는 탭·창은 열 때 불러옴 — 첫 접속 속도(v2.33.5)
 const InspectTab = lazy(() => import("./components/InspectTab"));
@@ -119,6 +120,7 @@ export default function App() {
   const [tab, setTab] = useState("new");
   const [adminMode, setAdminMode] = useState(false);
   const [adminPw, setAdminPw] = useState("");
+  const [askPw, setAskPw] = useState(false); // (v2.72.3) 관리자 비밀번호 입력 창
   const [stats, setStats] = useState(null);
   const [bug, setBug] = useState(false);
   const [profile, setProfile] = useState(false);
@@ -263,22 +265,26 @@ export default function App() {
       if (ADMIN_TABS.includes(tab)) setTab("new");
       return;
     }
-    const pw = window.prompt("관리자 비밀번호");
-    if (pw === null) return;
+    setAskPw(true); // (v2.72.3) window.prompt 대신 ●●●● 가림 입력 창
+  };
+  // 관리자 비밀번호 확인 — 성공이면 null, 실패면 창에 띄울 문구(확인 순서·조건은 전과 같음)
+  const checkAdmin = async (pw) => {
     const r = await adminAuth(pw);
-    if (r.error) return alert(r.error);
+    if (r.error) return r.error;
     if (r.ok) {
       setAdminMode(true);
       setAdminPw(pw);
-      return;
+      setAskPw(false);
+      return null;
     }
     // 서버에 ADMIN_PW가 없거나 연결되지 않을 때만 로컬 비밀번호 사용(신고함 제외)
     if ((r.unset || r.unreachable) && pw === LOCAL_ADMIN_PW) {
       setAdminMode(true);
       setAdminPw("");
-      return;
+      setAskPw(false);
+      return null;
     }
-    alert("비밀번호가 올바르지 않습니다.");
+    return "비밀번호가 올바르지 않습니다.";
   };
 
   const tabs = [
@@ -550,6 +556,7 @@ export default function App() {
       </footer>
       <Suspense fallback={null}>
         {profile && !IS_PUBLIC && <ProfileModal onClose={() => setProfile(false)} />}
+        {askPw && <AdminLogin onSubmit={checkAdmin} onClose={() => setAskPw(false)} />}
         {bug && (
           <BugReportModal
             version={BUILD.version}
