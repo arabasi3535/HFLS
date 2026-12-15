@@ -1,4 +1,4 @@
-// (v2.76.0·v2.77.0) 민원 날짜계산기 화면 — 맨 위 경고, 정리 목록, 달력·과태료·벌금, 셈 방식 정리
+// (v2.76.0~v2.78.0) 민원 날짜계산기 화면 — 맨 위 경고, 정리 목록, 달력·과태료·벌금, 기간 계산 원칙·과태료 지연기간 산정
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 import DateCalc from "./DateCalc";
@@ -26,7 +26,7 @@ const btn = (div, text) => [...div.querySelectorAll("button")].find((x) => x.tex
 test("맨 위 경고 · 정리 목록(과태료·벌금 대상) · 선임신고 기한·달력·과태료", () => {
   const { div, root } = mount(<DateCalc />);
   expect(div.querySelector(".dc-top-warn").textContent).toContain("법적 근거로 절대 사용하지 마세요");
-  expect(div.querySelectorAll(".dc-row").length).toBe(34);
+  expect(div.querySelectorAll(".dc-list .dc-row").length).toBe(34);
   expect(div.textContent).not.toMatch(/HW-0\d\d|SB-0\d\d/); // ID 표시 없음
   setVal(div.querySelector(".dc-search"), "선임신고");
   click(btn(div, "소방안전관리자·보조자 선임신고"));
@@ -51,36 +51,73 @@ test("벌금 대상은 벌금으로 — 소방안전관리자 선임(신규)", (
   const { div, root } = mount(<DateCalc />);
   click(btn(div, "소방안전관리자 선임(신규)"));
   expect(div.querySelector(".dc-in label").textContent).toContain("사용승인일");
-  const sec = div.querySelector(".dc-sec");
+  const sec = [...div.querySelectorAll(".dc-sec")].find((x) => x.querySelector(".dc-b.pen"));
   expect(sec.querySelector(".dc-b.pen").textContent).toBe("벌금");
   expect(sec.textContent).toContain("300만원 이하");
   expect(sec.textContent).toContain("미선임: 화재예방법 제50조제3항제3호");
   act(() => root.unmount());
 });
 
-test("셈 방식 정리 — 방식별 설명과 해당 기한, 누르면 계산 화면", () => {
+test("기간 계산 원칙 — 방식별 개조식 원칙과 해당 기한, 누르면 산정 화면(상단 탭 유지)", () => {
   const { div, root } = mount(<DateCalc />);
-  click(btn(div, "셈 방식 정리"));
+  const tabs = () => [...div.querySelectorAll(".dc-tabs button")].map((x) => `${x.textContent}${x.className === "on" ? "*" : ""}`);
+  expect(tabs()).toEqual(["기한 산정*", "기간 계산 원칙"]);
+  click(btn(div, "기간 계산 원칙"));
+  expect(tabs()).toEqual(["기한 산정", "기간 계산 원칙*"]);
   const cards = div.querySelectorAll(".dc-concept");
   expect(cards.length).toBe(5);
-  expect(cards[1].textContent).toContain("토·일·공휴일은 세지 않고");
+  expect(cards[1].textContent).toContain("토·일·공휴일 불산입");
+  [...div.querySelectorAll(".dc-method li")].forEach((li) => expect(li.textContent).not.toMatch(/니다|요\.?$/)); // 개조식
   click([...cards[1].querySelectorAll(".dc-chips button")].find((x) => x.textContent.includes("관계인 → 소방서")));
+  expect(tabs()).toEqual(["기한 산정*", "기간 계산 원칙"]); // 항목 화면에서도 탭 표시
   setVal(div.querySelector('.dc-in input[type="date"]'), "2027-01-15");
+  expect(div.querySelector(".dc-date span").textContent).toBe("만료일");
   expect(div.querySelector(".dc-date b").textContent).toContain("2027-02-05");
+  click(btn(div, "기간 계산 원칙")); // 항목 화면에서 탭 이동
+  expect(div.querySelectorAll(".dc-concept").length).toBe(5);
+  act(() => root.unmount());
+});
+
+test("과태료 지연기간 산정 — 구간표·지연일수·금액(데이터 구간 그대로)", () => {
+  const { div, root } = mount(<DateCalc />);
+  click(btn(div, "과태료 지연기간 산정"));
+  expect(div.querySelector(".dc-tabs button.on").textContent).toBe("기간 계산 원칙");
+  const opts = [...div.querySelectorAll(".dc-dlist button")];
+  expect(opts.length).toBe(12);
+  click(opts.find((x) => x.textContent.includes("자체점검 결과 보고 지연")));
+  const card = () => div.querySelector(".dc-dcard");
+  const [from, actual] = card().querySelectorAll('input[type="date"]');
+  setVal(from, "2027-02-05");
+  setVal(actual, "2027-02-20");
+  expect(card().textContent).toContain("15일");
+  expect(card().querySelector(".dc-tier tr.on").textContent).toContain("10일 이상 1개월 미만");
+  expect(card().querySelector(".dc-kpi.amt b").textContent).toBe("100만원");
+  setVal(actual, "2027-03-05"); // 1개월 경과
+  expect(card().querySelector(".dc-kpi.amt b").textContent).toBe("200만원");
+  click([...div.querySelectorAll(".dc-dlist button")].find((x) => x.textContent.includes("위험물안전관리자 선임신고 지연")));
+  const [f2, a2] = card().querySelectorAll('input[type="date"]');
+  setVal(f2, "2027-01-10");
+  setVal(a2, "2027-02-10");
+  expect(card().textContent).toContain("31일");
+  expect(card().querySelector(".dc-kpi.amt b").textContent).toBe("350만원");
+  click([...card().querySelectorAll(".dc-chips button")].find((x) => x.textContent.includes("위험물안전관리자 선임신고")));
+  expect(div.querySelector(".dc-title b").textContent).toBe("위험물안전관리자 선임신고");
   act(() => root.unmount());
 });
 
 test("34개 항목 모두 — 기한이 나오고 화면에 계산 기호·§ 표기 없음", () => {
   const { div, root } = mount(<DateCalc />);
-  const names = [...div.querySelectorAll(".dc-row b")].map((x) => x.textContent);
+  const names = [...div.querySelectorAll(".dc-list .dc-row b")].map((x) => x.textContent);
   expect(names.length).toBe(34);
   for (const n of names) {
-    click([...div.querySelectorAll(".dc-row")].find((x) => x.querySelector("b").textContent === n));
+    click([...div.querySelectorAll(".dc-list .dc-row")].find((x) => x.querySelector("b").textContent === n));
     setVal(div.querySelector('.dc-in input[type="date"]'), "2027-03-02");
     expect(div.querySelector(".dc-date b")).not.toBeNull();
     const txt = div.textContent.split("관련 해석례")[0];
     if (/\bP\d+\b|\bMB\b|§/.test(txt)) throw new Error(`${n}: ${txt.match(/.{0,40}(\bP\d+\b|\bMB\b|§).{0,40}/)[0]}`);
     expect(div.querySelector(".dc-sec .dc-b").textContent).toMatch(/^(과태료|벌금)$/);
+    expect(div.querySelector(".dc-date span").textContent).toBe("만료일");
+    expect(div.querySelector(".dc-detail").textContent.split("근거 조문")[0]).not.toMatch(/니다/); // 개조식(조문·해석례 원문 제외)
     click(btn(div, "← 목록"));
   }
   act(() => root.unmount());

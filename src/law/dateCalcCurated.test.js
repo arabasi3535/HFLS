@@ -2,7 +2,7 @@
 import DATA from "./data/dateCalcData.json";
 import HOL from "./data/holidaysKR.json";
 import { makeCalendar, calcItem } from "./dateCalc";
-import { CURATED, TOPICS, curatedItems, sanctionInfo, prettyRef, METHODS, methodOf, plainText } from "./dateCalcView";
+import { CURATED, TOPICS, curatedItems, sanctionInfo, prettyRef, METHODS, methodOf, plainText, delayFines } from "./dateCalcView";
 
 const cal = makeCalendar(HOL);
 const LIST = curatedItems(DATA.items);
@@ -53,8 +53,21 @@ test("셈 방식 정리 — 목록 항목은 모두 설명이 있는 방식, 설
   const keys = new Set(LIST.map((i) => i.code));
   keys.forEach((k) => expect(METHODS.map((m) => m.key)).toContain(k));
   METHODS.forEach((m) => {
-    [m.title, m.who, ...m.rules].forEach((t) => expect(t).not.toMatch(/\b(MB|HJ|MW_|SP_|P\d)/));
+    [m.title, m.who, m.short, ...m.rules].forEach((t) => expect(t).not.toMatch(/\b(MB|HJ|MW_|SP_|P\d)/));
+    [m.short, ...m.rules].forEach((t) => expect(t).not.toMatch(/니다|요\.?$/)); // 개조식
     m.prins.forEach((p) => expect(DATA.principles.map((x) => x.id)).toContain(p));
   });
   DATA.principles.forEach((p) => expect(plainText(p.title)).not.toMatch(/\((MB|HJ|MB_R|SP_23③|EV_PRE)\)/));
+});
+
+test("과태료 지연기간 — 정리 목록에 연결된 구간형 과태료만, 구간·금액은 데이터 그대로", () => {
+  const ds = delayFines(LIST, DATA.fines);
+  expect(ds.length).toBe(12);
+  ds.forEach((d) => {
+    expect(d.fine.kind).toBe("과태료");
+    expect(d.fine.scheme).toBe("delay");
+    expect(d.items.length).toBeGreaterThan(0);
+    expect(d.name).toMatch(/지연|미보수/);
+    expect(DATA.fines.find((f) => f.id === d.fine.id)).toBe(d.fine);
+  });
 });
