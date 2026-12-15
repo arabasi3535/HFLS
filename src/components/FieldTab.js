@@ -5,6 +5,7 @@
 //  · 말하기: 브라우저 음성 인식(안드로이드 크롬 등). 안 되면 키보드 마이크로 입력
 //  (v2.75.0) 📷로 찍으면 바로 사진 표시 창 · 점검 정보의 「사진에 실제 날짜·시간과 장소 넣기」(src/lib/photoStamp.js)
 //            · PDF 「보내기」(공유창·안드로이드 앱 공유·저장·메일·문자·내용 복사, src/lib/sendPdf.js)
+//  (v2.75.3) 사진 글자 항목 순서 바꾸기(▲▼)·직접 입력 문구 추가(src/lib/stampItems.js), PDF 저장 전 확인 창, 버튼 색 통일
 //  (v2.75.2) 사진 글자 체크박스 3개 — 일시 · 대상물명 · 장소(켠 것만, 이 순서로)
 //  (v2.75.1) 날짜·시간 / 장소 체크박스 따로 · 점검 정보 예시 글자 삭제(대상물명 「필수」) · 미리보기 → PDF 저장 → 공유하기(누르면 바로 공유창)
 import { useEffect, useRef, useState } from "react";
@@ -14,22 +15,10 @@ import PhotoMark from "./PhotoMark";
 import { useBack } from "../lib/backNav";
 import { stampLines, fmtStamp, herePlace } from "../lib/photoStamp";
 import { sharePdf } from "../lib/sendPdf";
+import { LABEL, ITEMS_KEY, MAX_TEXT, MAX_ITEMS, itemsOf, activeItems, labelOf, linesOpt, move, addText, removeAt, setAt, loadDefault } from "../lib/stampItems";
 
 const SR = typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
 const INSPECTOR_KEY = "hfls:field:inspector";
-// 새 검사의 「날짜·시간 넣기」·「장소 넣기」 처음 값(지난번 선택) — (v2.75.1) 둘로 나눔, v2.75.0의 하나짜리 값은 둘 다에 씀
-const STAMP_KEY = "hfls:field:stamp";
-const STAMP_TIME_KEY = "hfls:field:stampTime";
-const STAMP_PLACE_KEY = "hfls:field:stampPlace";
-const STAMP_NAME_KEY = "hfls:field:stampName"; // (v2.75.2)
-/** 검사의 사진 글자 설정 → { time, name, place } (v2.75.0 기록은 stamp 하나, v2.75.1까지는 대상물명 없음) */
-export const stampOf = (i) => ({
-  time: !!(i && (i.stampTime !== undefined ? i.stampTime : i.stamp)),
-  name: !!(i && i.stampName),
-  place: !!(i && (i.stampPlace !== undefined ? i.stampPlace : i.stamp)),
-});
-/** 켠 항목 이름(일시·대상물명·장소 순) — 진행 문구·표시용 */
-const stampLabel = (s) => [s.time && "일시", s.name && "대상물명", s.place && "장소"].filter(Boolean).join("·");
 const lsGet = (k) => {
   try {
     return localStorage.getItem(k) || "";
@@ -94,6 +83,7 @@ export default function FieldTab() {
   const [mark, setMark] = useState(null); // { pid, src, shapes }
   const [armed, setArmed] = useState(""); // (v2.73.5) 삭제 두 번 누르기(확인 창 대신)
   const [preview, setPreview] = useState(null); // { blob, name, pages }
+  const [askSave, setAskSave] = useState(null); // (v2.75.3) PDF 저장 확인 창 — {}(목록에서) 또는 { blob, name }(미리보기에서)
   const [ready, setReady] = useState(null); // (v2.75.1) 공유창을 바로 못 열었을 때 「눌러서 공유」 { blob, name }
   const [rev, setRev] = useState(0); // 표시 후 썸네일 다시 읽기
   const camRef = useRef(null);
@@ -118,9 +108,10 @@ export default function FieldTab() {
   });
   useBack(!!preview, () => setPreview(null));
   useBack(!!ready, () => setReady(null));
+  useBack(!!askSave, () => setAskSave(null));
   // (v2.75.0) 장소 넣기를 켠 검사 — 기록 화면에 들어오면 위치를 미리 물어 둠(허용 창을 먼저 띄우고, 사진 저장 때 빨리)
-  const st = stampOf(cur);
-  const stampOn = st.place;
+  const st = itemsOf(cur);
+  const stampOn = activeItems(st).some((x) => x.k === "place");
   useEffect(() => {
     if (view === "record" && stampOn) herePlace().catch(() => {});
   }, [view, stampOn]);
@@ -147,24 +138,22 @@ export default function FieldTab() {
 
   // ---------- 점검 정보 ----------
   const startNew = () => {
-    setForm({ id: "", kind: "comp", name: "", addr: "", party: "", inspector: lsGet(INSPECTOR_KEY), at: toLocalInput(Date.now()), stampTime: (lsGet(STAMP_TIME_KEY) || lsGet(STAMP_KEY)) === "1", stampName: lsGet(STAMP_NAME_KEY) === "1", stampPlace: (lsGet(STAMP_PLACE_KEY) || lsGet(STAMP_KEY)) === "1" });
+    setForm({ id: "", kind: "comp", name: "", addr: "", party: "", inspector: lsGet(INSPECTOR_KEY), at: toLocalInput(Date.now()), stampItems: loadDefault(lsGet) });
     setView("setup");
   };
   const editInfo = () => {
-    const s0 = stampOf(cur);
-    setForm({ ...cur, at: toLocalInput(cur.at), stampTime: s0.time, stampName: s0.name, stampPlace: s0.place });
+    setForm({ ...cur, at: toLocalInput(cur.at), stampItems: itemsOf(cur) });
     setView("setup");
   };
   const saveForm = async () => {
     if (!form.name.trim()) return flash("대상물명을 입력하십시오.");
     lsSet(INSPECTOR_KEY, form.inspector.trim());
-    lsSet(STAMP_TIME_KEY, form.stampTime ? "1" : "0");
-    lsSet(STAMP_NAME_KEY, form.stampName ? "1" : "0");
-    lsSet(STAMP_PLACE_KEY, form.stampPlace ? "1" : "0");
+    const stampItems = form.stampItems.map((x) => (x.k === "text" ? { ...x, v: String(x.v || "").trim() } : x)).filter((x) => x.k !== "text" || x.v);
+    lsSet(ITEMS_KEY, JSON.stringify(stampItems));
     const at = new Date(form.at).getTime() || Date.now();
     const base = form.id ? await getInsp(form.id) : { id: newId(), items: [] };
-    const next = { ...base, kind: form.kind, name: form.name.trim(), addr: form.addr.trim(), party: form.party.trim(), inspector: form.inspector.trim(), at, stampTime: !!form.stampTime, stampName: !!form.stampName, stampPlace: !!form.stampPlace };
-    delete next.stamp;
+    const next = { ...base, kind: form.kind, name: form.name.trim(), addr: form.addr.trim(), party: form.party.trim(), inspector: form.inspector.trim(), at, stampItems };
+    ["stamp", "stampTime", "stampName", "stampPlace"].forEach((k) => delete next[k]);
     await commit(next);
     setForm(null);
     setView("record");
@@ -198,10 +187,10 @@ export default function FieldTab() {
     const fs = [...(e.target.files || [])];
     e.target.value = "";
     if (!fs.length) return;
-    const so = stampOf(cur);
-    const stamp = so.time || so.name || so.place;
-    const sopt = { time: so.time, place: so.place, name: so.name ? cur.name : "" };
-    setBusy(stamp ? `${stampLabel(so)} 넣는 중…` : "사진 저장 중…");
+    const so = itemsOf(cur);
+    const sitems = linesOpt(so, cur);
+    const stamp = sitems.length > 0;
+    setBusy(stamp ? `${labelOf(so)} 넣는 중…` : "사진 저장 중…");
     const ids = [];
     try {
       for (const f of fs) {
@@ -209,9 +198,9 @@ export default function FieldTab() {
         let lines = null;
         if (stamp) {
           try {
-            lines = await stampLines(f, fromCamera, Date.now(), sopt);
+            lines = await stampLines(f, fromCamera, Date.now(), { items: sitems });
           } catch (err) {
-            lines = [so.time ? fmtStamp(Date.now()) : "", sopt.name].filter(Boolean);
+            lines = sitems.map((x) => (x.k === "time" ? fmtStamp(Date.now()) : x.v)).filter(Boolean);
           }
         }
         await putPhoto(id, await shrink(f, 1600, 0.82, lines));
@@ -325,6 +314,14 @@ export default function FieldTab() {
     setBusy("");
   };
 
+  // (v2.75.3) PDF 저장 — 확인 창에서 「저장」을 눌러야 저장
+  const confirmSave = () => {
+    const a = askSave;
+    setAskSave(null);
+    if (a && a.blob) download(a.blob, a.name);
+    else pdf(false);
+  };
+
   // (v2.75.1) 공유하기 — 누르면 바로 기기 공유창(카카오톡·문자·메일·드라이브 등)
   //  · PDF를 만드는 동안 시간이 걸려 공유창이 막히면(브라우저 규칙) 「눌러서 공유」 한 번 더
   //  · 공유창이 없는 브라우저(PC 등)는 PDF 저장으로
@@ -431,7 +428,7 @@ export default function FieldTab() {
               ))}
             </div>
             <div className="fd-acts">
-              <button type="button" className="btn" onClick={() => download(preview.blob, preview.name)}>
+              <button type="button" className="btn on" onClick={() => setAskSave({ blob: preview.blob, name: preview.name })}>
                 PDF 저장
               </button>
               <button type="button" className="btn on" onClick={() => doShare(preview)}>
@@ -439,6 +436,24 @@ export default function FieldTab() {
               </button>
               <button type="button" className="btn" onClick={() => setPreview(null)}>
                 닫기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {askSave && cur && (
+        <div className="qs-bg fd-send-bg" onClick={() => setAskSave(null)}>
+          <div className="qs fd-send" role="dialog" aria-modal="true" aria-label="PDF 저장 확인" onClick={(e) => e.stopPropagation()}>
+            <div className="fd-send-h">
+              <b>PDF로 저장하시겠습니까?</b>
+              <span>{askSave.name || fileName(cur, "지적사항", cur.at)}</span>
+            </div>
+            <div className="fd-acts">
+              <button type="button" className="btn on" onClick={confirmSave} autoFocus>
+                저장
+              </button>
+              <button type="button" className="btn" onClick={() => setAskSave(null)}>
+                취소
               </button>
             </div>
           </div>
@@ -535,28 +550,39 @@ export default function FieldTab() {
             일시
             <input type="datetime-local" value={form.at} onChange={(e) => setForm({ ...form, at: e.target.value })} />
           </label>
-          <div className="fd-chk-h">사진에 글자 넣기(켠 것만 일시 · 대상물명 · 장소 순으로)</div>
-          <label className="fd-chk">
-            <input type="checkbox" checked={!!form.stampTime} onChange={(e) => setForm({ ...form, stampTime: e.target.checked })} />
-            <span>
-              일시
-              <small>찍은 날짜·시각</small>
-            </span>
-          </label>
-          <label className="fd-chk">
-            <input type="checkbox" checked={!!form.stampName} onChange={(e) => setForm({ ...form, stampName: e.target.checked })} />
-            <span>
-              대상물명
-              <small>위에 적은 대상물명</small>
-            </span>
-          </label>
-          <label className="fd-chk">
-            <input type="checkbox" checked={!!form.stampPlace} onChange={(e) => setForm({ ...form, stampPlace: e.target.checked })} />
-            <span>
-              장소
-              <small>휴대폰 위치(허용 필요)를 주소로 바꿔 넣습니다(OpenStreetMap). 주소를 못 찾으면 위도·경도로 넣습니다.</small>
-            </span>
-          </label>
+          <div className="fd-chk-h">사진에 글자 넣기</div>
+          <div className="fd-stk">
+            {form.stampItems.map((x, i) => (
+              <div className="fd-stk-r" key={i}>
+                <input type="checkbox" checked={!!x.on} aria-label={x.k === "text" ? "문구 넣기" : LABEL[x.k]} onChange={(e) => setForm({ ...form, stampItems: setAt(form.stampItems, i, { on: e.target.checked }) })} />
+                {x.k === "text" ? (
+                  <input className="fd-stk-in" value={x.v || ""} maxLength={MAX_TEXT} placeholder="문구 입력" onChange={(e) => setForm({ ...form, stampItems: setAt(form.stampItems, i, { v: e.target.value }) })} />
+                ) : (
+                  <span className="fd-stk-l" onClick={() => setForm({ ...form, stampItems: setAt(form.stampItems, i, { on: !x.on }) })}>
+                    {LABEL[x.k]}
+                  </span>
+                )}
+                <button type="button" className="fd-stk-b" aria-label="위로" disabled={i === 0} onClick={() => setForm({ ...form, stampItems: move(form.stampItems, i, -1) })}>
+                  ▲
+                </button>
+                <button type="button" className="fd-stk-b" aria-label="아래로" disabled={i === form.stampItems.length - 1} onClick={() => setForm({ ...form, stampItems: move(form.stampItems, i, 1) })}>
+                  ▼
+                </button>
+                {x.k === "text" ? (
+                  <button type="button" className="fd-stk-b del" aria-label="문구 삭제" onClick={() => setForm({ ...form, stampItems: removeAt(form.stampItems, i) })}>
+                    ✕
+                  </button>
+                ) : (
+                  <span className="fd-stk-b sp" />
+                )}
+              </div>
+            ))}
+            {form.stampItems.filter((x) => x.k === "text").length < MAX_ITEMS && (
+              <button type="button" className="btn fd-stk-add" onClick={() => setForm({ ...form, stampItems: addText(form.stampItems) })}>
+                + 문구 추가
+              </button>
+            )}
+          </div>
           <div className="fd-acts">
             <button type="button" className="btn on" onClick={saveForm}>
               {form.id ? "저장" : "검사 시작"}
@@ -593,7 +619,7 @@ export default function FieldTab() {
               <button type="button" className="linklike small" onClick={() => albumRef.current && albumRef.current.click()}>
                 앨범에서 고르기
               </button>
-              {(st.time || st.name || st.place) && <span className="muted small fd-stamp-on"> · 📍 사진에 {stampLabel(st)} 넣음</span>}
+              {activeItems(st).length > 0 && <span className="muted small fd-stamp-on"> · 📍 사진에 {labelOf(st)} 넣음</span>}
             </div>
             {draft.photos.length > 0 && (
               <div className="fd-ths">
@@ -642,7 +668,7 @@ export default function FieldTab() {
                 <button type="button" className="btn on" onClick={() => pdf(true)}>
                   미리보기
                 </button>
-                <button type="button" className="btn" onClick={() => pdf(false)}>
+                <button type="button" className="btn on" onClick={() => setAskSave({})}>
                   PDF 저장
                 </button>
                 <button type="button" className="btn on" onClick={() => doShare()}>

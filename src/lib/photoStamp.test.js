@@ -93,6 +93,12 @@ describe("사진 날짜·장소 글자(v2.75.0)", () => {
     expect(p).toHaveLength(1);
     expect(p[0]).toMatch(/^위도 36\.568\d\d, 경도 128\.729\d\d$/);
     expect(await stampLines(fileOf(jpegWithExif()), false, Date.now(), { time: false, place: false })).toEqual([]);
+    // (v2.75.3) 항목 순서·직접 입력 문구
+    const ord = await stampLines(fileOf(jpegWithExif()), false, Date.now(), { items: [{ k: "text", v: "1차" }, { k: "place" }, { k: "time" }] });
+    expect(ord[0]).toBe("1차");
+    expect(ord[1]).toMatch(/^위도/);
+    expect(ord[2]).toBe("2026. 12. 15.(화) 14:05");
+    expect(await stampLines(fileOf(jpegWithExif()), false, Date.now(), { items: [{ k: "text", v: "보완" }] })).toEqual(["보완"]);
     // (v2.75.2) 대상물명 — 일시 · 대상물명 · 장소 순
     const all = await stampLines(fileOf(jpegWithExif()), false, Date.now(), { time: true, place: true, name: "○○근린생활시설" });
     expect(all[0]).toBe("2026. 12. 15.(화) 14:05");

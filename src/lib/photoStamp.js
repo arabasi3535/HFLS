@@ -184,22 +184,30 @@ export async function herePlace(timeout = 7000) {
  *  · fromCamera: 📷 단추로 방금 찍은 사진
  *  · opt.time / opt.place: (v2.75.1) 날짜·시간과 장소를 따로 켜고 끔(둘 다 기본 켬)
  *  · opt.name: (v2.75.2) 대상물명 글자(빈 값이면 안 넣음) — 순서는 일시 · 대상물명 · 장소
+ *  · opt.items: (v2.75.3) 항목 순서·직접 입력 문구(src/lib/stampItems.js) — 있으면 위 셋보다 먼저
  */
 export async function stampLines(file, fromCamera, now = Date.now(), opt = {}) {
-  const wantTime = opt.time !== false;
-  const wantPlace = opt.place !== false;
-  const name = String(opt.name || "").trim();
-  if (!wantTime && !wantPlace) return name ? [name] : [];
-  const meta = await photoMeta(file);
-  const fileT = file && file.lastModified;
-  let time = meta.time || (fileT && Math.abs(now - fileT) < 365 * 86400000 ? fileT : now);
-  if (fromCamera && !meta.time) time = fileT && Math.abs(now - fileT) < 600000 ? fileT : now;
+  // (v2.75.3) opt.items: [{ k: "time"|"name"|"place"|"text", v }] — 이 순서대로 줄을 만듦
+  const items = Array.isArray(opt.items)
+    ? opt.items
+    : [opt.time !== false && { k: "time" }, opt.name && { k: "name", v: opt.name }, opt.place !== false && { k: "place" }].filter(Boolean);
+  const wantTime = items.some((x) => x.k === "time");
+  const wantPlace = items.some((x) => x.k === "place");
+  let time = now;
   let place = "";
-  if (wantPlace) {
-    if (meta.gps) place = await placeOf(meta.gps);
-    else if (fromCamera || Math.abs(now - time) < 30 * 60000) place = await herePlace();
+  if (wantTime || wantPlace) {
+    const meta = await photoMeta(file);
+    const fileT = file && file.lastModified;
+    time = meta.time || (fileT && Math.abs(now - fileT) < 365 * 86400000 ? fileT : now);
+    if (fromCamera && !meta.time) time = fileT && Math.abs(now - fileT) < 600000 ? fileT : now;
+    if (wantPlace) {
+      if (meta.gps) place = await placeOf(meta.gps);
+      else if (fromCamera || Math.abs(now - time) < 30 * 60000) place = await herePlace();
+    }
   }
-  return [wantTime ? fmtStamp(time) : "", name, place].filter(Boolean);
+  return items
+    .map((x) => (x.k === "time" ? fmtStamp(time) : x.k === "place" ? place : String(x.v || "").trim()))
+    .filter(Boolean);
 }
 
 export const STAMP_FONT = `Pretendard, "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif`;
@@ -226,16 +234,23 @@ function wrap(ctx, s, maxW) {
  */
 export function drawStamp(ctx, w, h, lines) {
   if (!lines || !lines.length) return;
-  const fs = Math.max(18, Math.round(Math.min(w, h) * 0.046));
-  const pad = Math.round(fs * 0.45);
-  const gap = Math.round(fs * 0.25);
-  const margin = Math.round(fs * 0.5);
+  let fs = Math.max(18, Math.round(Math.min(w, h) * 0.046));
+  let pad, gap, margin, maxW, fit;
   ctx.save();
-  ctx.font = `700 ${fs}px ${STAMP_FONT}`;
   ctx.textBaseline = "top";
-  const maxW = w - margin * 2 - pad * 2;
-  const fit = [];
-  lines.forEach((s) => fit.push(...wrap(ctx, s, maxW)));
+  // (v2.75.3) 줄이 많아 글자 칸이 사진 높이의 60%를 넘으면 글자를 조금씩 줄임
+  for (;;) {
+    pad = Math.round(fs * 0.45);
+    gap = Math.round(fs * 0.25);
+    margin = Math.round(fs * 0.5);
+    ctx.font = `700 ${fs}px ${STAMP_FONT}`;
+    maxW = w - margin * 2 - pad * 2;
+    fit = [];
+    for (const s of lines) fit.push(...wrap(ctx, s, maxW));
+    const need = fit.length * fs + (fit.length - 1) * gap + pad * 2 + margin;
+    if (need <= h * 0.6 || fs <= 12) break;
+    fs = Math.max(12, Math.floor(fs * 0.9));
+  }
   const tw = Math.max(...fit.map((s) => ctx.measureText(s).width));
   const bw = Math.ceil(tw + pad * 2);
   const bh = Math.ceil(fit.length * fs + (fit.length - 1) * gap + pad * 2);
