@@ -15,9 +15,9 @@ export const HIST24_PAGES = {
 
 /** 판정 규칙 개정 이력 표시용 (사이트 머리말·바닥글에 노출) */
 export const RULES_REV = {
-  version: "2.72.3",
-  date: "2026-12-11",
-  note: "합격표시 카메라 처음 3배(판정 규칙 변경 없음)",
+  version: "2.73.4",
+  date: "2026-12-15",
+  note: "첫 화면 상단 주요 버전 요약(판정 규칙 변경 없음)",
 };
 
 export const D = {

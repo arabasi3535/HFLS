@@ -19,6 +19,7 @@ import { govInSession } from "./lib/gov";
 import { diagEnv } from "./lib/diag";
 import GovGate from "./components/GovGate";
 import AdminLogin from "./components/AdminLogin";
+import { lineTag } from "./lib/versionTags";
 
 // 첫 화면(신축 건축물)에 필요 없는 탭·창은 열 때 불러옴 — 첫 접속 속도(v2.33.5)
 const InspectTab = lazy(() => import("./components/InspectTab"));
@@ -33,6 +34,7 @@ const BldRegTab = lazy(() => import("./components/BldRegTab")); // (v2.56.0) 건
 const FireCityGame = lazy(() => import("./components/MiniGame/FireCityGame"));
 const PermitDrop = lazy(() => import("./components/PermitDrop")); // (v2.63.0) 신축 › 허가서 PDF로 채우기 · (v2.65.0) 신축·기존 › 요약본 PDF 되살리기
 const StatsAdminTab = lazy(() => import("./components/StatsAdminTab")); // (v2.64.0) 관리자 › 방문 통계(공무원용·일반용)
+const SiteCheckTab = lazy(() => import("./components/SiteCheckTab")); // (v2.73.1) 현장 확인(공무원용) — 지적사항 기록 · 소방용품 확인
 const GovAdminTab = lazy(() => import("./components/GovAdminTab")); // (v2.61.0) 공무원용 비밀번호·사용 신청
 
 // 관리자 비밀번호
@@ -292,6 +294,7 @@ export default function App() {
     ["existing", "기존 건축물"],
     ...(IS_PUBLIC ? [] : [["bldreg", "건축물대장"]]), // (v2.61.0) 일반용은 건축물대장 조회 제외(공공데이터 API 하루 한도)
     ["tools", "보조 계산기"],
+    ...(IS_PUBLIC ? [] : [["field", "현장 확인"]]), // (v2.73.1) 공무원용 전용 — 지적사항 기록 · 소방용품 확인
     ["etc", "기타 자료"],
     ["game", "미니게임"],
     ["inspect", "점검"],
@@ -317,6 +320,7 @@ export default function App() {
               <span className="ver-badge" title={`빌드 ${BUILD.builtAt} KST · 커밋 ${BUILD.commit} · ${BUILD.env}\n판정규칙 ${RULES_REV.date}`}>
                 v{BUILD.version}
               </span>
+              {!IS_PUBLIC && lineTag(BUILD.version) && <span className="ver-tag">{lineTag(BUILD.version)}</span>}
               {stats && (
                 <span className="usage" title={`접속 기준(같은 탭 새로고침은 1회) · ${stats.date} 한국시간`}>
                   오늘 {stats.today.toLocaleString("ko-KR")} · 누적 {stats.total.toLocaleString("ko-KR")}
@@ -514,6 +518,7 @@ export default function App() {
         )}
         <Suspense fallback={<div className="empty">불러오는 중…</div>}>
           {tab === "guide" && <GuideTab adminMode={adminMode} />}
+          {!IS_PUBLIC && tab === "field" && <SiteCheckTab />}
           {adminMode && tab === "laws" && <KeyLawsTab />}
           {adminMode && tab === "rules" && <RulesTab adminMode={adminMode} overrides={overrides} setOverrides={setOverrides} />}
           {adminMode && tab === "govadm" && <GovAdminTab adminPw={adminPw} />}

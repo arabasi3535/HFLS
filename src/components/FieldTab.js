@@ -1,0 +1,526 @@
+// (v2.73.0) 현장 검사 — 완공검사·화재안전조사 현장에서 사진 + 말(또는 글)로 지적사항을 남기고 마무리 설명 · PDF 송부. 공무원용 전용.
+//  (v2.73.1) 「현장 확인 › 지적사항 기록」으로 옮김, 조치 확인(조치 후 사진·비교 PDF) 뺌 — 지적사항 정리·전달용
+//  (v2.73.2) 사진을 누르면 동그라미·네모 표시(PhotoMark)
+//  · 모든 기록·사진은 이 휴대폰(브라우저) 안에만 저장 — src/lib/fieldStore.js
+//  · 말하기: 브라우저 음성 인식(안드로이드 크롬 등). 안 되면 키보드 마이크로 입력
+import { useEffect, useRef, useState } from "react";
+import { KINDS, kindOf, PHRASES, splitLoc, fileName, backupName, fmtWhen } from "../lib/fieldText";
+import { listInsp, getInsp, saveInsp, deleteInsp, putPhoto, delPhotos, getPhoto, getPhotoRec, shrink, newId, exportAll, importAll } from "../lib/fieldStore";
+import PhotoMark from "./PhotoMark";
+
+const SR = typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
+const INSPECTOR_KEY = "hfls:field:inspector";
+const lsGet = (k) => {
+  try {
+    return localStorage.getItem(k) || "";
+  } catch (e) {
+    return "";
+  }
+};
+const lsSet = (k, v) => {
+  try {
+    localStorage.setItem(k, v);
+  } catch (e) {
+    /* 저장 불가 */
+  }
+};
+const toLocalInput = (ms) => {
+  const d = new Date(ms);
+  const z = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
+};
+
+function Thumb({ id, big, onClick }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    let u = "";
+    let alive = true;
+    getPhoto(id).then((b) => {
+      if (b && alive) {
+        u = URL.createObjectURL(b);
+        setUrl(u);
+      }
+    });
+    return () => {
+      alive = false;
+      if (u) URL.revokeObjectURL(u);
+    };
+  }, [id]);
+  return <span className={big ? "fd-big" : "fd-th"} style={url ? { backgroundImage: `url(${url})` } : undefined} onClick={onClick} role={onClick ? "button" : undefined} />;
+}
+
+const download = (blob, name) => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(a.href);
+    a.remove();
+  }, 1500);
+};
+
+export default function FieldTab() {
+  const [view, setView] = useState("home"); // home | setup | record | show
+  const [list, setList] = useState([]);
+  const [cur, setCur] = useState(null);
+  const [form, setForm] = useState(null);
+  const [draft, setDraft] = useState({ id: "", photos: [], loc: "", text: "" });
+  const [listen, setListen] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [msg, setMsg] = useState("");
+  const [idx, setIdx] = useState(0);
+  const [mark, setMark] = useState(null); // { pid, src, shapes }
+  const [rev, setRev] = useState(0); // 표시 후 썸네일 다시 읽기
+  const camRef = useRef(null);
+  const albumRef = useRef(null);
+  const backupRef = useRef(null);
+  const recRef = useRef(null);
+  const textRef = useRef(null);
+
+  const reload = async () => setList(await listInsp());
+  useEffect(() => {
+    reload().catch(() => setMsg("이 브라우저는 기기 저장을 쓸 수 없습니다."));
+    return () => recRef.current && recRef.current.abort();
+  }, []);
+  const flash = (m) => {
+    setMsg(m);
+    setTimeout(() => setMsg((x) => (x === m ? "" : x)), 2500);
+  };
+  const commit = async (next) => {
+    await saveInsp(next);
+    setCur(next);
+  };
+  const open = async (id, v = "record") => {
+    const i = await getInsp(id);
+    if (!i) return reload();
+    setCur(i);
+    setDraft({ id: "", photos: [], loc: "", text: "" });
+    setIdx(0);
+    setView(v);
+  };
+
+  // ---------- 점검 정보 ----------
+  const startNew = () => {
+    setForm({ id: "", kind: "comp", name: "", addr: "", party: "", inspector: lsGet(INSPECTOR_KEY), at: toLocalInput(Date.now()) });
+    setView("setup");
+  };
+  const editInfo = () => {
+    setForm({ ...cur, at: toLocalInput(cur.at) });
+    setView("setup");
+  };
+  const saveForm = async () => {
+    if (!form.name.trim()) return flash("대상물명을 입력하십시오.");
+    lsSet(INSPECTOR_KEY, form.inspector.trim());
+    const at = new Date(form.at).getTime() || Date.now();
+    const base = form.id ? await getInsp(form.id) : { id: newId(), items: [] };
+    const next = { ...base, kind: form.kind, name: form.name.trim(), addr: form.addr.trim(), party: form.party.trim(), inspector: form.inspector.trim(), at };
+    await commit(next);
+    setForm(null);
+    setView("record");
+    reload();
+  };
+  const remove = async (i) => {
+    if (!window.confirm(`「${i.name}」 기록과 사진을 모두 지울까요?`)) return;
+    await deleteInsp(i);
+    setCur(null);
+    setView("home");
+    reload();
+  };
+
+  // ---------- 사진 ----------
+  const onShot = async (e) => {
+    const fs = [...(e.target.files || [])];
+    e.target.value = "";
+    if (!fs.length) return;
+    setBusy("사진 저장 중…");
+    const ids = [];
+    for (const f of fs) {
+      const id = newId();
+      await putPhoto(id, await shrink(f));
+      ids.push(id);
+    }
+    setDraft((d) => ({ ...d, photos: [...d.photos, ...ids] }));
+    setBusy("");
+  };
+  const openMark = async (pid) => {
+    const r = await getPhotoRec(pid);
+    if (r) setMark({ pid, src: r.orig || r.blob, shapes: r.shapes || [] });
+  };
+  const saveMark = async (blob, shapes) => {
+    const r = await getPhotoRec(mark.pid);
+    const orig = (r && (r.orig || r.blob)) || mark.src;
+    await putPhoto(mark.pid, shapes.length ? blob : orig, shapes.length ? { orig, shapes } : {});
+    setMark(null);
+    setRev((x) => x + 1);
+  };
+  const dropDraftPhoto = (pid) => setDraft((d) => ({ ...d, photos: d.photos.filter((x) => x !== pid) }));
+
+  // ---------- 말하기 ----------
+  const speak = () => {
+    if (listen && recRef.current) return recRef.current.stop();
+    if (!SR) {
+      if (textRef.current) textRef.current.focus();
+      return flash("키보드의 마이크 버튼으로 말씀하십시오.");
+    }
+    const rec = new SR();
+    rec.lang = "ko-KR";
+    rec.interimResults = true;
+    rec.continuous = false;
+    const base = draft.text ? `${draft.text} ` : "";
+    let finalTxt = "";
+    rec.onresult = (ev) => {
+      let interim = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const t = ev.results[i][0].transcript;
+        if (ev.results[i].isFinal) finalTxt += t;
+        else interim += t;
+      }
+      setDraft((d) => ({ ...d, text: (base + finalTxt + interim).trim() }));
+    };
+    rec.onerror = (ev) => {
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") flash("마이크 사용을 허용하십시오.");
+      else if (ev.error === "network") flash("음성 인식은 인터넷 연결이 필요합니다.");
+    };
+    rec.onend = () => {
+      setListen(false);
+      recRef.current = null;
+      setDraft((d) => {
+        if (d.loc || !finalTxt) return d;
+        const s = splitLoc(base + finalTxt);
+        return s.loc ? { ...d, loc: s.loc, text: s.text } : d;
+      });
+    };
+    recRef.current = rec;
+    setListen(true);
+    rec.start();
+  };
+
+  // ---------- 지적 추가·수정 ----------
+  const addItem = async () => {
+    let { loc, text } = draft;
+    if (!loc && text) {
+      const sp = splitLoc(text);
+      if (sp.loc) ({ loc, text } = sp);
+    }
+    if (!text.trim() && !draft.photos.length) return flash("사진이나 내용을 넣으십시오.");
+    const items = [...(cur.items || [])];
+    if (draft.id) {
+      const k = items.findIndex((x) => x.id === draft.id);
+      const old = items[k];
+      await delPhotos((old.photos || []).filter((p) => !draft.photos.includes(p)));
+      items[k] = { ...old, loc: loc.trim(), text: text.trim(), photos: draft.photos };
+    } else items.push({ id: newId(), loc: loc.trim(), text: text.trim(), photos: draft.photos });
+    await commit({ ...cur, items });
+    setDraft({ id: "", photos: [], loc: "", text: "" });
+    flash(draft.id ? "수정했습니다." : `${items.length}번 저장`);
+  };
+  const editItem = (it) => {
+    setDraft({ id: it.id, photos: [...(it.photos || [])], loc: it.loc || "", text: it.text || "" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const delItem = async () => {
+    const it = cur.items.find((x) => x.id === draft.id);
+    if (!it || !window.confirm("이 지적사항을 지울까요?")) return;
+    await delPhotos(it.photos || []);
+    await commit({ ...cur, items: cur.items.filter((x) => x.id !== it.id) });
+    setDraft({ id: "", photos: [], loc: "", text: "" });
+  };
+
+  // ---------- PDF ----------
+  const pdf = async (share) => {
+    setBusy("PDF 만드는 중…");
+    try {
+      const { makeFieldPdf } = await import("../lib/fieldPdf");
+      const blob = await makeFieldPdf(cur);
+      const name = fileName(cur, "지적사항", cur.at);
+      const file = new File([blob], name, { type: "application/pdf" });
+      if (share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: name.replace(/\.pdf$/, "") });
+        } catch (e) {
+          /* 보내기 취소 */
+        }
+      } else download(blob, name);
+    } catch (e) {
+      flash("PDF를 만들지 못했습니다.");
+    }
+    setBusy("");
+  };
+
+  // ---------- 백업 ----------
+  const doBackup = async () => {
+    setBusy("백업 파일 만드는 중…");
+    try {
+      download(await exportAll(), backupName());
+    } catch (e) {
+      flash("백업하지 못했습니다.");
+    }
+    setBusy("");
+  };
+  const doRestore = async (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    setBusy("불러오는 중…");
+    try {
+      flash(`${await importAll(f)}건 불러옴`);
+      reload();
+    } catch (err) {
+      flash(err.message || "불러오지 못했습니다.");
+    }
+    setBusy("");
+  };
+
+  const items = (cur && cur.items) || [];
+  const head = cur && (
+    <div className="fd-head">
+      <button type="button" className="fd-back" onClick={() => {
+        setView("home");
+        reload();
+      }} aria-label="목록">
+        ‹
+      </button>
+      <div className="fd-head-t">
+        <b>{cur.name}</b>
+        <span>
+          {kindOf(cur.kind).label} · {fmtWhen(cur.at, false)}
+        </span>
+      </div>
+      <button type="button" className="linklike small" onClick={editInfo}>
+        정보
+      </button>
+    </div>
+  );
+  const steps = cur && (
+    <div className="fd-steps">
+      {[
+        ["record", `기록 ${items.length}`],
+        ["show", "설명"],
+      ].map(([k, l]) => (
+        <button key={k} type="button" className={view === k ? "on" : ""} onClick={() => {
+            setIdx(0);
+            setView(k);
+          }}>
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="fd">
+      {busy && <div className="fd-busy">{busy}</div>}
+      {mark && <PhotoMark src={mark.src} shapes={mark.shapes} onDone={saveMark} onClose={() => setMark(null)} />}
+      {msg && <div className="fd-msg">{msg}</div>}
+      <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={onShot} />
+      <input ref={albumRef} type="file" accept="image/*" multiple hidden onChange={onShot} />
+      <input ref={backupRef} type="file" accept="application/json,.json" hidden onChange={doRestore} />
+
+      {view === "home" && (
+        <div className="card fd-home">
+          <button type="button" className="btn on fd-new" onClick={startNew}>
+            + 새 검사
+          </button>
+          {list.length === 0 && <div className="muted small fd-empty">저장된 검사가 없습니다.</div>}
+          {list.map((i) => {
+            const n = (i.items || []).length;
+            return (
+              <button key={i.id} type="button" className="fd-row" onClick={() => open(i.id)}>
+                <span className="fd-row-t">
+                  <b>{i.name}</b>
+                  <span>
+                    {kindOf(i.kind).label} · {fmtWhen(i.at, false)}
+                  </span>
+                </span>
+                <span className="fd-row-n">지적 {n}</span>
+              </button>
+            );
+          })}
+          <div className="fd-bk muted small">
+            기록은 이 휴대폰에만 저장됩니다 ·{" "}
+            <button type="button" className="linklike" onClick={doBackup}>
+              백업
+            </button>{" "}
+            ·{" "}
+            <button type="button" className="linklike" onClick={() => backupRef.current && backupRef.current.click()}>
+              불러오기
+            </button>
+          </div>
+        </div>
+      )}
+
+      {view === "setup" && form && (
+        <div className="card fd-form">
+          <div className="fd-kinds" role="group" aria-label="검사 종류">
+            {KINDS.map((k) => (
+              <button key={k.id} type="button" className={form.kind === k.id ? "on" : ""} onClick={() => setForm({ ...form, kind: k.id })}>
+                {k.label}
+              </button>
+            ))}
+          </div>
+          <label>
+            대상물명
+            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="○○근린생활시설" autoFocus />
+          </label>
+          <label>
+            소재지
+            <input value={form.addr} onChange={(e) => setForm({ ...form, addr: e.target.value })} placeholder="안동시 ○○로 12" />
+          </label>
+          <label>
+            관계자
+            <input value={form.party} onChange={(e) => setForm({ ...form, party: e.target.value })} placeholder="△△소방(시공) 홍길동" />
+          </label>
+          <label>
+            점검자
+            <input value={form.inspector} onChange={(e) => setForm({ ...form, inspector: e.target.value })} placeholder="○○소방서 예방안전과" />
+          </label>
+          <label>
+            일시
+            <input type="datetime-local" value={form.at} onChange={(e) => setForm({ ...form, at: e.target.value })} />
+          </label>
+          <div className="fd-acts">
+            <button type="button" className="btn on" onClick={saveForm}>
+              {form.id ? "저장" : "검사 시작"}
+            </button>
+            <button type="button" className="btn" onClick={() => {
+                setView(form.id ? "record" : "home");
+                setForm(null);
+              }}>
+              취소
+            </button>
+            {form.id && (
+              <button type="button" className="btn fd-del" onClick={() => remove(cur)}>
+                삭제
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {view === "record" && cur && (
+        <>
+          <div className="card fd-rec">
+            {head}
+            {steps}
+            <div className="fd-big2">
+              <button type="button" className="btn on" onClick={() => camRef.current && camRef.current.click()}>
+                📷 사진
+              </button>
+              <button type="button" className={`btn on${listen ? " fd-live" : ""}`} onClick={speak}>
+                {listen ? "● 듣는 중" : "🎤 말하기"}
+              </button>
+            </div>
+            <div className="fd-album">
+              <button type="button" className="linklike small" onClick={() => albumRef.current && albumRef.current.click()}>
+                앨범에서 고르기
+              </button>
+            </div>
+            {draft.photos.length > 0 && (
+              <div className="fd-ths">
+                {draft.photos.map((p) => (
+                  <span key={p + rev} className="fd-thw">
+                    <Thumb id={p} onClick={() => openMark(p)} />
+                    <span className="fd-pen" aria-hidden="true">✎</span>
+                    <button type="button" aria-label="사진 빼기" onClick={() => dropDraftPhoto(p)}>
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <input className="fd-loc" value={draft.loc} onChange={(e) => setDraft({ ...draft, loc: e.target.value })} placeholder="위치 (3층 주방)" />
+            <textarea ref={textRef} className="fd-txt" rows={2} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} placeholder="지적 내용 (감지기 정온식으로 변경)" />
+            <div className="fd-chips">
+              {PHRASES.map((p) => (
+                <button key={p} type="button" onClick={() => setDraft((d) => ({ ...d, text: d.text ? `${d.text} ${p}` : p }))}>
+                  {p}
+                </button>
+              ))}
+            </div>
+            <div className="fd-acts">
+              <button type="button" className="btn on" onClick={addItem}>
+                {draft.id ? "수정" : "저장"}
+              </button>
+              {(draft.id || draft.text || draft.loc || draft.photos.length > 0) && (
+                <button type="button" className="btn" onClick={() => setDraft({ id: "", photos: [], loc: "", text: "" })}>
+                  {draft.id ? "취소" : "비우기"}
+                </button>
+              )}
+              {draft.id && (
+                <button type="button" className="btn fd-del" onClick={delItem}>
+                  삭제
+                </button>
+              )}
+            </div>
+          </div>
+          {items.length > 0 && (
+            <div className="card fd-list">
+              {items.map((it, i) => (
+                <button key={it.id} type="button" className={`fd-item${draft.id === it.id ? " on" : ""}`} onClick={() => editItem(it)}>
+                  {(it.photos || [])[0] ? <Thumb key={it.photos[0] + rev} id={it.photos[0]} /> : <span className="fd-th" />}
+                  <span className="fd-item-t">
+                    <span className="fd-no">{String(i + 1).padStart(2, "0")}</span>
+                    {it.loc && <span className="fd-locc">{it.loc}</span>}
+                    <span>{it.text || "(내용 없음)"}</span>
+                  </span>
+                </button>
+              ))}
+              <div className="fd-acts">
+                <button type="button" className="btn on" onClick={() => pdf(true)}>
+                  PDF 보내기
+                </button>
+                <button type="button" className="btn" onClick={() => pdf(false)}>
+                  PDF 저장
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {view === "show" && cur && (
+        <div className="card fd-show">
+          {head}
+          {steps}
+          {items.length === 0 ? (
+            <div className="muted small fd-empty">지적사항이 없습니다.</div>
+          ) : (
+            (() => {
+              const it = items[Math.min(idx, items.length - 1)];
+              return (
+                <>
+                  {(it.photos || [])[0] ? <Thumb key={it.photos[0] + rev} id={it.photos[0]} big /> : <span className="fd-big" />}
+                  {(it.photos || []).length > 1 && (
+                    <div className="fd-ths">
+                      {it.photos.slice(1).map((p) => (
+                        <Thumb key={p + rev} id={p} />
+                      ))}
+                    </div>
+                  )}
+                  <div className="fd-show-t">
+                    <span className="fd-no">
+                      {String(Math.min(idx, items.length - 1) + 1).padStart(2, "0")} / {String(items.length).padStart(2, "0")}
+                    </span>
+                    {it.loc && <span className="fd-locc">{it.loc}</span>}
+                    <p>{it.text}</p>
+                  </div>
+                  <div className="fd-big2">
+                    <button type="button" className="btn" onClick={() => setIdx(Math.max(0, idx - 1))} disabled={idx <= 0}>
+                      ‹ 이전
+                    </button>
+                    <button type="button" className="btn" onClick={() => setIdx(Math.min(items.length - 1, idx + 1))} disabled={idx >= items.length - 1}>
+                      다음 ›
+                    </button>
+                  </div>
+                </>
+              );
+            })()
+          )}
+        </div>
+      )}
+
+    </div>
+  );
+}

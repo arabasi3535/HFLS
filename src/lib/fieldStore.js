@@ -1,0 +1,109 @@
+// (v2.73.0) 현장 검사 — 휴대폰(이 브라우저) 안에만 저장(IndexedDB). 서버로 보내지 않음.
+//  · insp: { id, kind, name, addr, party, inspector, at, items:[{ id, loc, text, photos:[pid] }], updated }
+//  · photo: { id, blob, orig?, shapes? } — (v2.73.2) 표시한 사진은 blob=표시 넣은 사진, orig=원본, shapes=표시(다시 고칠 때)
+const DB = "hfls-field";
+const VER = 1;
+
+let dbP = null;
+function db() {
+  if (!dbP)
+    dbP = new Promise((ok, no) => {
+      const r = indexedDB.open(DB, VER);
+      r.onupgradeneeded = () => {
+        const d = r.result;
+        if (!d.objectStoreNames.contains("insp")) d.createObjectStore("insp", { keyPath: "id" });
+        if (!d.objectStoreNames.contains("photo")) d.createObjectStore("photo", { keyPath: "id" });
+      };
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => no(r.error);
+    });
+  return dbP;
+}
+async function tx(store, mode, fn) {
+  const d = await db();
+  return new Promise((ok, no) => {
+    const t = d.transaction(store, mode);
+    const s = t.objectStore(store);
+    let out;
+    Promise.resolve(fn(s)).then((v) => (out = v));
+    t.oncomplete = () => ok(out);
+    t.onerror = () => no(t.error);
+    t.onabort = () => no(t.error);
+  });
+}
+const req = (r) =>
+  new Promise((ok, no) => {
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  });
+
+export const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+export async function listInsp() {
+  const all = await tx("insp", "readonly", (s) => req(s.getAll()));
+  return (all || []).sort((a, b) => (b.updated || b.at) - (a.updated || a.at));
+}
+export const getInsp = (id) => tx("insp", "readonly", (s) => req(s.get(id)));
+export const saveInsp = (insp) => tx("insp", "readwrite", (s) => req(s.put({ ...insp, updated: Date.now() })));
+
+export async function deleteInsp(insp) {
+  const ids = [];
+  (insp.items || []).forEach((it) => ids.push(...(it.photos || []), ...(it.after || [])));
+  await tx("photo", "readwrite", (s) => Promise.all(ids.map((id) => req(s.delete(id)))));
+  await tx("insp", "readwrite", (s) => req(s.delete(insp.id)));
+}
+
+export const putPhoto = (id, blob, extra = {}) => tx("photo", "readwrite", (s) => req(s.put({ id, blob, ...extra })));
+export const getPhotoRec = (id) => tx("photo", "readonly", (s) => req(s.get(id)));
+export const delPhotos = (ids) => tx("photo", "readwrite", (s) => Promise.all((ids || []).map((id) => req(s.delete(id)))));
+export async function getPhoto(id) {
+  const r = await tx("photo", "readonly", (s) => req(s.get(id)));
+  return r ? r.blob : null;
+}
+
+/** 사진 줄이기 — 긴 변 1600px JPEG(보관·PDF용) */
+export async function shrink(file, max = 1600, q = 0.82) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * k);
+  c.height = Math.round(bmp.height * k);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((ok) => c.toBlob((b) => ok(b || file), "image/jpeg", q));
+}
+
+const toData = (blob) =>
+  new Promise((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result);
+    r.onerror = () => no(r.error);
+    r.readAsDataURL(blob);
+  });
+
+/** 백업(사진 포함 JSON) */
+export async function exportAll() {
+  const insps = await listInsp();
+  const photos = {};
+  const marks = {};
+  for (const i of insps)
+    for (const it of i.items || [])
+      for (const id of [...(it.photos || []), ...(it.after || [])]) {
+        const r = await getPhotoRec(id);
+        if (!r) continue;
+        photos[id] = await toData(r.blob);
+        if (r.orig) marks[id] = { orig: await toData(r.orig), shapes: r.shapes || [] };
+      }
+  return new Blob([JSON.stringify({ app: "hfls-field", v: 1, at: Date.now(), insps, photos, marks })], { type: "application/json" });
+}
+/** 백업 불러오기 — 같은 점검은 덮어씀 → 불러온 점검 수 */
+export async function importAll(file) {
+  const j = JSON.parse(await file.text());
+  if (!j || j.app !== "hfls-field" || !Array.isArray(j.insps)) throw new Error("현장 검사 백업 파일이 아닙니다");
+  for (const [id, data] of Object.entries(j.photos || {})) {
+    const b = await (await fetch(data)).blob();
+    const m = (j.marks || {})[id];
+    await putPhoto(id, b, m ? { orig: await (await fetch(m.orig)).blob(), shapes: m.shapes || [] } : {});
+  }
+  for (const i of j.insps) await tx("insp", "readwrite", (s) => req(s.put(i)));
+  return j.insps.length;
+}
