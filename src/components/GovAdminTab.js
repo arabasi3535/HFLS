@@ -1,6 +1,7 @@
 // (v2.61.0) 관리자 › 사용 신청 — 공무원용 비밀번호 변경·사용 신청 목록·공공데이터 호출 수
 import { useEffect, useState } from "react";
 import { govAdminLoad, govAdminSetPw, govAdminDelete, govSave } from "../lib/gov";
+import GovInvite from "./GovInvite"; // (v2.79.0) 초대 문자·QR
 
 const SITE = "https://hfls.vercel.app";
 
@@ -68,6 +69,8 @@ export default function GovAdminTab({ adminPw }) {
           </>
         )}
       </div>
+
+      {!d.loading && !d.error && <GovInvite pw={d.pw} />}
 
       <div className="card prose">
         <div className="card-t">사용 신청 {d.items.length ? `(${d.items.length}건)` : ""}</div>
