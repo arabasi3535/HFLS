@@ -15,9 +15,9 @@ export const HIST24_PAGES = {
 
 /** 판정 규칙 개정 이력 표시용 (사이트 머리말·바닥글에 노출) */
 export const RULES_REV = {
-  version: "2.74.1",
+  version: "2.74.2",
   date: "2026-12-15",
-  note: "행정망에서 빨리 열리게 — 글꼴 앱 안에 포함·보관본 바로 열기(판정 규칙 변경 없음)",
+  note: "일반용에도 현장 확인 탭(지적사항 기록·소방용품 확인)(판정 규칙 변경 없음)",
 };
 
 export const D = {

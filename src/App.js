@@ -36,7 +36,7 @@ const BldRegTab = lazy(() => import("./components/BldRegTab")); // (v2.56.0) 건
 const FireCityGame = lazy(() => import("./components/MiniGame/FireCityGame"));
 const PermitDrop = lazy(() => import("./components/PermitDrop")); // (v2.63.0) 신축 › 허가서 PDF로 채우기 · (v2.65.0) 신축·기존 › 요약본 PDF 되살리기
 const StatsAdminTab = lazy(() => import("./components/StatsAdminTab")); // (v2.64.0) 관리자 › 방문 통계(공무원용·일반용)
-const SiteCheckTab = lazy(() => import("./components/SiteCheckTab")); // (v2.73.1) 현장 확인(공무원용) — 지적사항 기록 · 소방용품 확인
+const SiteCheckTab = lazy(() => import("./components/SiteCheckTab")); // (v2.73.1) 현장 확인 — 지적사항 기록 · 소방용품 확인 (v2.74.2 일반용에도)
 const GovAdminTab = lazy(() => import("./components/GovAdminTab")); // (v2.61.0) 공무원용 비밀번호·사용 신청
 
 // 관리자 비밀번호
@@ -300,12 +300,12 @@ export default function App() {
     ["existing", "기존 건축물"],
     ...(IS_PUBLIC ? [] : [["bldreg", "건축물대장"]]), // (v2.61.0) 일반용은 건축물대장 조회 제외(공공데이터 API 하루 한도)
     ["tools", "보조 계산기"],
-    ...(IS_PUBLIC ? [] : [["field", "현장 확인"]]), // (v2.73.1) 공무원용 전용 — 지적사항 기록 · 소방용품 확인
+    ["field", "현장 확인"], // (v2.73.1) 지적사항 기록 · 소방용품 확인 — (v2.74.2) 일반용에도 표시
     ["etc", "기타 자료"],
     ["game", "미니게임"],
     ["inspect", "점검"],
     ["guide", "사용 안내"],
-  ].filter(([k]) => !IS_PUBLIC || PUBLIC_TABS.includes(k)); // (v2.61.1) 일반용은 신축·기존·보조 계산기·미니게임·점검·사용 안내만
+  ].filter(([k]) => !IS_PUBLIC || PUBLIC_TABS.includes(k)); // (v2.61.1) 일반용은 신축·기존·보조 계산기·현장 확인(v2.74.2)·미니게임·점검·사용 안내만
   if (adminMode)
     tabs.push(
       ["laws", "주요법령"],
@@ -524,7 +524,7 @@ export default function App() {
         )}
         <Suspense fallback={<div className="empty">불러오는 중…</div>}>
           {tab === "guide" && <GuideTab adminMode={adminMode} />}
-          {!IS_PUBLIC && tab === "field" && <SiteCheckTab />}
+          {tab === "field" && <SiteCheckTab />}
           {adminMode && tab === "laws" && <KeyLawsTab />}
           {adminMode && tab === "rules" && <RulesTab adminMode={adminMode} overrides={overrides} setOverrides={setOverrides} />}
           {adminMode && tab === "govadm" && <GovAdminTab adminPw={adminPw} />}

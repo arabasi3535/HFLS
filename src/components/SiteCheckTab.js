@@ -1,4 +1,4 @@
-// (v2.73.1) 현장 확인(공무원용) — 지적사항 기록(현장 검사) · 소방용품 확인(기타 자료에서 옮김)
+// (v2.73.1) 현장 확인(v2.74.2부터 일반용에도) — 지적사항 기록(현장 검사) · 소방용품 확인(기타 자료에서 옮김)
 import { useEffect, useState } from "react";
 import FieldTab from "./FieldTab";
 import KfiCheckTab from "./KfiCheckTab";

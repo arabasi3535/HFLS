@@ -8,7 +8,7 @@ export const IS_PUBLIC = EDITION === "public";
 export const ED_NAME = IS_PUBLIC ? "일반용" : "공무원용";
 
 // (v2.61.1) 일반용 — 쓸 수 있는 탭과 빠지는 기능(공무원용 첫 화면·일반용 안내에 같이 씀)
-export const PUBLIC_TABS = ["new", "existing", "tools", "game", "inspect", "guide"];
+export const PUBLIC_TABS = ["new", "existing", "tools", "field", "game", "inspect", "guide"]; // (v2.74.2) 현장 확인 추가
 export const PUBLIC_OUT = [
   "실시간 건축물대장 조회·업소(업종) 열람",
   "FJ 프로젝트(업무 편의 도구)",

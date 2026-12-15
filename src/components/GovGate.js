@@ -96,7 +96,7 @@ export default function GovGate({ version, onEnter }) {
               <li key={x}>{x}</li>
             ))}
           </ul>
-          <span>일반용: 신축 건축물 · 기존 건축물 · 보조 계산기 · 미니게임 · 점검 · 사용 안내</span>
+          <span>일반용: 신축 건축물 · 기존 건축물 · 보조 계산기 · 현장 확인 · 미니게임 · 점검 · 사용 안내</span>
         </div>
         {apply && <ApplyForm />}
         <div className="gate-foot">v{version} · 업무 참고용(법적 효력 없음)</div>
