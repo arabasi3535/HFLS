@@ -15,9 +15,9 @@ export const HIST24_PAGES = {
 
 /** 판정 규칙 개정 이력 표시용 (사이트 머리말·바닥글에 노출) */
 export const RULES_REV = {
-  version: "2.74.2",
+  version: "2.75.0",
   date: "2026-12-15",
-  note: "일반용에도 현장 확인 탭(지적사항 기록·소방용품 확인)(판정 규칙 변경 없음)",
+  note: "현장 확인: 촬영 뒤 바로 표시·사진에 날짜·장소·PDF 보내기, 큰 업데이트 안내 팝업(판정 규칙 변경 없음)",
 };
 
 export const D = {

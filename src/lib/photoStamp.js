@@ -1,0 +1,226 @@
+// (v2.75.0) 지적사항 사진에 촬영 날짜·시간과 장소를 글자로 넣기
+//  · 점검 정보 화면의 「사진에 날짜·시간과 장소 넣기」를 켠 검사에서만
+//  · 글자는 원본 사진에 바로 찍음 → 동그라미·네모 표시를 옮기거나 되돌려도 글자는 그대로
+//  · 시간: 사진 속 촬영 시각(EXIF) → 없으면 파일 시각 → 없으면 지금
+//  · 장소: 사진 속 위치(EXIF GPS) → 카메라로 방금 찍은 사진(또는 30분 안에 찍은 앨범 사진)은 휴대폰 위치
+//          위치를 주소로 바꾸기는 OpenStreetMap(Nominatim, 무료·키 없음) — 안 되면 위도·경도, 위치 거부·실패면 장소 생략
+//  · 무엇이 안 되더라도 사진 저장은 막지 않음
+
+import { fmtWhen } from "./fieldText";
+
+/** 시각(ms) → "2026. 12. 15.(화) 19:20" (지적사항 PDF·목록과 같은 모양) */
+export const fmtStamp = (ms) => fmtWhen(ms, true);
+
+/** 위도·경도 → "위도 36.56840, 경도 128.72940" */
+export const fmtCoord = (lat, lon) => `위도 ${lat.toFixed(5)}, 경도 ${lon.toFixed(5)}`;
+
+/** Nominatim 주소 묶음 → "경상북도 안동시 경동로 12" (나라·우편번호 빼고 큰 곳부터) */
+export function fmtAddr(a) {
+  if (!a || typeof a !== "object") return "";
+  const parts = [
+    a.province || a.state,
+    a.city || a.county || a.town,
+    a.borough || a.city_district || a.district,
+    a.road ? "" : a.quarter || a.suburb || a.village || a.neighbourhood || a.hamlet,
+    a.road,
+    a.house_number,
+  ];
+  const out = [];
+  for (const p of parts) {
+    const t = String(p || "").trim();
+    if (t && !out.includes(t)) out.push(t);
+  }
+  if (!a.road && !a.house_number && (a.building || a.amenity)) out.push(String(a.building || a.amenity).trim());
+  return out.join(" ");
+}
+
+// ---------- EXIF(JPEG) 읽기: 촬영 시각·GPS ----------
+function readExif(buf) {
+  const v = new DataView(buf);
+  if (v.byteLength < 4 || v.getUint16(0) !== 0xffd8) return null;
+  let off = 2;
+  while (off + 4 <= v.byteLength) {
+    const marker = v.getUint16(off);
+    const len = v.getUint16(off + 2);
+    if (marker === 0xffe1 && off + 10 <= v.byteLength && v.getUint32(off + 4) === 0x45786966) return parseTiff(v, off + 10, len - 8);
+    if ((marker & 0xff00) !== 0xff00 || marker === 0xffda) break;
+    off += 2 + len;
+  }
+  return null;
+}
+function parseTiff(v, start, size) {
+  const end = Math.min(v.byteLength, start + size);
+  if (start + 8 > end) return null;
+  const le = v.getUint16(start) === 0x4949;
+  const u16 = (o) => v.getUint16(o, le);
+  const u32 = (o) => v.getUint32(o, le);
+  const ifd = (rel) => {
+    const o = start + rel;
+    const tags = {};
+    if (o + 2 > end) return tags;
+    const n = u16(o);
+    for (let i = 0; i < n; i++) {
+      const e = o + 2 + i * 12;
+      if (e + 12 > end) break;
+      tags[u16(e)] = { type: u16(e + 2), count: u32(e + 4), at: e + 8 };
+    }
+    return tags;
+  };
+  const ascii = (t) => {
+    if (!t || t.type !== 2) return "";
+    const o = t.count > 4 ? start + u32(t.at) : t.at;
+    let s = "";
+    for (let i = 0; i < t.count - 1 && o + i < end; i++) s += String.fromCharCode(v.getUint8(o + i));
+    return s;
+  };
+  const rationals = (t) => {
+    if (!t || t.type !== 5) return null;
+    const o = start + u32(t.at);
+    const out = [];
+    for (let i = 0; i < t.count; i++) {
+      if (o + i * 8 + 8 > end) return null;
+      const d = u32(o + i * 8 + 4);
+      out.push(d ? u32(o + i * 8) / d : 0);
+    }
+    return out;
+  };
+  const ref = (t) => (t ? String.fromCharCode(v.getUint8(t.at)) : "");
+  const ifd0 = ifd(u32(start + 4));
+  const out = {};
+  const exifPtr = ifd0[0x8769];
+  const dt = ascii((exifPtr && ifd(u32(exifPtr.at))[0x9003]) || ifd0[0x0132]);
+  const m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(dt);
+  if (m) out.time = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+  const gpsPtr = ifd0[0x8825];
+  if (gpsPtr) {
+    const g = ifd(u32(gpsPtr.at));
+    const la = rationals(g[2]);
+    const lo = rationals(g[4]);
+    if (la && lo && la.length === 3 && lo.length === 3) {
+      let lat = la[0] + la[1] / 60 + la[2] / 3600;
+      let lon = lo[0] + lo[1] / 60 + lo[2] / 3600;
+      if (ref(g[1]) === "S") lat = -lat;
+      if (ref(g[3]) === "W") lon = -lon;
+      if ((lat || lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) out.gps = { lat, lon };
+    }
+  }
+  return out;
+}
+/** 사진 파일 → { time?, gps? } (못 읽으면 {}) */
+export async function photoMeta(file) {
+  try {
+    const head = file.slice(0, 256 * 1024);
+    const buf = head.arrayBuffer ? await head.arrayBuffer() : await new Response(head).arrayBuffer();
+    return readExif(buf) || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+// ---------- 휴대폰 위치 → 주소 ----------
+let last = null; // { lat, lon, t, place }
+const near = (a, b) => Math.abs(a.lat - b.lat) < 0.0005 && Math.abs(a.lon - b.lon) < 0.0005; // 약 50m
+
+function getPos(timeout) {
+  return new Promise((ok) => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return ok(null);
+    let done = false;
+    const fin = (v) => {
+      if (!done) {
+        done = true;
+        ok(v);
+      }
+    };
+    setTimeout(() => fin(null), timeout + 500);
+    try {
+      navigator.geolocation.getCurrentPosition(
+        (p) => fin({ lat: p.coords.latitude, lon: p.coords.longitude }),
+        () => fin(null),
+        { enableHighAccuracy: true, timeout, maximumAge: 60000 }
+      );
+    } catch (e) {
+      fin(null);
+    }
+  });
+}
+
+async function reverse(lat, lon) {
+  if (typeof fetch === "undefined") return "";
+  const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const t = setTimeout(() => ctl && ctl.abort(), 4000);
+  try {
+    const r = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}&zoom=18&addressdetails=1&accept-language=ko`,
+      ctl ? { signal: ctl.signal } : undefined
+    );
+    if (!r.ok) return "";
+    const j = await r.json();
+    return fmtAddr(j && j.address);
+  } catch (e) {
+    return "";
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/** 좌표 → 장소 글자(주소, 안 되면 위도·경도). 같은 곳(약 50m)은 다시 묻지 않음 */
+export async function placeOf(pos) {
+  if (!pos) return "";
+  if (last && near(last, pos) && last.place) return last.place;
+  const addr = await reverse(pos.lat, pos.lon);
+  const place = addr || fmtCoord(pos.lat, pos.lon);
+  if (addr) last = { ...pos, t: Date.now(), place };
+  return place;
+}
+
+/** 지금 휴대폰 위치(허용 요청) → 장소 글자, 거부·실패면 "" */
+export async function herePlace(timeout = 7000) {
+  const pos = await getPos(timeout);
+  return pos ? placeOf(pos) : "";
+}
+
+/**
+ * 사진 한 장에 넣을 글자 줄 → ["2026. 12. 15.(화) 19:20", "경상북도 안동시 …"]
+ *  · fromCamera: 📷 단추로 방금 찍은 사진
+ */
+export async function stampLines(file, fromCamera, now = Date.now()) {
+  const meta = await photoMeta(file);
+  const fileT = file && file.lastModified;
+  let time = meta.time || (fileT && Math.abs(now - fileT) < 365 * 86400000 ? fileT : now);
+  if (fromCamera && !meta.time) time = fileT && Math.abs(now - fileT) < 600000 ? fileT : now;
+  let place = "";
+  if (meta.gps) place = await placeOf(meta.gps);
+  else if (fromCamera || Math.abs(now - time) < 30 * 60000) place = await herePlace();
+  return place ? [fmtStamp(time), place] : [fmtStamp(time)];
+}
+
+/** 캔버스 오른쪽 아래에 글자 줄(반투명 검은 바탕 + 흰 글자) */
+export function drawStamp(ctx, w, h, lines) {
+  if (!lines || !lines.length) return;
+  const fs = Math.max(14, Math.round(Math.min(w, h) * 0.034));
+  const pad = Math.round(fs * 0.5);
+  const gap = Math.round(fs * 0.3);
+  const margin = Math.round(fs * 0.6);
+  ctx.save();
+  ctx.font = `600 ${fs}px Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif`;
+  ctx.textBaseline = "top";
+  const maxW = w - margin * 2 - pad * 2;
+  // 너무 긴 줄(주소)은 끝을 줄임
+  const fit = lines.map((s) => {
+    let t = String(s);
+    if (ctx.measureText(t).width <= maxW) return t;
+    while (t.length > 1 && ctx.measureText(t + "…").width > maxW) t = t.slice(0, -1);
+    return t + "…";
+  });
+  const tw = Math.max(...fit.map((s) => ctx.measureText(s).width));
+  const bw = tw + pad * 2;
+  const bh = fit.length * fs + (fit.length - 1) * gap + pad * 2;
+  const x = w - margin - bw;
+  const y = h - margin - bh;
+  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  ctx.fillRect(x, y, bw, bh);
+  ctx.fillStyle = "#fff";
+  ctx.textAlign = "right";
+  fit.forEach((s, i) => ctx.fillText(s, x + bw - pad, y + pad + i * (fs + gap)));
+  ctx.restore();
+}

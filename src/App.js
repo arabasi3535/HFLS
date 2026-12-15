@@ -22,6 +22,7 @@ import GovGate from "./components/GovGate";
 import AdminLogin from "./components/AdminLogin";
 import { lineTag } from "./lib/versionTags";
 import { useBackHistory } from "./lib/backNav";
+import UpdateNotice from "./components/UpdateNotice";
 
 // 첫 화면(신축 건축물)에 필요 없는 탭·창은 열 때 불러옴 — 첫 접속 속도(v2.33.5)
 const InspectTab = lazy(() => import("./components/InspectTab"));
@@ -368,6 +369,7 @@ export default function App() {
       </header>
 
       <LawWatchBar />
+      <UpdateNotice />
 
       <main className="main">
         {IS_PUBLIC && <PublicNotice />}
