@@ -2339,3 +2339,5 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 .inv-chip.sent { opacity: 0.55; }
 .inv-chip button { border: 0; background: none; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; padding: 0 4px; }
 .inv-acts { flex-wrap: wrap; }
+/* (v2.80.1) 연락처 가져오기 안내 */
+.inv-help { font-size: 13px; background: var(--req-bg); border-left: 3px solid var(--req); border-radius: 6px; padding: 6px 10px; margin: 4px 0 6px; }

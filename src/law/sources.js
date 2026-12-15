@@ -15,7 +15,7 @@ export const HIST24_PAGES = {
 
 /** 판정 규칙 개정 이력 표시용 (사이트 머리말·바닥글에 노출) */
 export const RULES_REV = {
-  version: "2.80.0",
+  version: "2.80.1",
   date: "2026-12-16",
   note: "민원 날짜계산기 용어·배치 정비, 과태료 지연기간 산정 추가(관리자 검증 중, 판정 규칙 변경 없음)",
 };

@@ -26,8 +26,12 @@ export function inviteText(kind, pw) {
 }
 
 /** 휴대폰 번호 → 숫자만(010-1234-5678 → 01012345678), 휴대폰 번호가 아니면 "" */
+//  (v2.80.1) 숫자·+ 말고는 모두 지움 — 연락처 번호에 섞인 보이지 않는 글자(방향 표시 등)·「+82 10」「+82 010」 모두 처리
 export function normPhone(s) {
-  const n = String(s || "").replace(/[\s\-().]/g, "").replace(/^\+82/, "0");
+  const n = String(s || "")
+    .replace(/[^\d+]/g, "")
+    .replace(/^\+?820?(?=1[016789])/, "0")
+    .replace(/\+/g, "");
   return /^01[016789]\d{7,8}$/.test(n) ? n : "";
 }
 
@@ -72,6 +76,29 @@ export function addPeople(list, add) {
 
 /** 연락처 선택 지원 여부(Contact Picker API) */
 export const canPickContacts = () => typeof navigator !== "undefined" && !!(navigator.contacts && navigator.contacts.select) && typeof window !== "undefined" && "ContactsManager" in window;
+
+/** (v2.80.1) 연락처 버튼 안내 — 기기·브라우저별
+ *  · 크롬(안드로이드, 크롬으로 설치한 홈 화면 앱 포함): 바로 연락처 선택
+ *  · 삼성 인터넷·HFLS 안드로이드 앱(WebView)·아이폰: Contact Picker를 지원하지 않음 → 이유와 여는 곳 안내 */
+export function contactEnv(ua, opts = {}) {
+  const u = String(ua || "");
+  const android = /Android/i.test(u);
+  const ios = /iPad|iPhone|iPod/.test(u) || !!opts.iPadOS;
+  if (opts.supported) return { show: true, ok: true };
+  if (!android && !ios) return { show: false, ok: false };
+  if (ios) return { show: true, ok: false, why: "아이폰(사파리·크롬 모두)은 연락처 가져오기를 지원하지 않습니다 — 번호를 직접 넣거나 연락처 앱에서 번호를 복사해 붙여 넣으십시오(여러 명은 쉼표로)." };
+  if (opts.app || /; wv\)/.test(u))
+    return { show: true, ok: false, why: "HFLS 앱(설치한 안드로이드 앱) 안에서는 연락처 가져오기가 되지 않습니다 — 크롬에서 hfls.vercel.app을 열어 관리자 로그인 후 쓰십시오.", chrome: true };
+  if (/SamsungBrowser/i.test(u))
+    return { show: true, ok: false, why: "삼성 인터넷은 연락처 가져오기를 지원하지 않습니다 — 아래 「크롬으로 열기」를 눌러 크롬에서 관리자 로그인 후 쓰십시오.", chrome: true };
+  return { show: true, ok: false, why: "이 브라우저는 연락처 가져오기를 지원하지 않습니다 — 크롬에서 열어 주십시오.", chrome: true };
+}
+
+/** 안드로이드 — 지금 주소를 크롬으로 여는 링크 */
+export const chromeIntent = (href) => {
+  const m = /^https:\/\/(.*)$/.exec(href || "");
+  return m ? `intent://${m[1]}#Intent;scheme=https;package=com.android.chrome;end` : "";
+};
 
 /** 연락처에서 고르기 → [{name, phone}] (휴대폰 번호가 없는 사람은 뺌) */
 export async function pickContacts() {
@@ -119,6 +146,12 @@ export default function GovInvite({ pw }) {
   const noPw = kind === "gov" && !pw;
   const body = noPw ? "" : inviteText(kind, pw);
   const pickOk = canPickContacts();
+  const cEnv = contactEnv(typeof navigator !== "undefined" ? navigator.userAgent : "", {
+    supported: pickOk,
+    app: typeof window !== "undefined" && !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()),
+    iPadOS: typeof navigator !== "undefined" && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1,
+  });
+  const [cHelp, setCHelp] = useState(false);
 
   const addTyped = () => {
     const { ok, bad } = parsePhones(phone);
@@ -134,6 +167,10 @@ export default function GovInvite({ pw }) {
     return next;
   };
   const fromContacts = async () => {
+    if (!pickOk) {
+      setCHelp(true);
+      return;
+    }
     try {
       const got = await pickContacts();
       if (!got.length) return setNote("고른 사람 중 휴대폰 번호가 있는 사람이 없습니다.");
@@ -141,7 +178,7 @@ export default function GovInvite({ pw }) {
       setStep(-1);
       setNote(`연락처에서 ${got.length}명을 넣었습니다.`);
     } catch (e) {
-      setNote("연락처를 열지 못했습니다 — 번호를 직접 넣어 주십시오.");
+      setNote(`연락처를 열지 못했습니다(${(e && e.name) || "오류"}) — 번호를 직접 넣어 주십시오.`);
     }
   };
   const targets = () => {
@@ -215,12 +252,25 @@ export default function GovInvite({ pw }) {
         <button type="button" className="btn small" onClick={addTyped}>
           추가
         </button>
-        {pickOk && (
+        {cEnv.show && (
           <button type="button" className="btn small" onClick={fromContacts}>
             연락처
           </button>
         )}
       </div>
+      {cHelp && cEnv.why && (
+        <div className="inv-help">
+          {cEnv.why}
+          {cEnv.chrome && chromeIntent(window.location.href) && (
+            <>
+              {" "}
+              <a className="w-link" href={chromeIntent(window.location.href)}>
+                크롬으로 열기
+              </a>
+            </>
+          )}
+        </div>
+      )}
       {people.length > 0 && (
         <div className="inv-people" aria-label="받는 사람">
           {people.map((p, i) => (
@@ -257,7 +307,7 @@ export default function GovInvite({ pw }) {
       {noPw ? <div className="w-err">공무원용 비밀번호가 없어 공무원용 초대 문자를 만들 수 없습니다.</div> : <pre className="inv-body">{body}</pre>}
       <div className="muted small">
         「초대」는 휴대폰에서 문자 앱을 엽니다(보내기는 직접 누름). 여러 명은 「한 번에」(문자 앱 하나에 모두) 또는 「한 명씩」(한 사람씩 차례로)으로 보냅니다.{" "}
-        {pickOk ? "「연락처」로 휴대폰 연락처에서 여러 명을 고를 수 있습니다. " : "연락처에서 고르기는 안드로이드 크롬에서만 됩니다(아이폰·PC는 번호를 직접 입력). "}
+        {pickOk ? "「연락처」로 휴대폰 연락처에서 여러 명을 고를 수 있습니다. " : "연락처에서 고르기는 안드로이드 크롬에서만 됩니다(삼성 인터넷·HFLS 앱·아이폰·PC는 번호를 직접 입력). "}
         「QR」은 발표 화면에 크게 띄우는 주소 QR이며 공무원용도 비밀번호는 담기지 않습니다.
       </div>
       {qr && <QrBig kind={kind} onClose={() => setQr(false)} />}

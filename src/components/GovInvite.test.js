@@ -1,7 +1,7 @@
 // (v2.79.0) 초대 문자·QR
 import { createRoot } from "react-dom/client";
 import { act } from "react";
-import GovInvite, { inviteText, inviteUrl, normPhone, smsHref, parsePhones, addPeople, smsMultiHref, pickContacts } from "./GovInvite";
+import GovInvite, { inviteText, inviteUrl, normPhone, smsHref, parsePhones, addPeople, smsMultiHref, pickContacts, contactEnv, chromeIntent } from "./GovInvite";
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -99,4 +99,26 @@ test("받는 사람 추가·한 명씩 버튼", () => {
   expect([...div.querySelectorAll("button")].some((b) => b.textContent === "초대 — 한 번에 2명")).toBe(true);
   expect([...div.querySelectorAll("button")].some((b) => b.textContent === "한 명씩")).toBe(true);
   act(() => root.unmount());
+});
+
+// (v2.80.1) 삼성폰 — 연락처 번호 형식·브라우저별 안내
+
+test("연락처 번호 형식 — 보이지 않는 글자·+82 010", () => {
+  expect(normPhone("‪010-1111-2222‬")).toBe("01011112222");
+  expect(normPhone("+82 010-1111-2222")).toBe("01011112222");
+  expect(normPhone("+821011112222")).toBe("01011112222");
+  expect(normPhone("010.1111.2222")).toBe("01011112222");
+});
+
+test("연락처 버튼 — 브라우저별", () => {
+  const sam = "Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0 Mobile Safari/537.36";
+  const wv = "Mozilla/5.0 (Linux; Android 14; SM-S921N; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0 Mobile Safari/537.36";
+  const pc = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
+  expect(contactEnv(sam, { supported: true })).toEqual({ show: true, ok: true });
+  expect(contactEnv(sam).why).toContain("삼성 인터넷");
+  expect(contactEnv(sam).chrome).toBe(true);
+  expect(contactEnv(wv).why).toContain("HFLS 앱");
+  expect(contactEnv(pc).show).toBe(false);
+  expect(contactEnv("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)").why).toContain("아이폰");
+  expect(chromeIntent("https://hfls.vercel.app/")).toBe("intent://hfls.vercel.app/#Intent;scheme=https;package=com.android.chrome;end");
 });
