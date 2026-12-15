@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useBack } from "../lib/backNav";
 
 // 휴대폰 앱 설치 안내 창 — 버튼을 누를 때만 불러옴(PhoneInstall.js)
 const STEPS = {
@@ -28,6 +29,7 @@ const STEPS = {
 
 
 export default function PhoneInstallGuide({ dev, deferred, onInstall, onClose }) {
+  useBack(true, onClose); // (v2.74.0) 휴대폰 뒤로가기 → 창 닫기
   const [tab, setTab] = useState(dev === "ios" ? "ios" : "android");
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && onClose();

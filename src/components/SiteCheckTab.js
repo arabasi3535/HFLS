@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import FieldTab from "./FieldTab";
 import KfiCheckTab from "./KfiCheckTab";
+import { useBackHistory } from "../lib/backNav";
 
 const KEY = "hfls_site_sub";
 const SUBS = [
@@ -18,6 +19,7 @@ export default function SiteCheckTab() {
       return SUBS[0][0];
     }
   });
+  const goSub = useBackHistory(sub, setSub); // (v2.74.0) 휴대폰 뒤로가기 → 직전 하위 탭
   useEffect(() => {
     try {
       localStorage.setItem(KEY, sub);
@@ -29,7 +31,7 @@ export default function SiteCheckTab() {
     <div className="etc">
       <nav className="grp-tabs" role="tablist">
         {SUBS.map(([k, l]) => (
-          <button key={k} type="button" role="tab" aria-selected={sub === k} className={sub === k ? "on" : ""} onClick={() => setSub(k)}>
+          <button key={k} type="button" role="tab" aria-selected={sub === k} className={sub === k ? "on" : ""} onClick={() => goSub(k)}>
             {l}
           </button>
         ))}

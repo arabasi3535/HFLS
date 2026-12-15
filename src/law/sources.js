@@ -15,9 +15,9 @@ export const HIST24_PAGES = {
 
 /** 판정 규칙 개정 이력 표시용 (사이트 머리말·바닥글에 노출) */
 export const RULES_REV = {
-  version: "2.73.9",
+  version: "2.74.0",
   date: "2026-12-15",
-  note: "지적사항 PDF 첫 장에 4건 배치(판정 규칙 변경 없음)",
+  note: "휴대폰 뒤로가기로 이전 화면·창 닫기(판정 규칙 변경 없음)",
 };
 
 export const D = {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useBack } from "../lib/backNav";
 
 // ============================================================
 // (v2.72.3) 관리자 로그인 창 — 비밀번호를 ●●●●로 가려 입력
@@ -6,6 +7,7 @@ import { useEffect, useState } from "react";
 //  - 확인 로직은 App.js의 checkAdmin(pw)이 그대로 처리 → 실패 문구만 창 안에 표시
 // ============================================================
 export default function AdminLogin({ onSubmit, onClose }) {
+  useBack(true, onClose); // (v2.74.0) 휴대폰 뒤로가기 → 창 닫기
   const [pw, setPw] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);

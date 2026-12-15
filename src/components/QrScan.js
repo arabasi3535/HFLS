@@ -4,6 +4,7 @@
 //  · (v2.66.2) 인식률: 고해상도 요청·연속 초점, 가운데 네모를 원래 해상도로 잘라 읽기(전체 화면 축소와 번갈아),
 //    확대(카메라가 지원하면), 「사진 찍기」(휴대폰 카메라 앱으로 찍은 선명한 사진을 읽음)
 import { useEffect, useRef, useState } from "react";
+import { useBack } from "../lib/backNav";
 
 let jsqr = null;
 const loadJsQR = async () => (jsqr = jsqr || (await import("jsqr")).default);
@@ -49,6 +50,7 @@ const camError = (e) => {
 };
 
 export default function QrScan({ onText, onClose }) {
+  useBack(true, onClose); // (v2.74.0) 휴대폰 뒤로가기 → 창 닫기
   const video = useRef(null);
   const canvas = useRef(null);
   const fileRef = useRef(null);

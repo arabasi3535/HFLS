@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from "react";
 import { INSP_SUBS, INSP_KEY } from "./inspectSub";
+import { useBackHistory } from "../lib/backNav";
 
 // 점검 탭 — 자체점검 보고서 · 위험물 정기점검 · 다중이용업 세부점검을 하위 탭으로 묶음(v2.33.5)
 //  · 하위 탭은 열 때만 불러옴(첫 접속 속도)
@@ -9,6 +10,7 @@ const WmInspection = lazy(() => import("./WmInspection"));
 const MuInspection = lazy(() => import("./MuInspection"));
 
 export default function InspectTab({ sub, onSub, seed, onGoExisting }) {
+  const goSub = useBackHistory(sub, onSub); // (v2.74.0) 휴대폰 뒤로가기 → 직전 하위 탭
   useEffect(() => {
     try {
       localStorage.setItem(INSP_KEY, sub);
@@ -26,7 +28,7 @@ export default function InspectTab({ sub, onSub, seed, onGoExisting }) {
             role="tab"
             aria-selected={sub === k}
             className={sub === k ? "on" : ""}
-            onClick={() => onSub(k)}
+            onClick={() => goSub(k)}
           >
             {l}
           </button>

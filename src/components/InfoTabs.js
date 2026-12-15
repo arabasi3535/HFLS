@@ -4,6 +4,7 @@ import { CRITERIA } from "../law/criteria";
 import { FACILITIES, getFacility } from "../law/facilities";
 import { IS_PUBLIC } from "../lib/edition";
 import { PublicInfo } from "./PublicNotice";
+import { useBackHistory } from "../lib/backNav";
 
 const fd = (d) => (d && d !== "9999-12-31" ? d.replace(/-/g, ".") + "." : "현재");
 const win = (c) => {
@@ -189,6 +190,7 @@ export function GuideTab({ adminMode }) {
       return "menu";
     }
   });
+  const goSub = useBackHistory(sub, setSub); // (v2.74.0) 휴대폰 뒤로가기 → 직전 하위 탭
   useEffect(() => {
     try {
       localStorage.setItem(GUIDE_KEY, sub);
@@ -200,7 +202,7 @@ export function GuideTab({ adminMode }) {
     <div className="info guide">
       <nav className="grp-tabs gd-tabs" role="tablist">
         {GUIDE_SUBS.map(([k, l]) => (
-          <button key={k} type="button" role="tab" aria-selected={sub === k} className={sub === k ? "on" : ""} onClick={() => setSub(k)}>
+          <button key={k} type="button" role="tab" aria-selected={sub === k} className={sub === k ? "on" : ""} onClick={() => goSub(k)}>
             {l}
           </button>
         ))}

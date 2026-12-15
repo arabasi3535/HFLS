@@ -20,6 +20,7 @@ import { diagEnv } from "./lib/diag";
 import GovGate from "./components/GovGate";
 import AdminLogin from "./components/AdminLogin";
 import { lineTag } from "./lib/versionTags";
+import { useBackHistory } from "./lib/backNav";
 
 // 첫 화면(신축 건축물)에 필요 없는 탭·창은 열 때 불러옴 — 첫 접속 속도(v2.33.5)
 const InspectTab = lazy(() => import("./components/InspectTab"));
@@ -121,6 +122,8 @@ export default function App() {
   const [sels, setSels] = useState(() => load(K.sel, { new: {}, existing: {} }));
   const [tab, setTab] = useState("new");
   const [adminMode, setAdminMode] = useState(false);
+  // (v2.74.0) 휴대폰 뒤로가기 — 탭을 옮길 때 goTab을 쓰면 뒤로가기로 직전 탭, 결국 첫 화면(신축 건축물)으로 돌아온 뒤 앱을 나감
+  const goTab = useBackHistory(tab, setTab, "new", (k) => adminMode || !ADMIN_TABS.includes(k));
   const [adminPw, setAdminPw] = useState("");
   const [askPw, setAskPw] = useState(false); // (v2.72.3) 관리자 비밀번호 입력 창
   const [stats, setStats] = useState(null);
@@ -198,13 +201,13 @@ export default function App() {
       } catch (e) {
         /* 저장 불가 환경 */
       }
-      setTab("etc");
+      goTab("etc");
       window.scrollTo(0, 0);
     };
     go();
     window.addEventListener("hashchange", go);
     return () => window.removeEventListener("hashchange", go);
-  }, []);
+  }, [goTab]);
 
   const mode = tab === "existing" ? "existing" : "new";
   const isInput = tab === "new" || tab === "existing";
@@ -212,7 +215,7 @@ export default function App() {
   const openTool = (kind) => {
     const inp = inputs[mode] || {};
     setToolLink({ kind, mode, at: Date.now(), use: inp.use, floors: (inp.floors || []).map((f) => ({ level: f.level, area: f.area })) });
-    setTab("tools");
+    goTab("tools");
     window.scrollTo(0, 0);
   };
   /** 계산 결과 반영 — windowless: { [level]: true|false }, occ: 수용인원(명), cb: 특수가연물 최대 배수 */
@@ -226,7 +229,7 @@ export default function App() {
       return p;
     });
     setToolLink(null);
-    setTab(md);
+    goTab(md);
     window.scrollTo(0, 0);
   };
 
@@ -264,7 +267,7 @@ export default function App() {
     if (adminMode) {
       setAdminMode(false);
       setAdminPw("");
-      if (ADMIN_TABS.includes(tab)) setTab("new");
+      if (ADMIN_TABS.includes(tab)) goTab("new");
       return;
     }
     setAskPw(true); // (v2.72.3) window.prompt 대신 ●●●● 가림 입력 창
@@ -354,7 +357,7 @@ export default function App() {
         </div>
         <nav className="tabs">
           {tabs.map(([k, l]) => (
-            <button key={k} className={`${tab === k ? "on" : ""} ${ADMIN_TABS.includes(k) ? "adm" : ""}`} onClick={() => setTab(k)}>
+            <button key={k} className={`${tab === k ? "on" : ""} ${ADMIN_TABS.includes(k) ? "adm" : ""}`} onClick={() => goTab(k)}>
               {l}
             </button>
           ))}
@@ -415,7 +418,7 @@ export default function App() {
                     if (inputs[r.mode].use && !window.confirm(`${r.mode === "existing" ? "기존" : "신축"} 건축물에 지금 입력한 내용을 요약본 내용으로 바꿀까요?`)) return false;
                     setInputs((p) => ({ ...p, [r.mode]: { ...EMPTY, ...r.input, f: r.input.f || {}, floors: r.input.floors || [], extExceptions: r.input.extExceptions || {} } }));
                     setSels((p) => ({ ...p, [r.mode]: r.sel || {} }));
-                    if (r.mode !== mode) setTab(r.mode);
+                    if (r.mode !== mode) goTab(r.mode);
                     return true;
                   }}
                 />
@@ -431,7 +434,7 @@ export default function App() {
                   onMakeReport={(s) => {
                     setReportSeed(s);
                     setInspSub("self");
-                    setTab("inspect");
+                    goTab("inspect");
                     window.scrollTo(0, 0);
                   }}
                   mode={mode} adminMode={adminMode} sel={sels[mode]} setSel={setSel} provisional={provisional} onReport={() => setBug(true)}
@@ -468,7 +471,7 @@ export default function App() {
               onApply={(input) => {
                 setInputs((p) => ({ ...p, existing: { ...EMPTY, ...input, f: input.f || {}, floors: input.floors || [] } }));
                 setSels((p) => ({ ...p, existing: {} }));
-                setTab("existing");
+                goTab("existing");
                 window.scrollTo(0, 0);
               }}
             />
@@ -486,7 +489,7 @@ export default function App() {
               onSub={setInspSub}
               seed={reportSeed}
               onGoExisting={() => {
-                setTab("existing");
+                goTab("existing");
                 window.scrollTo(0, 0);
               }}
             />
@@ -505,7 +508,7 @@ export default function App() {
                     /* 저장 불가 환경 */
                   }
                 }
-                setTab(t);
+                goTab(t);
                 window.scrollTo(0, 0);
               }}
             />
@@ -529,7 +532,7 @@ export default function App() {
               onLoadInput={(m, input) => {
                 const md = m === "existing" ? "existing" : "new";
                 setInputs((p) => ({ ...p, [md]: { ...EMPTY, ...input, f: input.f || {}, floors: input.floors || [] } }));
-                setTab(md);
+                goTab(md);
               }}
             />
           )}

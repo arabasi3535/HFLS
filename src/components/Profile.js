@@ -1,10 +1,12 @@
 import { useEffect } from "react";
 import { PROFILE } from "../law/profile";
+import { useBack } from "../lib/backNav";
 
 // ============================================================
 // 제작자 정보 창 — 머리말·바닥글의 제작자 이름을 누르면 열림
 // ============================================================
 export default function ProfileModal({ onClose }) {
+  useBack(true, onClose); // (v2.74.0) 휴대폰 뒤로가기 → 창 닫기
   useEffect(() => {
     const k = (e) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);

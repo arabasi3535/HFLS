@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { sendReport, listReports, deleteReport } from "../lib/remote";
 import { getUse } from "../law/uses";
 import { diagLine } from "../lib/diag";
+import { useBack } from "../lib/backNav";
 
 const TYPES = ["판정 오류", "화면 오류", "개선 제안", "기타"];
 
 /** 오류 신고 창 */
 export function BugReportModal({ onClose, context, version, env }) {
+  useBack(true, onClose); // (v2.74.0) 휴대폰 뒤로가기 → 창 닫기
   const [type, setType] = useState(context && context.input ? "판정 오류" : "화면 오류");
   const [message, setMessage] = useState("");
   const [contact, setContact] = useState("");

@@ -10,6 +10,7 @@ import { GuideTab, SiteTab, PracticeTab } from "./RefLinksTab";
 import FjTab from "./FjTab";
 import HazTab from "./HazTab";
 import { IS_PUBLIC } from "../lib/edition";
+import { useBackHistory } from "../lib/backNav";
 
 // ============================================================
 // 기타 자료 탭 — 하위 탭으로 자료 종류를 늘려 감(현재: 영상 자료·법령 자료·법령 연혁(연혁법 찾기 + 법령 체계·개정 연혁)·용어 정의·질의회신·해설서·매뉴얼·논문 자료·관련 사이트·실무 자료·FJ 프로젝트)
@@ -39,6 +40,7 @@ export default function EtcTab({ onGo }) {
       return SUBS[0][0];
     }
   });
+  const goSub = useBackHistory(sub, setSub); // (v2.74.0) 휴대폰 뒤로가기 → 직전 하위 탭
   useEffect(() => {
     try {
       localStorage.setItem(KEY, sub);
@@ -50,7 +52,7 @@ export default function EtcTab({ onGo }) {
     <div className="etc">
       <nav className="grp-tabs" role="tablist">
         {SUBS.map(([k, l]) => (
-          <button key={k} type="button" role="tab" aria-selected={sub === k} className={sub === k ? "on" : ""} onClick={() => setSub(k)}>
+          <button key={k} type="button" role="tab" aria-selected={sub === k} className={sub === k ? "on" : ""} onClick={() => goSub(k)}>
             {l}
           </button>
         ))}

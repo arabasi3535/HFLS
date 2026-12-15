@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import InspectionReport from "./InspectionReport";
 import { VARIANTS } from "../law/report";
+import { useBackHistory } from "../lib/backNav";
 
 // ============================================================
 // 자체점검 보고서 탭 — 작동점검(관계인) · 작동점검(관리업) · 종합점검(최초점검) · 종합점검(그 밖의 종합점검)
@@ -18,6 +19,7 @@ export default function SelfInspection({ seed, onGoExisting }) {
       return "owner";
     }
   });
+  const goSub = useBackHistory(sub, setSub); // (v2.74.0) 휴대폰 뒤로가기 → 직전 하위 탭
   useEffect(() => {
     if (seed && seed.at) setSub(VARIANTS[seed.variant] ? seed.variant : "owner");
   }, [seed]);
@@ -32,7 +34,7 @@ export default function SelfInspection({ seed, onGoExisting }) {
     <div className="si">
       <nav className="tl-tabs no-print">
         {SUBS.map((v) => (
-          <button key={v.id} type="button" className={sub === v.id ? "on" : ""} onClick={() => setSub(v.id)}>
+          <button key={v.id} type="button" className={sub === v.id ? "on" : ""} onClick={() => goSub(v.id)}>
             {v.tab}
           </button>
         ))}

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { KINDS, kindOf, splitLoc, fileName, backupName, fmtWhen } from "../lib/fieldText";
 import { listInsp, getInsp, saveInsp, deleteInsp, putPhoto, delPhotos, getPhoto, getPhotoRec, shrink, newId, exportAll, importAll } from "../lib/fieldStore";
 import PhotoMark from "./PhotoMark";
+import { useBack } from "../lib/backNav";
 
 const SR = typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
 const INSPECTOR_KEY = "hfls:field:inspector";
@@ -82,6 +83,20 @@ export default function FieldTab() {
   const textRef = useRef(null);
 
   const reload = async () => setList(await listInsp());
+  // (v2.74.0) 휴대폰 뒤로가기 — 설명 → 기록, 기록 → 목록(‹와 같음), 점검 정보 → 「취소」와 같음 · 미리보기 창은 닫기
+  useBack(view !== "home", () => {
+    if (view === "show") {
+      setIdx(0);
+      setView("record");
+    } else if (view === "setup") {
+      setView(form && form.id ? "record" : "home");
+      setForm(null);
+    } else {
+      setView("home");
+      reload();
+    }
+  });
+  useBack(!!preview, () => setPreview(null));
   useEffect(() => {
     reload().catch(() => setMsg("이 브라우저는 기기 저장을 쓸 수 없습니다."));
     return () => recRef.current && recRef.current.abort();

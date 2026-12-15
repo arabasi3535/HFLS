@@ -5,6 +5,7 @@
 //  · MarkCrop: 고른 사진(또는 카메라 앱으로 찍은 사진) 위에서 네모를 옮기고 크기를 바꿔 합격표시만 고름
 //  · 영상·사진은 이 화면 안에서만 쓰고 저장하거나 보내지 않음
 import { useEffect, useRef, useState } from "react";
+import { useBack } from "../lib/backNav";
 
 const camError = (e) => {
   const n = (e && e.name) || "";
@@ -29,6 +30,7 @@ function cut(src, sx, sy, sw, sh) {
 }
 
 export function MarkCam({ onShot, onFile, onClose }) {
+  useBack(true, onClose); // (v2.74.0) 휴대폰 뒤로가기 → 창 닫기
   const video = useRef(null);
   const box = useRef(null);
   const trackRef = useRef(null);
@@ -161,6 +163,7 @@ export function MarkCam({ onShot, onFile, onClose }) {
 
 /** 사진 위에서 정사각형 네모를 옮기고(끌기) 크기를 바꿔(모서리·막대) 합격표시만 고름 */
 export function MarkCrop({ file, onCrop, onClose }) {
+  useBack(true, onClose); // (v2.74.0) 휴대폰 뒤로가기 → 창 닫기
   const [img, setImg] = useState(null); // { el, url, w, h }
   const wrap = useRef(null);
   const [sq, setSq] = useState(null); // 화면 좌표 { x, y, s }

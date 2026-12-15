@@ -1,6 +1,7 @@
 // (v2.73.2) 지적사항 사진에 동그라미·네모 표시 — 끌어서 그림, 되돌리기, 다시 열면 원본 위에 그린 표시가 그대로(원본은 따로 보관)
 // (v2.73.6) 그린 표시 안을 누르고 끌면 옮김(빈 곳을 끌면 새로 그림), 옮기기도 되돌리기로 취소
 import { useEffect, useRef, useState } from "react";
+import { useBack } from "../lib/backNav";
 
 const COLORS = ["#e53935", "#ffd600"];
 const lw = (w, h) => Math.max(5, Math.round(Math.max(w, h) * 0.01));
@@ -35,6 +36,7 @@ function hit(p, s, tx, ty) {
 }
 
 export default function PhotoMark({ src, shapes: initial, onDone, onClose }) {
+  useBack(true, onClose); // (v2.74.0) 휴대폰 뒤로가기 → 창 닫기
   const cv = useRef(null);
   const imgRef = useRef(null);
   const [shapes, setShapes] = useState(initial || []);
