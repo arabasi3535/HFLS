@@ -82,10 +82,13 @@ test("과태료 지연기간 산정 — 구간표·지연일수·금액(데이�
   const { div, root } = mount(<DateCalc />);
   click(btn(div, "과태료 지연기간 산정"));
   expect(div.querySelector(".dc-tabs button.on").textContent).toBe("기간 계산 원칙");
-  const opts = [...div.querySelectorAll(".dc-dlist button")];
+  const opts = [...div.querySelectorAll(".dc-dlist .dc-dopt")];
   expect(opts.length).toBe(12);
-  click(opts.find((x) => x.textContent.includes("자체점검 결과 보고 지연")));
+  expect(div.querySelector(".dc-dcard")).toBeNull(); // (v2.80.0) 처음엔 접힘
+  const selfOpt = opts.find((x) => x.textContent.includes("자체점검 결과 보고 지연"));
+  click(selfOpt);
   const card = () => div.querySelector(".dc-dcard");
+  expect(selfOpt.nextElementSibling).toBe(card()); // 누른 유형 바로 아래에 펼침
   const [from, actual] = card().querySelectorAll('input[type="date"]');
   setVal(from, "2027-02-05");
   setVal(actual, "2027-02-20");
@@ -94,7 +97,8 @@ test("과태료 지연기간 산정 — 구간표·지연일수·금액(데이�
   expect(card().querySelector(".dc-kpi.amt b").textContent).toBe("100만원");
   setVal(actual, "2027-03-05"); // 1개월 경과
   expect(card().querySelector(".dc-kpi.amt b").textContent).toBe("200만원");
-  click([...div.querySelectorAll(".dc-dlist button")].find((x) => x.textContent.includes("위험물안전관리자 선임신고 지연")));
+  click([...div.querySelectorAll(".dc-dlist .dc-dopt")].find((x) => x.textContent.includes("위험물안전관리자 선임신고 지연")));
+  expect(div.querySelectorAll(".dc-dcard").length).toBe(1);
   const [f2, a2] = card().querySelectorAll('input[type="date"]');
   setVal(f2, "2027-01-10");
   setVal(a2, "2027-02-10");

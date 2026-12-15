@@ -481,15 +481,10 @@ function Detail({ item, base, setBase, onClose }) {
   );
 }
 
-/** 과태료 지연기간 산정 — 구간표 정리 + 만료일·이행일로 지연일수·금액 */
-function DelayCalc({ sel, setSel, open }) {
-  const d = DELAYS.find((x) => x.fine.id === sel) || DELAYS[0];
-  const [v, setV] = useState({});
-  if (!d) return null;
+/** 과태료 지연기간 산정 — 유형을 누르면 그 바로 아래에 구간표·지연일수·금액 계산기가 펼쳐짐(v2.80.0) */
+function DelayCard({ d, st, put, open }) {
   const f = d.fine;
   const fromStart = f.measure === "elapsedFromStart";
-  const st = v[f.id] || {};
-  const put = (k, val) => setV((p) => ({ ...p, [f.id]: { ...st, [k]: val } }));
   let r = null;
   try {
     if (st.from && st.actual) r = calcFine(f, fromStart ? { start: st.from, actual: st.actual } : { deadline: st.from, actual: st.actual });
@@ -497,44 +492,63 @@ function DelayCalc({ sel, setSel, open }) {
     r = { ok: false, reason: e.message };
   }
   return (
-    <div className="dc-delay" id="dc-delay">
-      <div className="dc-dlist" role="listbox" aria-label="지연기간 과태료 유형">
-        {DELAYS.map((x) => (
-          <button key={x.fine.id} type="button" role="option" aria-selected={x.fine.id === f.id} className={x.fine.id === f.id ? "on" : ""} onClick={() => setSel(x.fine.id)}>
-            <span className="dc-dl-n">{x.name}</span>
-            <span className="dc-dl-t">{x.fine.tiers.map((t) => `${t.amount}`).join(" · ")}만원</span>
+    <div className="dc-dcard">
+      <div className="dc-fine-h">
+        <b>{d.name}</b>
+        {f.status === "확인필요" && <span className="dc-b need">확인필요</span>}
+      </div>
+      <div className="dc-mini">{prettyRef(`법 ${f.legalBasis}`, f.lawKey)}</div>
+      <TierTable fine={f} hit={r && r.ok ? r.label : null} />
+      <div className="dc-in">
+        <label>
+          {fromStart ? "기산일(하자 통보 수령일)" : "만료일(법정 기한)"}
+          <input type="date" value={st.from || ""} onChange={(e) => put("from", e.target.value)} />
+        </label>
+        <label>
+          이행일
+          <input type="date" value={st.actual || ""} onChange={(e) => put("actual", e.target.value)} />
+        </label>
+      </div>
+      {st.from && <div className="dc-mini">기산: {nextK(st.from)}부터 역일 산입</div>}
+      <DelayResult r={r} fromStart={fromStart} />
+      {!r && <div className="dc-mini">{fromStart ? "기산일" : "만료일"}·이행일 입력 시 산정</div>}
+      {f.statusNote && <div className="dc-warn">{tidy(f.statusNote, f.lawKey)}</div>}
+      <div className="dc-chips">
+        <span className="dc-mini">만료일 산정:</span>
+        {d.items.map((i) => (
+          <button key={i.id} type="button" onClick={() => open(i.id)}>
+            {i.dispName}
           </button>
         ))}
       </div>
-      <div className="dc-dcard">
-        <div className="dc-fine-h">
-          <b>{d.name}</b>
-          {f.status === "확인필요" && <span className="dc-b need">확인필요</span>}
-        </div>
-        <div className="dc-mini">{prettyRef(`법 ${f.legalBasis}`, f.lawKey)}</div>
-        <TierTable fine={f} hit={r && r.ok ? r.label : null} />
-        <div className="dc-in">
-          <label>
-            {fromStart ? "기산일(하자 통보 수령일)" : "만료일(법정 기한)"}
-            <input type="date" value={st.from || ""} onChange={(e) => put("from", e.target.value)} />
-          </label>
-          <label>
-            이행일
-            <input type="date" value={st.actual || ""} onChange={(e) => put("actual", e.target.value)} />
-          </label>
-        </div>
-        {st.from && <div className="dc-mini">기산: {nextK(st.from)}부터 역일 산입</div>}
-        <DelayResult r={r} fromStart={fromStart} />
-        {!r && <div className="dc-mini">{fromStart ? "기산일" : "만료일"}·이행일 입력 시 산정</div>}
-        {f.statusNote && <div className="dc-warn">{tidy(f.statusNote, f.lawKey)}</div>}
-        <div className="dc-chips">
-          <span className="dc-mini">만료일 산정:</span>
-          {d.items.map((i) => (
-            <button key={i.id} type="button" onClick={() => open(i.id)}>
-              {i.dispName}
-            </button>
-          ))}
-        </div>
+    </div>
+  );
+}
+
+function DelayCalc({ sel, setSel, open }) {
+  const [v, setV] = useState({});
+  if (!DELAYS.length) return null;
+  return (
+    <div className="dc-delay" id="dc-delay">
+      <div className="dc-mini">유형을 누르면 바로 아래에 계산기가 펼쳐짐</div>
+      <div className="dc-dlist" aria-label="지연기간 과태료 유형">
+        {DELAYS.map((x) => {
+          const id = x.fine.id;
+          const on = id === sel;
+          const st = v[id] || {};
+          const put = (k, val) => setV((p) => ({ ...p, [id]: { ...(p[id] || {}), [k]: val } }));
+          return (
+            <div key={id} className={`dc-ditem${on ? " on" : ""}`}>
+              <button type="button" className={`dc-dopt${on ? " on" : ""}`} aria-expanded={on} onClick={() => setSel(on ? null : id)}>
+                <span className="dc-dl-n">
+                  <span className="dc-dl-arr" aria-hidden="true">{on ? "▾" : "▸"}</span> {x.name}
+                </span>
+                <span className="dc-dl-t">{x.fine.tiers.map((t) => `${t.amount}`).join(" · ")}만원</span>
+              </button>
+              {on && <DelayCard d={x} st={st} put={put} open={open} />}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -628,7 +642,7 @@ export default function DateCalc() {
   const [q, setQ] = useState("");
   const [selId, setSelId] = useState(null);
   const [base, setBase] = useState(todayKST);
-  const [delaySel, setDelaySel] = useState(DELAYS[0] ? DELAYS[0].fine.id : null);
+  const [delaySel, setDelaySel] = useState(null); // (v2.80.0) 처음엔 모두 접힘 — 누른 유형만 펼침
   useBack(!!selId, () => setSelId(null)); // 휴대폰 뒤로가기 → 목록
   const item = selId && LIST.find((i) => i.id === selId);
   const open = (id) => {

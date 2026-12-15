@@ -2294,9 +2294,12 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 /* 과태료 지연기간 산정 */
 .dc-delay { display: flex; flex-direction: column; gap: 10px; scroll-margin-top: 56px; }
 .dc-dlist { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.dc-dlist button { font: inherit; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; text-align: left; border: 0; border-top: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 8px 10px; cursor: pointer; font-size: 13px; }
-.dc-dlist button:first-child { border-top: 0; }
-.dc-dlist button.on { background: var(--req-bg); box-shadow: inset 3px 0 0 var(--req); }
+.dc-ditem { border-top: 1px solid var(--line); }
+.dc-ditem:first-child { border-top: 0; }
+.dc-dopt { font: inherit; width: 100%; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; text-align: left; border: 0; background: var(--panel); color: var(--ink); padding: 8px 10px; cursor: pointer; font-size: 13px; }
+.dc-dopt.on { background: var(--req-bg); box-shadow: inset 3px 0 0 var(--req); }
+.dc-dl-arr { display: inline-block; width: 1em; color: var(--muted); }
+.dc-ditem .dc-dcard { margin: 0 8px 10px; border-radius: 0 0 8px 8px; }
 .dc-dl-n { font-weight: 600; }
 .dc-dl-t { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .dc-dcard { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-left: 3px solid var(--req); border-radius: 8px; padding: 10px 12px; }
@@ -2330,3 +2333,9 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 .qrb-qr { width: min(86vw, calc(100vh - 190px)); height: min(86vw, calc(100vh - 190px)); min-width: 200px; min-height: 200px; }
 .qrb-url { font-size: clamp(18px, 3.4vw, 34px); font-weight: 700; letter-spacing: 0.3px; }
 .qrb-sub { font-size: clamp(13px, 1.8vw, 18px); color: #444; text-align: center; }
+/* (v2.80.0) 초대 — 받는 사람 여러 명 */
+.inv-people { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 6px; }
+.inv-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; background: var(--panel); }
+.inv-chip.sent { opacity: 0.55; }
+.inv-chip button { border: 0; background: none; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.inv-acts { flex-wrap: wrap; }
