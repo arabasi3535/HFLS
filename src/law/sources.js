@@ -15,9 +15,9 @@ export const HIST24_PAGES = {
 
 /** 판정 규칙 개정 이력 표시용 (사이트 머리말·바닥글에 노출) */
 export const RULES_REV = {
-  version: "2.73.6",
+  version: "2.73.7",
   date: "2026-12-15",
-  note: "사진 표시(동그라미·네모) 끌어서 옮기기(판정 규칙 변경 없음)",
+  note: "지적사항 PDF 사진 잘림 수정(판정 규칙 변경 없음)",
 };
 
 export const D = {

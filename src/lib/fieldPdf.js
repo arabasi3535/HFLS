@@ -1,6 +1,7 @@
 // (v2.73.0) 현장 검사 PDF — 지적사항(사진 카드 2열) · (v2.73.1) 조치 확인 PDF 뺌
 //  · A4 화면(794×1123px)을 그려 html2canvas → jsPDF(기존 점검 보고서와 같은 방식, 한글 글꼴 문제 없음)
 //  · 카드 높이를 실제로 재서 쪽을 나눔(긴 지적 내용도 잘리지 않음)
+//  · (v2.73.7) 사진은 칸에 맞춰 전체가 보이게(contain) — 세로 사진 위아래·표시가 잘리지 않음
 import { kindOf, fmtWhen } from "./fieldText";
 import { getPhoto } from "./fieldStore";
 
@@ -16,7 +17,7 @@ const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&":
 const two = (n) => String(n).padStart(2, "0");
 
 const photoBox = (url, h, label) =>
-  `<div style="position:relative;height:${h}px;border-radius:4px;overflow:hidden;background:${C.soft} ${url ? `url('${url}') center/cover no-repeat` : ""};border:1px solid ${C.line}">${
+  `<div style="position:relative;height:${h}px;border-radius:4px;overflow:hidden;background:${C.soft} ${url ? `url('${url}') center/contain no-repeat` : ""};border:1px solid ${C.line}">${
     url ? "" : `<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:${C.muted};font-size:12px">사진 없음</div>`
   }${label ? `<div style="position:absolute;left:6px;top:6px;background:rgba(29,53,87,.88);color:#fff;font-size:10.5px;padding:2px 7px;border-radius:3px">${esc(label)}</div>` : ""}</div>`;
 
