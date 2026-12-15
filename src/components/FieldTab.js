@@ -81,7 +81,7 @@ export default function FieldTab() {
   const [msg, setMsg] = useState("");
   const [idx, setIdx] = useState(0);
   const [mark, setMark] = useState(null); // { pid, src, shapes }
-  const [armed, setArmed] = useState(""); // (v2.73.5) 삭제 두 번 누르기(확인 창 대신)
+  const [askDel, setAskDel] = useState(null); // (v2.75.4) 삭제 확인 창 — { insp } 또는 { item }(앱 안 창이라 휴대폰에서 막히지 않음)
   const [preview, setPreview] = useState(null); // { blob, name, pages }
   const [askSave, setAskSave] = useState(null); // (v2.75.3) PDF 저장 확인 창 — {}(목록에서) 또는 { blob, name }(미리보기에서)
   const [ready, setReady] = useState(null); // (v2.75.1) 공유창을 바로 못 열었을 때 「눌러서 공유」 { blob, name }
@@ -109,6 +109,7 @@ export default function FieldTab() {
   useBack(!!preview, () => setPreview(null));
   useBack(!!ready, () => setReady(null));
   useBack(!!askSave, () => setAskSave(null));
+  useBack(!!askDel, () => setAskDel(null));
   // (v2.75.0) 장소 넣기를 켠 검사 — 기록 화면에 들어오면 위치를 미리 물어 둠(허용 창을 먼저 띄우고, 사진 저장 때 빨리)
   const st = itemsOf(cur);
   const stampOn = activeItems(st).some((x) => x.k === "place");
@@ -159,16 +160,14 @@ export default function FieldTab() {
     setView("record");
     reload();
   };
-  // 한 번 누르면 「한 번 더 누르면 삭제」, 3초 안에 다시 누르면 삭제(휴대폰 확인 창이 막히는 경우 대비)
-  const arm = (key) => {
-    if (armed === key) return true;
-    setArmed(key);
-    setTimeout(() => setArmed((x) => (x === key ? "" : x)), 3000);
-    return false;
+  // (v2.75.4) 삭제는 「삭제하시겠습니까?」 확인 창에서 「삭제」를 눌러야 지워짐
+  const confirmDel = () => {
+    const a = askDel;
+    setAskDel(null);
+    if (a && a.insp) remove(a.insp);
+    else if (a && a.item) delItem(a.item);
   };
   const remove = async (i) => {
-    if (!arm("insp:" + i.id)) return;
-    setArmed("");
     try {
       await deleteInsp(i);
       flash(`「${i.name}」 삭제`);
@@ -289,10 +288,9 @@ export default function FieldTab() {
     setDraft({ id: it.id, photos: [...(it.photos || [])], loc: it.loc || "", text: it.text || "" });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
-  const delItem = async () => {
-    const it = cur.items.find((x) => x.id === draft.id);
-    if (!it || !arm("item:" + it.id)) return;
-    setArmed("");
+  const delItem = async (target) => {
+    const it = cur.items.find((x) => x.id === target.id);
+    if (!it) return;
     await delPhotos(it.photos || []);
     await commit({ ...cur, items: cur.items.filter((x) => x.id !== it.id) });
     setDraft({ id: "", photos: [], loc: "", text: "" });
@@ -459,6 +457,24 @@ export default function FieldTab() {
           </div>
         </div>
       )}
+      {askDel && (
+        <div className="qs-bg fd-send-bg" onClick={() => setAskDel(null)}>
+          <div className="qs fd-send" role="dialog" aria-modal="true" aria-label="삭제 확인" onClick={(e) => e.stopPropagation()}>
+            <div className="fd-send-h">
+              <b>삭제하시겠습니까?</b>
+              <span>{askDel.insp ? askDel.insp.name : "이 지적사항"}</span>
+            </div>
+            <div className="fd-acts">
+              <button type="button" className="btn fd-del-ok" onClick={confirmDel}>
+                삭제
+              </button>
+              <button type="button" className="btn" onClick={() => setAskDel(null)} autoFocus>
+                취소
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {ready && (
         <div className="qs-bg fd-send-bg" onClick={() => setReady(null)}>
           <div className="qs fd-send" role="dialog" aria-modal="true" aria-label="지적사항 PDF 공유" onClick={(e) => e.stopPropagation()}>
@@ -500,8 +516,8 @@ export default function FieldTab() {
                   </span>
                   <span className="fd-row-n">지적 {n}</span>
                 </button>
-                <button type="button" className={`fd-row-del${armed === "insp:" + i.id ? " armed" : ""}`} onClick={() => remove(i)} aria-label={`${i.name} 삭제`}>
-                  {armed === "insp:" + i.id ? "삭제?" : "🗑"}
+                <button type="button" className="fd-row-del" onClick={() => setAskDel({ insp: i })} aria-label={`${i.name} 삭제`}>
+                  🗑
                 </button>
               </div>
             );
@@ -594,8 +610,8 @@ export default function FieldTab() {
               취소
             </button>
             {form.id && (
-              <button type="button" className={`btn fd-del${armed === "insp:" + cur.id ? " armed" : ""}`} onClick={() => remove(cur)}>
-                {armed === "insp:" + cur.id ? "한 번 더 누르면 삭제" : "삭제"}
+              <button type="button" className="btn fd-del" onClick={() => setAskDel({ insp: cur })}>
+                삭제
               </button>
             )}
           </div>
@@ -646,8 +662,8 @@ export default function FieldTab() {
                 </button>
               )}
               {draft.id && (
-                <button type="button" className={`btn fd-del${armed === "item:" + draft.id ? " armed" : ""}`} onClick={delItem}>
-                  {armed === "item:" + draft.id ? "한 번 더 누르면 삭제" : "삭제"}
+                <button type="button" className="btn fd-del" onClick={() => setAskDel({ item: { id: draft.id } })}>
+                  삭제
                 </button>
               )}
             </div>

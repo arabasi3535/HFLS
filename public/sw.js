@@ -8,7 +8,7 @@
  *  새 화면은 뒤에서 받아 보관(다음 방문 반영) · 바뀌었으면 열린 창에 「새 버전」 알림(누르면 새로고침)
  *  · 보관본이 없을 때(첫 방문)만 네트워크를 기다림
  */
-const VER = "hfls-v2.75.3";
+const VER = "hfls-v2.75.4";
 const PAGE = `${VER}-page`;
 const STATIC = "hfls-static";
 const KEEP = 160; // 정적 보관함 최대 개수(오래된 것부터 지움)

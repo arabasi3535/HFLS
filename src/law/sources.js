@@ -15,9 +15,9 @@ export const HIST24_PAGES = {
 
 /** 판정 규칙 개정 이력 표시용 (사이트 머리말·바닥글에 노출) */
 export const RULES_REV = {
-  version: "2.75.3",
+  version: "2.75.4",
   date: "2026-12-15",
-  note: "현장 확인: 사진 글자 항목 순서 바꾸기·직접 입력 문구, PDF 저장 전 확인 창, 버튼 색 통일(판정 규칙 변경 없음)",
+  note: "현장 확인: 삭제는 「삭제하시겠습니까?」 확인 창으로(판정 규칙 변경 없음)",
 };
 
 export const D = {

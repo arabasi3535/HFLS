@@ -2055,8 +2055,7 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .fd-row { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); }
 .fd-row-open { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; font: inherit; color: var(--ink); background: none; border: 0; padding: 11px 2px; cursor: pointer; }
 .fd-row-del { flex: none; min-width: 44px; height: 36px; font: inherit; font-size: 15px; background: none; border: 0; border-radius: 8px; color: var(--muted); cursor: pointer; }
-.fd-row-del.armed { font-size: 12.5px; font-weight: 700; color: #fff; background: #c62828; }
-.fd-del.armed { color: #fff; background: #c62828; border-color: #c62828; }
+.fd-del-ok { color: #fff; background: #c62828; border-color: #c62828; font-weight: 700; }
 .fd-pv-bg { position: fixed; inset: 0; z-index: 120; background: rgba(10, 18, 30, 0.6); display: flex; align-items: center; justify-content: center; padding: 10px; }
 .fd-pv { background: var(--panel); border-radius: 12px; width: 100%; max-width: 640px; max-height: calc(100vh - 20px); display: flex; flex-direction: column; padding: 10px 12px 12px; }
 .fd-pv-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
