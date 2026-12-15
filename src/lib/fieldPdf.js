@@ -2,7 +2,8 @@
 //  · A4 화면(794×1123px)을 그려 html2canvas → jsPDF(기존 점검 보고서와 같은 방식, 한글 글꼴 문제 없음)
 //  · 카드 높이를 실제로 재서 쪽을 나눔(긴 지적 내용도 잘리지 않음)
 //  · (v2.73.7) 사진은 칸에 맞춰 전체가 보이게(contain) — 세로 사진 위아래·표시가 잘리지 않음
-//  · (v2.73.8) 사진 칸 높이를 사진 비율대로(여백 없이) — 세로 사진은 최대 높이 PH_MAX까지, 넘으면 비율대로 좁혀 가운데
+//  · (v2.73.8) 사진 칸 높이를 사진 비율대로(여백 없이) — 세로 사진은 최대 높이까지, 넘으면 비율대로 좁혀 가운데
+//  · (v2.73.9) 첫 장에 지적 4건(2×2)이 들어가도록 최대 높이를 PH_MAX(250)에서 시작해 필요하면 PH_MIN까지 줄임 — 다음 쪽은 3줄(6건)
 import { kindOf, fmtWhen } from "./fieldText";
 import { getPhoto } from "./fieldStore";
 
@@ -11,7 +12,8 @@ const H = 1123;
 const PAD_X = 52;
 const PAD_T = 46;
 const FOOT = 54;
-const PH_MAX = 340; // 사진 칸 최대 높이(px, 테두리 포함)
+const PH_MAX = 250; // 사진 칸 최대 높이(px, 테두리 포함)
+const PH_MIN = 170; // 첫 장 2줄이 안 들어갈 때 줄일 수 있는 한도
 const C = { navy: "#1d3557", ink: "#1f2933", muted: "#6b7785", line: "#d5dbe3", soft: "#f3f5f8", };
 const FONT = '"Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic","맑은 고딕",sans-serif';
 
@@ -24,12 +26,12 @@ const photoBox = (url, h, label) =>
   }${label ? `<div style="position:absolute;left:6px;top:6px;background:rgba(29,53,87,.88);color:#fff;font-size:10.5px;padding:2px 7px;border-radius:3px">${esc(label)}</div>` : ""}</div>`;
 
 /** 사진 칸 — bw(칸에 쓸 수 있는 너비) 안에서 사진 비율대로 크기를 정함(dim 없으면 높이 200) */
-const fitBox = (url, bw, dim) => {
-  if (!url || !dim || !dim.w || !dim.h) return photoBox(url, 200);
+const fitBox = (url, bw, dim, max) => {
+  if (!url || !dim || !dim.w || !dim.h) return photoBox(url, Math.min(200, max));
   let w = bw;
   let h = Math.round((w - 2) * (dim.h / dim.w)) + 2;
-  if (h > PH_MAX) {
-    h = PH_MAX;
+  if (h > max) {
+    h = max;
     w = Math.round((h - 2) * (dim.w / dim.h)) + 2;
   }
   return `<div style="box-sizing:border-box;width:${w}px;height:${h}px;margin:0 auto;border-radius:4px;overflow:hidden;background:${C.soft} url('${url}') center/contain no-repeat;border:1px solid ${C.line}"></div>`;
@@ -57,14 +59,14 @@ function header(insp, stats) {
   <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><div style="width:3px;height:15px;background:${C.navy}"></div><div style="font-size:14px;font-weight:700;color:${C.ink}">지적사항</div></div>`;
 }
 
-function cardList(it, n, urls, dims, cw) {
+function cardList(it, n, urls, dims, cw, max) {
   const ps = (it.photos || []).slice(0, 2).map((id) => urls[id]);
   const more = (it.photos || []).length - 2;
   const aw = Math.floor(cw - 18); // 카드 테두리 2 + 안쪽 여백 16
   const ph =
     ps.length === 2
-      ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;align-items:start">${ps.map((u) => fitBox(u, Math.floor((aw - 4) / 2), dims[u])).join("")}</div>`
-      : fitBox(ps[0], aw, dims[ps[0]]);
+      ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;align-items:start">${ps.map((u) => fitBox(u, Math.floor((aw - 4) / 2), dims[u], max)).join("")}</div>`
+      : fitBox(ps[0], aw, dims[ps[0]], max);
   return `<div style="border:1px solid ${C.line};border-radius:6px;padding:8px;background:#fff">
     <div style="position:relative">${ph}${more > 0 ? `<div style="position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;padding:1px 6px;border-radius:3px">+${more}</div>` : ""}</div>
     <div style="padding:9px 2px 2px">
@@ -127,18 +129,24 @@ export async function makeFieldPdf(insp, opt = {}) {
     const meas = document.createElement("div");
     meas.style.cssText = `width:${cw}px;font-family:${FONT}`;
     host.appendChild(meas);
-    const cards = items.map((it, i) => {
-      meas.innerHTML = cardList(it, i + 1, urls, dims, cw);
-      return { html: meas.innerHTML, h: meas.firstElementChild.offsetHeight };
-    });
-    host.removeChild(meas);
-    // 줄(2열이면 두 장씩) 단위로 쪽 나누기
-    const rows = [];
-    for (let i = 0; i < cards.length; i += cols) {
-      const r = cards.slice(i, i + cols);
-      rows.push({ cards: r, h: Math.max(...r.map((c) => c.h)) });
-    }
     const avail = H - PAD_T - FOOT - 10;
+    // (v2.73.9) 사진 최대 높이를 줄여 가며 첫 장에 2줄(4건)이 들어가는 값을 찾음
+    let rows = [];
+    for (let max = PH_MAX; max >= PH_MIN; max -= 10) {
+      const cards = items.map((it, i) => {
+        meas.innerHTML = cardList(it, i + 1, urls, dims, cw, max);
+        return { html: meas.innerHTML, h: meas.firstElementChild.offsetHeight };
+      });
+      // 줄(2열이면 두 장씩) 단위
+      rows = [];
+      for (let i = 0; i < cards.length; i += cols) {
+        const r = cards.slice(i, i + cols);
+        rows.push({ cards: r, h: Math.max(...r.map((c) => c.h)) });
+      }
+      const two = rows.slice(0, 2);
+      if (headH + two.reduce((a, r) => a + r.h, 0) + gap * (two.length - 1) <= avail) break;
+    }
+    host.removeChild(meas);
     const pages = [[]];
     let used = headH;
     rows.forEach((r) => {
