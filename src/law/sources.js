@@ -15,9 +15,9 @@ export const HIST24_PAGES = {
 
 /** 판정 규칙 개정 이력 표시용 (사이트 머리말·바닥글에 노출) */
 export const RULES_REV = {
-  version: "2.73.4",
+  version: "2.73.5",
   date: "2026-12-15",
-  note: "첫 화면 상단 주요 버전 요약(판정 규칙 변경 없음)",
+  note: "지적사항 기록 삭제·미리보기(판정 규칙 변경 없음)",
 };
 
 export const D = {

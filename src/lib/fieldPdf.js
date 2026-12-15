@@ -64,7 +64,7 @@ const pageEl = () => {
 };
 
 /** insp → 지적사항 PDF Blob */
-export async function makeFieldPdf(insp) {
+export async function makeFieldPdf(insp, opt = {}) {
   const items = insp.items || [];
   const urls = {};
   const ids = new Set();
@@ -133,6 +133,7 @@ export async function makeFieldPdf(insp) {
     const { jsPDF } = await import("jspdf");
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
     const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+    const imgs = []; // (v2.73.5) 미리보기용 쪽 그림
     for (let p = 0; p < pages.length; p++) {
       const el = pageEl();
       const body = pages[p]
@@ -146,9 +147,12 @@ export async function makeFieldPdf(insp) {
       const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
       host.removeChild(el);
       if (p) doc.addPage();
-      doc.addImage(canvas.toDataURL("image/jpeg", 0.88), "JPEG", 0, 0, 210, 297);
+      const img = canvas.toDataURL("image/jpeg", 0.88);
+      imgs.push(img);
+      doc.addImage(img, "JPEG", 0, 0, 210, 297);
     }
-    return doc.output("blob");
+    const blob = doc.output("blob");
+    return opt.pages ? { blob, pages: imgs } : blob;
   } finally {
     document.body.removeChild(host);
     Object.values(urls).forEach((u) => URL.revokeObjectURL(u));

@@ -4,7 +4,7 @@
 //  · 모든 기록·사진은 이 휴대폰(브라우저) 안에만 저장 — src/lib/fieldStore.js
 //  · 말하기: 브라우저 음성 인식(안드로이드 크롬 등). 안 되면 키보드 마이크로 입력
 import { useEffect, useRef, useState } from "react";
-import { KINDS, kindOf, PHRASES, splitLoc, fileName, backupName, fmtWhen } from "../lib/fieldText";
+import { KINDS, kindOf, splitLoc, fileName, backupName, fmtWhen } from "../lib/fieldText";
 import { listInsp, getInsp, saveInsp, deleteInsp, putPhoto, delPhotos, getPhoto, getPhotoRec, shrink, newId, exportAll, importAll } from "../lib/fieldStore";
 import PhotoMark from "./PhotoMark";
 
@@ -72,6 +72,8 @@ export default function FieldTab() {
   const [msg, setMsg] = useState("");
   const [idx, setIdx] = useState(0);
   const [mark, setMark] = useState(null); // { pid, src, shapes }
+  const [armed, setArmed] = useState(""); // (v2.73.5) 삭제 두 번 누르기(확인 창 대신)
+  const [preview, setPreview] = useState(null); // { blob, name, pages }
   const [rev, setRev] = useState(0); // 표시 후 썸네일 다시 읽기
   const camRef = useRef(null);
   const albumRef = useRef(null);
@@ -121,10 +123,24 @@ export default function FieldTab() {
     setView("record");
     reload();
   };
+  // 한 번 누르면 「한 번 더 누르면 삭제」, 3초 안에 다시 누르면 삭제(휴대폰 확인 창이 막히는 경우 대비)
+  const arm = (key) => {
+    if (armed === key) return true;
+    setArmed(key);
+    setTimeout(() => setArmed((x) => (x === key ? "" : x)), 3000);
+    return false;
+  };
   const remove = async (i) => {
-    if (!window.confirm(`「${i.name}」 기록과 사진을 모두 지울까요?`)) return;
-    await deleteInsp(i);
+    if (!arm("insp:" + i.id)) return;
+    setArmed("");
+    try {
+      await deleteInsp(i);
+      flash(`「${i.name}」 삭제`);
+    } catch (e) {
+      flash("삭제하지 못했습니다.");
+    }
     setCur(null);
+    setForm(null);
     setView("home");
     reload();
   };
@@ -222,27 +238,23 @@ export default function FieldTab() {
   };
   const delItem = async () => {
     const it = cur.items.find((x) => x.id === draft.id);
-    if (!it || !window.confirm("이 지적사항을 지울까요?")) return;
+    if (!it || !arm("item:" + it.id)) return;
+    setArmed("");
     await delPhotos(it.photos || []);
     await commit({ ...cur, items: cur.items.filter((x) => x.id !== it.id) });
     setDraft({ id: "", photos: [], loc: "", text: "" });
   };
 
   // ---------- PDF ----------
-  const pdf = async (share) => {
+  const pdf = async (show) => {
     setBusy("PDF 만드는 중…");
     try {
       const { makeFieldPdf } = await import("../lib/fieldPdf");
-      const blob = await makeFieldPdf(cur);
       const name = fileName(cur, "지적사항", cur.at);
-      const file = new File([blob], name, { type: "application/pdf" });
-      if (share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], title: name.replace(/\.pdf$/, "") });
-        } catch (e) {
-          /* 보내기 취소 */
-        }
-      } else download(blob, name);
+      if (show) {
+        const r = await makeFieldPdf(cur, { pages: true });
+        setPreview({ ...r, name });
+      } else download(await makeFieldPdf(cur), name);
     } catch (e) {
       flash("PDF를 만들지 못했습니다.");
     }
@@ -314,6 +326,31 @@ export default function FieldTab() {
       {busy && <div className="fd-busy">{busy}</div>}
       {mark && <PhotoMark src={mark.src} shapes={mark.shapes} onDone={saveMark} onClose={() => setMark(null)} />}
       {msg && <div className="fd-msg">{msg}</div>}
+      {preview && (
+        <div className="fd-pv-bg" onClick={() => setPreview(null)}>
+          <div className="fd-pv" onClick={(e) => e.stopPropagation()}>
+            <div className="fd-pv-h">
+              <span>{preview.name}</span>
+              <button type="button" className="linklike" onClick={() => setPreview(null)}>
+                닫기
+              </button>
+            </div>
+            <div className="fd-pv-pages">
+              {preview.pages.map((src, k) => (
+                <img key={k} src={src} alt={`${k + 1}쪽`} />
+              ))}
+            </div>
+            <div className="fd-acts">
+              <button type="button" className="btn on" onClick={() => download(preview.blob, preview.name)}>
+                PDF 저장
+              </button>
+              <button type="button" className="btn" onClick={() => setPreview(null)}>
+                닫기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={onShot} />
       <input ref={albumRef} type="file" accept="image/*" multiple hidden onChange={onShot} />
       <input ref={backupRef} type="file" accept="application/json,.json" hidden onChange={doRestore} />
@@ -327,15 +364,20 @@ export default function FieldTab() {
           {list.map((i) => {
             const n = (i.items || []).length;
             return (
-              <button key={i.id} type="button" className="fd-row" onClick={() => open(i.id)}>
-                <span className="fd-row-t">
-                  <b>{i.name}</b>
-                  <span>
-                    {kindOf(i.kind).label} · {fmtWhen(i.at, false)}
+              <div key={i.id} className="fd-row">
+                <button type="button" className="fd-row-open" onClick={() => open(i.id)}>
+                  <span className="fd-row-t">
+                    <b>{i.name}</b>
+                    <span>
+                      {kindOf(i.kind).label} · {fmtWhen(i.at, false)}
+                    </span>
                   </span>
-                </span>
-                <span className="fd-row-n">지적 {n}</span>
-              </button>
+                  <span className="fd-row-n">지적 {n}</span>
+                </button>
+                <button type="button" className={`fd-row-del${armed === "insp:" + i.id ? " armed" : ""}`} onClick={() => remove(i)} aria-label={`${i.name} 삭제`}>
+                  {armed === "insp:" + i.id ? "삭제?" : "🗑"}
+                </button>
+              </div>
             );
           })}
           <div className="fd-bk muted small">
@@ -391,8 +433,8 @@ export default function FieldTab() {
               취소
             </button>
             {form.id && (
-              <button type="button" className="btn fd-del" onClick={() => remove(cur)}>
-                삭제
+              <button type="button" className={`btn fd-del${armed === "insp:" + cur.id ? " armed" : ""}`} onClick={() => remove(cur)}>
+                {armed === "insp:" + cur.id ? "한 번 더 누르면 삭제" : "삭제"}
               </button>
             )}
           </div>
@@ -432,13 +474,6 @@ export default function FieldTab() {
             )}
             <input className="fd-loc" value={draft.loc} onChange={(e) => setDraft({ ...draft, loc: e.target.value })} placeholder="위치 (3층 주방)" />
             <textarea ref={textRef} className="fd-txt" rows={2} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} placeholder="지적 내용 (감지기 정온식으로 변경)" />
-            <div className="fd-chips">
-              {PHRASES.map((p) => (
-                <button key={p} type="button" onClick={() => setDraft((d) => ({ ...d, text: d.text ? `${d.text} ${p}` : p }))}>
-                  {p}
-                </button>
-              ))}
-            </div>
             <div className="fd-acts">
               <button type="button" className="btn on" onClick={addItem}>
                 {draft.id ? "수정" : "저장"}
@@ -449,8 +484,8 @@ export default function FieldTab() {
                 </button>
               )}
               {draft.id && (
-                <button type="button" className="btn fd-del" onClick={delItem}>
-                  삭제
+                <button type="button" className={`btn fd-del${armed === "item:" + draft.id ? " armed" : ""}`} onClick={delItem}>
+                  {armed === "item:" + draft.id ? "한 번 더 누르면 삭제" : "삭제"}
                 </button>
               )}
             </div>
@@ -469,7 +504,7 @@ export default function FieldTab() {
               ))}
               <div className="fd-acts">
                 <button type="button" className="btn on" onClick={() => pdf(true)}>
-                  PDF 보내기
+                  미리보기
                 </button>
                 <button type="button" className="btn" onClick={() => pdf(false)}>
                   PDF 저장

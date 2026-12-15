@@ -2052,7 +2052,17 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .fd-msg { background: #2b2f36; }
 .fd-new { width: 100%; height: 48px; font-size: 16px; margin-bottom: 10px; }
 .fd-empty { text-align: center; padding: 16px 0; }
-.fd-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; font: inherit; color: var(--ink); background: none; border: 0; border-top: 1px solid var(--line); padding: 11px 2px; cursor: pointer; }
+.fd-row { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); }
+.fd-row-open { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; font: inherit; color: var(--ink); background: none; border: 0; padding: 11px 2px; cursor: pointer; }
+.fd-row-del { flex: none; min-width: 44px; height: 36px; font: inherit; font-size: 15px; background: none; border: 0; border-radius: 8px; color: var(--muted); cursor: pointer; }
+.fd-row-del.armed { font-size: 12.5px; font-weight: 700; color: #fff; background: #c62828; }
+.fd-del.armed { color: #fff; background: #c62828; border-color: #c62828; }
+.fd-pv-bg { position: fixed; inset: 0; z-index: 120; background: rgba(10, 18, 30, 0.6); display: flex; align-items: center; justify-content: center; padding: 10px; }
+.fd-pv { background: var(--panel); border-radius: 12px; width: 100%; max-width: 640px; max-height: calc(100vh - 20px); display: flex; flex-direction: column; padding: 10px 12px 12px; }
+.fd-pv-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.fd-pv-h span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fd-pv-pages { flex: 1; overflow: auto; background: #e9edf2; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.fd-pv-pages img { width: 100%; display: block; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); background: #fff; }
 .fd-row-t, .fd-head-t { display: flex; flex-direction: column; min-width: 0; }
 .fd-row-t b, .fd-head-t b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fd-row-t span, .fd-head-t span { font-size: 12px; color: var(--muted); }
@@ -2082,8 +2092,6 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .fd-th { display: inline-block; width: 64px; height: 64px; flex: none; border-radius: 8px; background: var(--m-bg) center/cover no-repeat; border: 1px solid var(--line); }
 .fd-big { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; background: var(--m-bg) center/cover no-repeat; border: 1px solid var(--line); }
 .fd-loc { margin-bottom: 6px; }
-.fd-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-.fd-chips button { font: inherit; font-size: 12.5px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
 .fd-item { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; font: inherit; color: var(--ink); background: none; border: 0; border-bottom: 1px solid var(--line); padding: 8px 2px; cursor: pointer; }
 .fd-item.on { background: rgba(29, 53, 87, 0.07); }
 .fd-item-t { display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0; }
