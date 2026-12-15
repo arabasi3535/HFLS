@@ -490,7 +490,7 @@ export default function App() {
         )}
         {tab === "tools" && (
           <Suspense fallback={<div className="empty">불러오는 중…</div>}>
-            <Tools link={toolLink} onApply={onToolApply} />
+            <Tools link={toolLink} onApply={onToolApply} adminMode={adminMode} />
           </Suspense>
         )}
         {tab === "inspect" && (

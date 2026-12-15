@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import PumpCalc from "./PumpCalc";
 import HazmatCalc from "./HazmatCalc";
 import CombustibleCalc from "./CombustibleCalc";
 import AcademyCalc, { newUnit } from "./AcademyCalc";
 import { windowlessFloor, occupancy, OCC_TYPES, areaVal } from "../law/tools";
 import { useBackHistory } from "../lib/backNav";
+
+const DateCalc = lazy(() => import("./DateCalc")); // (v2.76.0) 민원 날짜계산기 — 근거 데이터가 커서 열 때만 불러옴
 
 // ============================================================
 // 보조 계산기 탭 — 무창층 판정 · 수용인원 산정 · 특수가연물 배수 판정 · 소화펌프 용량 산정 · 위험물 지정수량 배수 판정 · 학원 다중이용업소 판단
@@ -370,15 +372,21 @@ const SUBS = [
   ["haz", "위험물 지정수량 배수 판정"],
   ["academy", "학원 다중이용업소 판단"],
   ["pump", "소화펌프 용량 산정"],
+  ["dates", "민원 날짜계산기", true], // (v2.76.0) 검증 전 — 관리자 모드에서만 보임
 ];
 
-export default function Tools({ link, onApply }) {
+export default function Tools({ link, onApply, adminMode }) {
+  const subs = SUBS.filter((x) => !x[2] || adminMode);
   const [all, setAll] = useState(load);
   const [sub, setSub] = useState(() => {
     const s = link ? link.kind : all.sub;
-    return SUBS.some(([k]) => k === s) ? s : "windowless"; // (v2.49.0) 착공·감리 판정 탭 삭제 — 결과 화면에서 바로 판정
+    return subs.some(([k]) => k === s) ? s : "windowless"; // (v2.49.0) 착공·감리 판정 탭 삭제 — 결과 화면에서 바로 판정
   });
-  const goSub = useBackHistory(sub, setSub); // (v2.74.0) 휴대폰 뒤로가기 → 직전 하위 탭
+  const goSub = useBackHistory(sub, setSub, undefined, (k) => adminMode || k !== "dates"); // (v2.74.0) 휴대폰 뒤로가기 → 직전 하위 탭
+  // (v2.76.0) 관리자 모드를 끄면 날짜계산기에서 첫 계산기로
+  useEffect(() => {
+    if (!adminMode && sub === "dates") setSub("windowless");
+  }, [adminMode, sub]);
   // 입력 화면 → 무창층·수용인원 계산기 연결(새로 보낸 것만 반영)
   useEffect(() => {
     if (!link) return;
@@ -411,7 +419,7 @@ export default function Tools({ link, onApply }) {
   return (
     <div className="tools">
       <nav className="tl-tabs">
-        {SUBS.map(([k, l]) => (
+        {subs.map(([k, l]) => (
           <button key={k} type="button" className={sub === k ? "on" : ""} onClick={() => goSub(k)}>
             {l}
           </button>
@@ -422,6 +430,11 @@ export default function Tools({ link, onApply }) {
       {sub === "cb" && <CombustibleCalc st={cb} setSt={setCb} onApply={onApply} />}
       {sub === "haz" && <HazmatCalc st={hz} setSt={setHz} />}
       {sub === "academy" && <AcademyCalc st={ac} setSt={setAc} />}
+      {adminMode && sub === "dates" && (
+        <Suspense fallback={<div className="empty">불러오는 중…</div>}>
+          <DateCalc />
+        </Suspense>
+      )}
       {/* 펌프 계산기는 한 번 연 뒤에는 다른 계산기로 바꿔도 입력값 유지 */}
       {pumpSeen && (
         <div style={{ display: sub === "pump" ? "block" : "none" }}>
