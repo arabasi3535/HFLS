@@ -93,6 +93,12 @@ describe("사진 날짜·장소 글자(v2.75.0)", () => {
     expect(p).toHaveLength(1);
     expect(p[0]).toMatch(/^위도 36\.568\d\d, 경도 128\.729\d\d$/);
     expect(await stampLines(fileOf(jpegWithExif()), false, Date.now(), { time: false, place: false })).toEqual([]);
+    // (v2.75.2) 대상물명 — 일시 · 대상물명 · 장소 순
+    const all = await stampLines(fileOf(jpegWithExif()), false, Date.now(), { time: true, place: true, name: "○○근린생활시설" });
+    expect(all[0]).toBe("2026. 12. 15.(화) 14:05");
+    expect(all[1]).toBe("○○근린생활시설");
+    expect(all[2]).toMatch(/^위도/);
+    expect(await stampLines(fileOf(jpegWithExif()), false, Date.now(), { time: false, place: false, name: "가" })).toEqual(["가"]);
     global.fetch = f;
   });
   test("글자는 오른쪽 아래 반투명 바탕 위에", () => {

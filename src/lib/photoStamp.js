@@ -183,11 +183,13 @@ export async function herePlace(timeout = 7000) {
  * 사진 한 장에 넣을 글자 줄 → ["2026. 12. 15.(화) 19:20", "경상북도 안동시 …"]
  *  · fromCamera: 📷 단추로 방금 찍은 사진
  *  · opt.time / opt.place: (v2.75.1) 날짜·시간과 장소를 따로 켜고 끔(둘 다 기본 켬)
+ *  · opt.name: (v2.75.2) 대상물명 글자(빈 값이면 안 넣음) — 순서는 일시 · 대상물명 · 장소
  */
 export async function stampLines(file, fromCamera, now = Date.now(), opt = {}) {
   const wantTime = opt.time !== false;
   const wantPlace = opt.place !== false;
-  if (!wantTime && !wantPlace) return [];
+  const name = String(opt.name || "").trim();
+  if (!wantTime && !wantPlace) return name ? [name] : [];
   const meta = await photoMeta(file);
   const fileT = file && file.lastModified;
   let time = meta.time || (fileT && Math.abs(now - fileT) < 365 * 86400000 ? fileT : now);
@@ -197,7 +199,7 @@ export async function stampLines(file, fromCamera, now = Date.now(), opt = {}) {
     if (meta.gps) place = await placeOf(meta.gps);
     else if (fromCamera || Math.abs(now - time) < 30 * 60000) place = await herePlace();
   }
-  return [wantTime ? fmtStamp(time) : "", place].filter(Boolean);
+  return [wantTime ? fmtStamp(time) : "", name, place].filter(Boolean);
 }
 
 export const STAMP_FONT = `Pretendard, "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif`;

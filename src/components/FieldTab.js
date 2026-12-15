@@ -5,6 +5,7 @@
 //  · 말하기: 브라우저 음성 인식(안드로이드 크롬 등). 안 되면 키보드 마이크로 입력
 //  (v2.75.0) 📷로 찍으면 바로 사진 표시 창 · 점검 정보의 「사진에 실제 날짜·시간과 장소 넣기」(src/lib/photoStamp.js)
 //            · PDF 「보내기」(공유창·안드로이드 앱 공유·저장·메일·문자·내용 복사, src/lib/sendPdf.js)
+//  (v2.75.2) 사진 글자 체크박스 3개 — 일시 · 대상물명 · 장소(켠 것만, 이 순서로)
 //  (v2.75.1) 날짜·시간 / 장소 체크박스 따로 · 점검 정보 예시 글자 삭제(대상물명 「필수」) · 미리보기 → PDF 저장 → 공유하기(누르면 바로 공유창)
 import { useEffect, useRef, useState } from "react";
 import { KINDS, kindOf, splitLoc, fileName, backupName, fmtWhen } from "../lib/fieldText";
@@ -20,11 +21,15 @@ const INSPECTOR_KEY = "hfls:field:inspector";
 const STAMP_KEY = "hfls:field:stamp";
 const STAMP_TIME_KEY = "hfls:field:stampTime";
 const STAMP_PLACE_KEY = "hfls:field:stampPlace";
-/** 검사의 사진 글자 설정 → { time, place } (v2.75.0 기록은 stamp 하나) */
+const STAMP_NAME_KEY = "hfls:field:stampName"; // (v2.75.2)
+/** 검사의 사진 글자 설정 → { time, name, place } (v2.75.0 기록은 stamp 하나, v2.75.1까지는 대상물명 없음) */
 export const stampOf = (i) => ({
   time: !!(i && (i.stampTime !== undefined ? i.stampTime : i.stamp)),
+  name: !!(i && i.stampName),
   place: !!(i && (i.stampPlace !== undefined ? i.stampPlace : i.stamp)),
 });
+/** 켠 항목 이름(일시·대상물명·장소 순) — 진행 문구·표시용 */
+const stampLabel = (s) => [s.time && "일시", s.name && "대상물명", s.place && "장소"].filter(Boolean).join("·");
 const lsGet = (k) => {
   try {
     return localStorage.getItem(k) || "";
@@ -142,22 +147,23 @@ export default function FieldTab() {
 
   // ---------- 점검 정보 ----------
   const startNew = () => {
-    setForm({ id: "", kind: "comp", name: "", addr: "", party: "", inspector: lsGet(INSPECTOR_KEY), at: toLocalInput(Date.now()), stampTime: (lsGet(STAMP_TIME_KEY) || lsGet(STAMP_KEY)) === "1", stampPlace: (lsGet(STAMP_PLACE_KEY) || lsGet(STAMP_KEY)) === "1" });
+    setForm({ id: "", kind: "comp", name: "", addr: "", party: "", inspector: lsGet(INSPECTOR_KEY), at: toLocalInput(Date.now()), stampTime: (lsGet(STAMP_TIME_KEY) || lsGet(STAMP_KEY)) === "1", stampName: lsGet(STAMP_NAME_KEY) === "1", stampPlace: (lsGet(STAMP_PLACE_KEY) || lsGet(STAMP_KEY)) === "1" });
     setView("setup");
   };
   const editInfo = () => {
     const s0 = stampOf(cur);
-    setForm({ ...cur, at: toLocalInput(cur.at), stampTime: s0.time, stampPlace: s0.place });
+    setForm({ ...cur, at: toLocalInput(cur.at), stampTime: s0.time, stampName: s0.name, stampPlace: s0.place });
     setView("setup");
   };
   const saveForm = async () => {
     if (!form.name.trim()) return flash("대상물명을 입력하십시오.");
     lsSet(INSPECTOR_KEY, form.inspector.trim());
     lsSet(STAMP_TIME_KEY, form.stampTime ? "1" : "0");
+    lsSet(STAMP_NAME_KEY, form.stampName ? "1" : "0");
     lsSet(STAMP_PLACE_KEY, form.stampPlace ? "1" : "0");
     const at = new Date(form.at).getTime() || Date.now();
     const base = form.id ? await getInsp(form.id) : { id: newId(), items: [] };
-    const next = { ...base, kind: form.kind, name: form.name.trim(), addr: form.addr.trim(), party: form.party.trim(), inspector: form.inspector.trim(), at, stampTime: !!form.stampTime, stampPlace: !!form.stampPlace };
+    const next = { ...base, kind: form.kind, name: form.name.trim(), addr: form.addr.trim(), party: form.party.trim(), inspector: form.inspector.trim(), at, stampTime: !!form.stampTime, stampName: !!form.stampName, stampPlace: !!form.stampPlace };
     delete next.stamp;
     await commit(next);
     setForm(null);
@@ -193,8 +199,9 @@ export default function FieldTab() {
     e.target.value = "";
     if (!fs.length) return;
     const so = stampOf(cur);
-    const stamp = so.time || so.place;
-    setBusy(stamp ? `${so.time && so.place ? "날짜·장소" : so.time ? "날짜·시간" : "장소"} 넣는 중…` : "사진 저장 중…");
+    const stamp = so.time || so.name || so.place;
+    const sopt = { time: so.time, place: so.place, name: so.name ? cur.name : "" };
+    setBusy(stamp ? `${stampLabel(so)} 넣는 중…` : "사진 저장 중…");
     const ids = [];
     try {
       for (const f of fs) {
@@ -202,9 +209,9 @@ export default function FieldTab() {
         let lines = null;
         if (stamp) {
           try {
-            lines = await stampLines(f, fromCamera, Date.now(), so);
+            lines = await stampLines(f, fromCamera, Date.now(), sopt);
           } catch (err) {
-            lines = so.time ? [fmtStamp(Date.now())] : null;
+            lines = [so.time ? fmtStamp(Date.now()) : "", sopt.name].filter(Boolean);
           }
         }
         await putPhoto(id, await shrink(f, 1600, 0.82, lines));
@@ -528,17 +535,25 @@ export default function FieldTab() {
             일시
             <input type="datetime-local" value={form.at} onChange={(e) => setForm({ ...form, at: e.target.value })} />
           </label>
+          <div className="fd-chk-h">사진에 글자 넣기(켠 것만 일시 · 대상물명 · 장소 순으로)</div>
           <label className="fd-chk">
             <input type="checkbox" checked={!!form.stampTime} onChange={(e) => setForm({ ...form, stampTime: e.target.checked })} />
             <span>
-              사진에 실제 날짜·시간 넣기
-              <small>찍은 시각을 사진 오른쪽 아래에 글자로 넣습니다.</small>
+              일시
+              <small>찍은 날짜·시각</small>
+            </span>
+          </label>
+          <label className="fd-chk">
+            <input type="checkbox" checked={!!form.stampName} onChange={(e) => setForm({ ...form, stampName: e.target.checked })} />
+            <span>
+              대상물명
+              <small>위에 적은 대상물명</small>
             </span>
           </label>
           <label className="fd-chk">
             <input type="checkbox" checked={!!form.stampPlace} onChange={(e) => setForm({ ...form, stampPlace: e.target.checked })} />
             <span>
-              사진에 장소 넣기
+              장소
               <small>휴대폰 위치(허용 필요)를 주소로 바꿔 넣습니다(OpenStreetMap). 주소를 못 찾으면 위도·경도로 넣습니다.</small>
             </span>
           </label>
@@ -578,7 +593,7 @@ export default function FieldTab() {
               <button type="button" className="linklike small" onClick={() => albumRef.current && albumRef.current.click()}>
                 앨범에서 고르기
               </button>
-              {(st.time || st.place) && <span className="muted small fd-stamp-on"> · 📍 사진에 {st.time && st.place ? "날짜·시간·장소" : st.time ? "날짜·시간" : "장소"} 넣음</span>}
+              {(st.time || st.name || st.place) && <span className="muted small fd-stamp-on"> · 📍 사진에 {stampLabel(st)} 넣음</span>}
             </div>
             {draft.photos.length > 0 && (
               <div className="fd-ths">

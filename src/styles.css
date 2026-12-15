@@ -2130,6 +2130,10 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .fd-send-h b { font-size: 16px; }
 .fd-send-h span { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fd-msg, .fd-busy { z-index: 1100; }
+/* (v2.75.2) 사진 글자 체크박스 제목 · 버전 옆 배지(누르면 안내 팝업) */
+.fd-chk-h { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+button.ver-tag { border: 0; font-family: inherit; line-height: inherit; cursor: pointer; }
+button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 /* (v2.75.1) 대상물명 「필수」 표시 */
 .fd-req { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 6px; background: #c1121f; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; vertical-align: 1px; }
 

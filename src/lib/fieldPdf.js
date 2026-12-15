@@ -4,6 +4,8 @@
 //  · (v2.73.7) 사진은 칸에 맞춰 전체가 보이게(contain) — 세로 사진 위아래·표시가 잘리지 않음
 //  · (v2.73.8) 사진 칸 높이를 사진 비율대로(여백 없이) — 세로 사진은 최대 높이까지, 넘으면 비율대로 좁혀 가운데
 //  · (v2.73.9) 첫 장에 지적 4건(2×2)이 들어가도록 최대 높이를 PH_MAX(250)에서 시작해 필요하면 PH_MIN까지 줄임 — 다음 쪽은 3줄(6건)
+//  · (v2.75.2) 사진 속 날짜·장소 글자가 PDF에서 깨지던 문제 — html2canvas가 큰 사진(2000px)을 칸 크기로 한 번에 줄이며
+//    글자 획이 계단처럼 깨짐 → 쪽을 그리기 전에 사진을 칸의 실제 픽셀 크기로 고품질로 미리 줄여 넣고, 쪽 해상도를 2배→3배로
 import { kindOf, fmtWhen } from "./fieldText";
 import { getPhoto } from "./fieldStore";
 
@@ -15,6 +17,7 @@ const FOOT = 54;
 const PH_MAX = 250; // 사진 칸 최대 높이(px, 테두리 포함)
 const PH_MIN = 170; // 첫 장 2줄이 안 들어갈 때 줄일 수 있는 한도
 const C = { navy: "#1d3557", ink: "#1f2933", muted: "#6b7785", line: "#d5dbe3", soft: "#f3f5f8", };
+const SCALE = 3; // (v2.75.2) 쪽 그림 배율(A4 794px × 3 = 2382px) — 사진 속 작은 글자도 읽히게
 const FONT = '"Pretendard","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic","맑은 고딕",sans-serif';
 
 const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -34,7 +37,8 @@ const fitBox = (url, bw, dim, max) => {
     h = max;
     w = Math.round((h - 2) * (dim.w / dim.h)) + 2;
   }
-  return `<div style="box-sizing:border-box;width:${w}px;height:${h}px;margin:0 auto;border-radius:4px;overflow:hidden;background:${C.soft} url('${url}') center/contain no-repeat;border:1px solid ${C.line}"></div>`;
+  // (v2.75.2) 배경 그림 대신 <img> — 그리기 전에 칸 크기에 맞춰 미리 줄인 그림으로 바꿔 끼움(data-fit)
+  return `<div style="box-sizing:border-box;width:${w}px;height:${h}px;margin:0 auto;border-radius:4px;overflow:hidden;background:${C.soft};border:1px solid ${C.line}"><img data-fit="${url}" src="${url}" alt="" style="display:block;width:${w - 2}px;height:${h - 2}px;object-fit:contain" /></div>`;
 };
 
 const badge = (n) => `<span style="display:inline-block;min-width:26px;text-align:center;background:${C.navy};color:#fff;font-size:12px;font-weight:700;border-radius:4px;padding:2px 5px;margin-right:8px">${two(n)}</span>`;
@@ -83,6 +87,72 @@ const pageEl = () => {
   d.style.cssText = `position:relative;width:${W}px;height:${H}px;box-sizing:border-box;padding:${PAD_T}px ${PAD_X}px ${FOOT + 10}px;background:#fff;font-family:${FONT};color:${C.ink};overflow:hidden`;
   return d;
 };
+
+/** (v2.75.2) 그림을 정확히 tw×th 픽셀로 고품질 축소(반씩 여러 번 줄여 글자 획이 깨지지 않게) */
+async function resizeTo(img, tw, th) {
+  let src = img;
+  let w = img.naturalWidth || img.width;
+  let h = img.naturalHeight || img.height;
+  while (w / 2 >= tw && h / 2 >= th) {
+    const c = document.createElement("canvas");
+    c.width = Math.round(w / 2);
+    c.height = Math.round(h / 2);
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(src, 0, 0, c.width, c.height);
+    src = c;
+    w = c.width;
+    h = c.height;
+  }
+  const c = document.createElement("canvas");
+  c.width = tw;
+  c.height = th;
+  const g = c.getContext("2d");
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(src, 0, 0, tw, th);
+  return c.toDataURL("image/jpeg", 0.95);
+}
+const loadImg = (src) =>
+  new Promise((ok) => {
+    const i = new Image();
+    i.onload = () => ok(i);
+    i.onerror = () => ok(null);
+    i.src = src;
+  });
+
+/** (v2.75.2) 쪽 안의 사진을 칸의 실제 픽셀 크기(× SCALE)로 미리 줄여 바꿔 끼움 */
+async function fitPhotos(el, cache) {
+  const list = [...el.querySelectorAll("img[data-fit]")];
+  for (const im of list) {
+    const url = im.getAttribute("data-fit");
+    const bw = im.offsetWidth;
+    const bh = im.offsetHeight;
+    if (!bw || !bh) continue;
+    const key = `${url}|${bw}x${bh}`;
+    if (!cache[key]) {
+      const o = await loadImg(url);
+      if (!o) continue;
+      // contain — 칸 안에 사진 비율대로
+      const k = Math.min(bw / o.naturalWidth, bh / o.naturalHeight);
+      const tw = Math.max(1, Math.round(o.naturalWidth * k * SCALE));
+      const th = Math.max(1, Math.round(o.naturalHeight * k * SCALE));
+      try {
+        cache[key] = tw < o.naturalWidth ? await resizeTo(o, tw, th) : url;
+      } catch (e) {
+        cache[key] = url;
+      }
+    }
+    im.src = cache[key];
+    if (!im.complete) {
+      await new Promise((ok) => {
+        im.onload = ok;
+        im.onerror = ok;
+      });
+    }
+  }
+}
 
 /** insp → 지적사항 PDF Blob */
 export async function makeFieldPdf(insp, opt = {}) {
@@ -165,6 +235,7 @@ export async function makeFieldPdf(insp, opt = {}) {
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
     const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
     const imgs = []; // (v2.73.5) 미리보기용 쪽 그림
+    const fitCache = {};
     for (let p = 0; p < pages.length; p++) {
       const el = pageEl();
       const body = pages[p]
@@ -175,10 +246,11 @@ export async function makeFieldPdf(insp, opt = {}) {
         (body || `<div style="padding:40px 0;text-align:center;color:${C.muted};font-size:13px">지적사항 없음</div>`) +
         footer(insp, p + 1, pages.length);
       host.appendChild(el);
-      const canvas = await html2canvas(el, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
+      await fitPhotos(el, fitCache);
+      const canvas = await html2canvas(el, { scale: SCALE, backgroundColor: "#ffffff", useCORS: true, logging: false });
       host.removeChild(el);
       if (p) doc.addPage();
-      const img = canvas.toDataURL("image/jpeg", 0.88);
+      const img = canvas.toDataURL("image/jpeg", 0.9);
       imgs.push(img);
       doc.addImage(img, "JPEG", 0, 0, 210, 297);
     }

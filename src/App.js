@@ -22,7 +22,8 @@ import GovGate from "./components/GovGate";
 import AdminLogin from "./components/AdminLogin";
 import { lineTag } from "./lib/versionTags";
 import { useBackHistory } from "./lib/backNav";
-import UpdateNotice from "./components/UpdateNotice";
+import UpdateNotice, { openNotice } from "./components/UpdateNotice";
+import NOTICE from "./notice.json";
 
 // 첫 화면(신축 건축물)에 필요 없는 탭·창은 열 때 불러옴 — 첫 접속 속도(v2.33.5)
 const InspectTab = lazy(() => import("./components/InspectTab"));
@@ -327,7 +328,12 @@ export default function App() {
               <span className="ver-badge" title={`빌드 ${BUILD.builtAt} KST · 커밋 ${BUILD.commit} · ${BUILD.env}\n판정규칙 ${RULES_REV.date}`}>
                 v{BUILD.version}
               </span>
-              {!IS_PUBLIC && lineTag(BUILD.version) && <span className="ver-tag">{lineTag(BUILD.version)}</span>}
+              {/* (v2.75.2) 배지 문구는 src/notice.json의 badge로 고정(사용자가 바꾸라고 할 때까지 그대로), 누르면 안내 팝업 */}
+              {!IS_PUBLIC && (NOTICE.badge || lineTag(BUILD.version)) && (
+                <button type="button" className="ver-tag" onClick={openNotice} title="업데이트 안내 다시 보기">
+                  {NOTICE.badge || lineTag(BUILD.version)}
+                </button>
+              )}
               {stats && (
                 <span className="usage" title={`접속 기준(같은 탭 새로고침은 1회) · ${stats.date} 한국시간`}>
                   오늘 {stats.today.toLocaleString("ko-KR")} · 누적 {stats.total.toLocaleString("ko-KR")}
