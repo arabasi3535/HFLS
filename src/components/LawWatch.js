@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { later, fetchWithin } from "../lib/later";
 import { LAW_BASE_AT, lawChanges } from "../law/lawBase";
 import { lawUrl } from "../law/lawlinks";
 import { LAW_NOTES, RULE_NOTES } from "../law/lawNotes";
@@ -17,19 +18,25 @@ export function useLawWatch() {
   useEffect(() => {
     if (cache) return undefined;
     let alive = true;
-    fetch("/api/lawwatch")
-      .then((r) => r.json().catch(() => null))
-      .then((j) => {
-        const v = j && j.ok && Array.isArray(j.items) ? j : { ok: false, items: [], upcoming: [] };
-        cache = v;
-        if (alive) setData(v);
-      })
-      .catch(() => {
-        cache = { ok: false, items: [], upcoming: [] };
-        if (alive) setData(cache);
-      });
+    // (v2.74.1) 첫 화면을 먼저 그린 뒤에 조회, 10초 안에 답이 없으면 포기(행정망)
+    const cancel = later(
+      () =>
+        fetchWithin("/api/lawwatch", {}, 10000)
+          .then((r) => r.json().catch(() => null))
+          .then((j) => {
+            const v = j && j.ok && Array.isArray(j.items) ? j : { ok: false, items: [], upcoming: [] };
+            cache = v;
+            if (alive) setData(v);
+          })
+          .catch(() => {
+            cache = { ok: false, items: [], upcoming: [] };
+            if (alive) setData(cache);
+          }),
+      2000
+    );
     return () => {
       alive = false;
+      cancel();
     };
   }, []);
   return data;

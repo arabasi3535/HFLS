@@ -1,5 +1,6 @@
 // 서버(Vercel 함수) 호출 — 저장소 미설정·로컬 실행 시 조용히 실패
 import { IS_PUBLIC } from "./edition";
+import { fetchWithin } from "./later";
 const json = async (r) => {
   let body = null;
   try {
@@ -20,7 +21,7 @@ export async function loadStats() {
     /* 저장 불가 환경 */
   }
   try {
-    const r = await json(await fetch(first ? `/api/stats?ed=${IS_PUBLIC ? "open" : "gov"}` : "/api/stats", { method: first ? "POST" : "GET" }));
+    const r = await json(await fetchWithin(first ? `/api/stats?ed=${IS_PUBLIC ? "open" : "gov"}` : "/api/stats", { method: first ? "POST" : "GET" }, 8000));
     if (!r.ok || !r.body || !r.body.configured) return null;
     return r.body;
   } catch (e) {

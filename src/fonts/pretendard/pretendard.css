@@ -1,0 +1,45 @@
+/*
+ * (v2.74.1) Pretendard 글꼴을 앱 안에 포함 — 행정망에서 외부 서버(jsdelivr)를 기다리지 않도록
+ *  · Pretendard v1.3.9 subset(KS X 1001 한글 2,350자 + 영문·숫자) woff2, 쓰는 굵기(400~900)만
+ *  · font-display: swap — 글꼴을 받는 동안에도 기본 글꼴(맑은 고딕 등)로 바로 글자를 보여 줌
+ *
+ * Copyright (c) 2021 Kil Hyung-jin, with Reserved Font Name Pretendard.
+ * https://github.com/orioncactus/pretendard
+ * This Font Software is licensed under the SIL Open Font License, Version 1.1 (LICENSE.txt).
+ */
+@font-face {
+  font-family: "Pretendard";
+  font-weight: 900;
+  font-display: swap;
+  src: local("Pretendard Black"), url(./Pretendard-Black.subset.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Pretendard";
+  font-weight: 800;
+  font-display: swap;
+  src: local("Pretendard ExtraBold"), url(./Pretendard-ExtraBold.subset.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Pretendard";
+  font-weight: 700;
+  font-display: swap;
+  src: local("Pretendard Bold"), url(./Pretendard-Bold.subset.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Pretendard";
+  font-weight: 600;
+  font-display: swap;
+  src: local("Pretendard SemiBold"), url(./Pretendard-SemiBold.subset.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Pretendard";
+  font-weight: 500;
+  font-display: swap;
+  src: local("Pretendard Medium"), url(./Pretendard-Medium.subset.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Pretendard";
+  font-weight: 400;
+  font-display: swap;
+  src: local("Pretendard Regular"), url(./Pretendard-Regular.subset.woff2) format("woff2");
+}

@@ -15,9 +15,9 @@ export const HIST24_PAGES = {
 
 /** 판정 규칙 개정 이력 표시용 (사이트 머리말·바닥글에 노출) */
 export const RULES_REV = {
-  version: "2.74.0",
+  version: "2.74.1",
   date: "2026-12-15",
-  note: "휴대폰 뒤로가기로 이전 화면·창 닫기(판정 규칙 변경 없음)",
+  note: "행정망에서 빨리 열리게 — 글꼴 앱 안에 포함·보관본 바로 열기(판정 규칙 변경 없음)",
 };
 
 export const D = {

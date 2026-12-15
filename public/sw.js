@@ -4,12 +4,14 @@
  *    → 새 화면을 받으면 열린 창에 「새 버전」 알림(누르면 새로고침)
  *  · 정적 파일(/static): 버전과 상관없이 한 보관함(hfls-static)에 계속 보관 — 예전 화면이 열려도 그 화면의 파일이 남아 있어 멈추지 않음
  *  · 설치 때 그 버전 화면이 처음 쓰는 파일(main.js·main.css)을 미리 받아 둠
+ * (v2.74.1) 행정망에서 「한참 걸려 열림」 대응 — 화면(HTML)은 보관본이 있으면 기다리지 않고 바로 열고,
+ *  새 화면은 뒤에서 받아 보관(다음 방문 반영) · 바뀌었으면 열린 창에 「새 버전」 알림(누르면 새로고침)
+ *  · 보관본이 없을 때(첫 방문)만 네트워크를 기다림
  */
-const VER = "hfls-v2.74.0";
+const VER = "hfls-v2.74.1";
 const PAGE = `${VER}-page`;
 const STATIC = "hfls-static";
 const KEEP = 160; // 정적 보관함 최대 개수(오래된 것부터 지움)
-const WAIT = 3000; // 화면을 기다리는 시간(밀리초)
 
 const assetsOf = (html) => [...new Set([...String(html).matchAll(/(?:src|href)="(\/static\/[^"]+)"/g)].map((m) => m[1]))];
 
@@ -46,10 +48,17 @@ self.addEventListener("activate", (e) => {
   );
 });
 
+let pendingNew = false; // (v2.74.1) 보관본으로 연 뒤 새 화면을 받았는지 — 늦게 뜬 창이 물어보면 알려 줌
+
 async function tell() {
   const list = await self.clients.matchAll({ type: "window" });
   list.forEach((c) => c.postMessage({ type: "hfls-new" }));
 }
+
+// (v2.74.1) 창이 뜨자마자 「새 버전 있나요?」(hfls-hello)를 물으면 답함 — 새 화면을 창보다 먼저 받은 경우에도 알림이 뜨게
+self.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "hfls-hello" && pendingNew && e.source) e.source.postMessage({ type: "hfls-new" });
+});
 
 /** 받은 새 화면을 보관하고, 그 화면이 쓰는 정적 파일도 미리 받아 둠 */
 async function keepPage(res, servedOld) {
@@ -61,7 +70,10 @@ async function keepPage(res, servedOld) {
   await page.put("/index.html", res);
   const st = await caches.open(STATIC);
   await Promise.all(assetsOf(html).map((u) => st.match(u).then((hit) => hit || st.add(u)).catch(() => {})));
-  if (servedOld && oldHtml && oldHtml !== html) await tell();
+  if (servedOld && oldHtml && oldHtml !== html) {
+    pendingNew = true;
+    await tell();
+  }
 }
 
 self.addEventListener("fetch", (e) => {
@@ -84,18 +96,11 @@ self.addEventListener("fetch", (e) => {
           e.waitUntil(keepPage(res.clone(), false).catch(() => {}));
           return res;
         }
-        let servedOld = false;
-        const timer = new Promise((ok) => setTimeout(() => ok("late"), WAIT));
-        const first = await Promise.race([net.catch(() => "fail"), timer]);
-        if (first !== "late" && first !== "fail" && first.status < 500) {
-          e.waitUntil(keepPage(first.clone(), false).catch(() => {}));
-          return first;
-        }
-        servedOld = true;
-        // 늦거나 실패 → 보관본으로 먼저 열고, 늦게라도 오면 보관(다음 방문 반영 + 새 버전 알림)
+        pendingNew = false; // 지금 여는 보관본이 가장 최근에 받은 화면
+        // 보관본으로 바로 열고, 새 화면은 뒤에서 받아 보관(바뀌었으면 「새 버전」 알림)
         e.waitUntil(
           net
-            .then((res) => (res.status < 500 ? keepPage(res, servedOld) : null))
+            .then((res) => (res.status < 500 ? keepPage(res, true) : null))
             .catch(() => {})
         );
         return cached;

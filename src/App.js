@@ -4,6 +4,7 @@ import Wizard, { EMPTY } from "./components/Wizard";
 import Report from "./components/Report";
 import FileBar from "./components/FileBar";
 import { loadStats, adminAuth } from "./lib/remote";
+import { later } from "./lib/later";
 import KeyLawsTab from "./components/KeyLawsTab";
 import LawWatchBar from "./components/LawWatch";
 import PhoneInstall from "./components/PhoneInstall";
@@ -147,11 +148,13 @@ export default function App() {
   // (v2.48.0) 버전 옆 업데이트 메모 칸 삭제 — 변경 내역은 「사용 안내 › 버전 정보」
 
   // 사용 횟수(접속 기준, 같은 탭은 1회) — 저장소 미설정이면 표시하지 않음
+  // (v2.74.1) 첫 화면을 먼저 그린 뒤에 서버 호출(행정망에서 첫 화면이 늦어지지 않게)
   useEffect(() => {
     let alive = true;
-    loadStats().then((s) => alive && setStats(s));
+    const cancel = later(() => loadStats().then((s) => alive && setStats(s)), 1500);
     return () => {
       alive = false;
+      cancel();
     };
   }, []);
 

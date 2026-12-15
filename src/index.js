@@ -1,5 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import "./fonts/pretendard/pretendard.css"; // (v2.74.1) 글꼴을 앱 안에서 — 행정망에서 외부 서버 대기 없음
 import "./styles.css";
 import App from "./App";
 import { installDiag } from "./lib/diag";
@@ -41,6 +42,15 @@ if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator && !wi
     b.onclick = () => window.location.reload();
     document.body.appendChild(b);
   });
+  if (typeof navigator.serviceWorker.startMessages === "function") navigator.serviceWorker.startMessages();
+  // (v2.74.1) 보관본으로 바로 열린 경우 — 새 화면을 이미 받아 두었는지 서비스워커에 물어봄(받았으면 위 알림)
+  if (navigator.serviceWorker.controller) {
+    try {
+      navigator.serviceWorker.controller.postMessage({ type: "hfls-hello" });
+    } catch (err) {
+      /* 무시 */
+    }
+  }
 }
 
 // (v2.69.3) 화면 조각 파일을 못 받아 멈추는 경우(새 배포 직후·끊기는 망) — 한 번만 자동 새로고침
