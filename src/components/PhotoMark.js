@@ -155,7 +155,7 @@ export default function PhotoMark({ src, shapes: initial, onDone, onClose }) {
   const done = () => {
     const c = cv.current;
     paint(shapes, null, -1);
-    c.toBlob((b) => b && onDone(b, shapes), "image/jpeg", 0.86);
+    c.toBlob((b) => b && onDone(b, shapes), "image/jpeg", 0.92); // (v2.75.1) 0.86→0.92 — 사진 속 날짜·장소 글자가 다시 저장하며 뭉개지지 않게
   };
 
   return (

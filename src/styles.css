@@ -2129,13 +2129,9 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .fd-send-h { display: flex; flex-direction: column; gap: 2px; margin-bottom: 2px; }
 .fd-send-h b { font-size: 16px; }
 .fd-send-h span { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fd-send-b { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 11px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.fd-send-b b { font-size: 15px; }
-.fd-send-b span { font-size: 12px; color: var(--muted); }
-.fd-send-b.main { background: #1d3557; border-color: #1d3557; color: #fff; }
-.fd-send-b.main span { color: #dbe4f0; }
-.fd-send-tip { margin: 0; }
 .fd-msg, .fd-busy { z-index: 1100; }
+/* (v2.75.1) 대상물명 「필수」 표시 */
+.fd-req { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 6px; background: #c1121f; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; vertical-align: 1px; }
 
 /* (v2.75.0) 큰 업데이트 안내 팝업 */
 .un { max-height: calc(100vh - 28px); overflow: auto; }

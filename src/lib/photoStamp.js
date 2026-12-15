@@ -182,45 +182,74 @@ export async function herePlace(timeout = 7000) {
 /**
  * 사진 한 장에 넣을 글자 줄 → ["2026. 12. 15.(화) 19:20", "경상북도 안동시 …"]
  *  · fromCamera: 📷 단추로 방금 찍은 사진
+ *  · opt.time / opt.place: (v2.75.1) 날짜·시간과 장소를 따로 켜고 끔(둘 다 기본 켬)
  */
-export async function stampLines(file, fromCamera, now = Date.now()) {
+export async function stampLines(file, fromCamera, now = Date.now(), opt = {}) {
+  const wantTime = opt.time !== false;
+  const wantPlace = opt.place !== false;
+  if (!wantTime && !wantPlace) return [];
   const meta = await photoMeta(file);
   const fileT = file && file.lastModified;
   let time = meta.time || (fileT && Math.abs(now - fileT) < 365 * 86400000 ? fileT : now);
   if (fromCamera && !meta.time) time = fileT && Math.abs(now - fileT) < 600000 ? fileT : now;
   let place = "";
-  if (meta.gps) place = await placeOf(meta.gps);
-  else if (fromCamera || Math.abs(now - time) < 30 * 60000) place = await herePlace();
-  return place ? [fmtStamp(time), place] : [fmtStamp(time)];
+  if (wantPlace) {
+    if (meta.gps) place = await placeOf(meta.gps);
+    else if (fromCamera || Math.abs(now - time) < 30 * 60000) place = await herePlace();
+  }
+  return [wantTime ? fmtStamp(time) : "", place].filter(Boolean);
 }
 
-/** 캔버스 오른쪽 아래에 글자 줄(반투명 검은 바탕 + 흰 글자) */
+export const STAMP_FONT = `Pretendard, "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif`;
+
+/** 글자 한 줄이 너비를 넘으면 글자 단위로 끊어 줄바꿈(최대 2줄, 그래도 넘으면 끝을 줄임) */
+function wrap(ctx, s, maxW) {
+  const t = String(s);
+  if (ctx.measureText(t).width <= maxW) return [t];
+  let cut = t.length;
+  while (cut > 1 && ctx.measureText(t.slice(0, cut)).width > maxW) cut--;
+  const sp = t.lastIndexOf(" ", cut);
+  if (sp > cut * 0.5) cut = sp;
+  let rest = t.slice(cut).trim();
+  if (ctx.measureText(rest).width > maxW) {
+    while (rest.length > 1 && ctx.measureText(rest + "…").width > maxW) rest = rest.slice(0, -1);
+    rest += "…";
+  }
+  return [t.slice(0, cut).trim(), rest];
+}
+
+/**
+ * 캔버스 오른쪽 아래에 글자 줄(짙은 반투명 바탕 + 굵은 흰 글자 + 얇은 검은 테두리)
+ *  · (v2.75.1) 글자 크기를 사진 짧은 변의 4.6%로 키움 — PDF 칸(사진이 약 1/3로 줄어듦)에서도 읽히게
+ */
 export function drawStamp(ctx, w, h, lines) {
   if (!lines || !lines.length) return;
-  const fs = Math.max(14, Math.round(Math.min(w, h) * 0.034));
-  const pad = Math.round(fs * 0.5);
-  const gap = Math.round(fs * 0.3);
-  const margin = Math.round(fs * 0.6);
+  const fs = Math.max(18, Math.round(Math.min(w, h) * 0.046));
+  const pad = Math.round(fs * 0.45);
+  const gap = Math.round(fs * 0.25);
+  const margin = Math.round(fs * 0.5);
   ctx.save();
-  ctx.font = `600 ${fs}px Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif`;
+  ctx.font = `700 ${fs}px ${STAMP_FONT}`;
   ctx.textBaseline = "top";
   const maxW = w - margin * 2 - pad * 2;
-  // 너무 긴 줄(주소)은 끝을 줄임
-  const fit = lines.map((s) => {
-    let t = String(s);
-    if (ctx.measureText(t).width <= maxW) return t;
-    while (t.length > 1 && ctx.measureText(t + "…").width > maxW) t = t.slice(0, -1);
-    return t + "…";
-  });
+  const fit = [];
+  lines.forEach((s) => fit.push(...wrap(ctx, s, maxW)));
   const tw = Math.max(...fit.map((s) => ctx.measureText(s).width));
-  const bw = tw + pad * 2;
-  const bh = fit.length * fs + (fit.length - 1) * gap + pad * 2;
-  const x = w - margin - bw;
-  const y = h - margin - bh;
-  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  const bw = Math.ceil(tw + pad * 2);
+  const bh = Math.ceil(fit.length * fs + (fit.length - 1) * gap + pad * 2);
+  const x = Math.round(w - margin - bw);
+  const y = Math.round(h - margin - bh);
+  ctx.fillStyle = "rgba(0,0,0,0.62)";
   ctx.fillRect(x, y, bw, bh);
-  ctx.fillStyle = "#fff";
   ctx.textAlign = "right";
-  fit.forEach((s, i) => ctx.fillText(s, x + bw - pad, y + pad + i * (fs + gap)));
+  ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(2, Math.round(fs * 0.1));
+  ctx.strokeStyle = "rgba(0,0,0,0.85)";
+  ctx.fillStyle = "#fff";
+  fit.forEach((s, i) => {
+    const ty = y + pad + i * (fs + gap);
+    if (ctx.strokeText) ctx.strokeText(s, x + bw - pad, ty);
+    ctx.fillText(s, x + bw - pad, ty);
+  });
   ctx.restore();
 }

@@ -1,8 +1,8 @@
 // (v2.73.0) 현장 검사 — 휴대폰(이 브라우저) 안에만 저장(IndexedDB). 서버로 보내지 않음.
 //  · insp: { id, kind, name, addr, party, inspector, at, items:[{ id, loc, text, photos:[pid] }], updated }
 //  · photo: { id, blob, orig?, shapes? } — (v2.73.2) 표시한 사진은 blob=표시 넣은 사진, orig=원본, shapes=표시(다시 고칠 때)
-//  · (v2.75.0) insp.stamp=true면 사진에 날짜·시간·장소 글자를 넣어 저장(원본 자체에 들어감 — 표시를 고쳐도 그대로)
-import { drawStamp } from "./photoStamp";
+//  · (v2.75.0) 사진에 날짜·시간·장소 글자를 넣어 저장(원본 자체에 들어감 — 표시를 고쳐도 그대로). (v2.75.1) insp.stampTime·stampPlace로 따로
+import { drawStamp, STAMP_FONT } from "./photoStamp";
 const DB = "hfls-field";
 const VER = 1;
 
@@ -63,16 +63,29 @@ export async function getPhoto(id) {
   return r ? r.blob : null;
 }
 
-/** 사진 줄이기 — 긴 변 1600px JPEG(보관·PDF용) · (v2.75.0) lines가 있으면 오른쪽 아래에 글자(날짜·장소) */
+/** 사진 줄이기 — 긴 변 1600px JPEG(보관·PDF용) · (v2.75.0) lines가 있으면 오른쪽 아래에 글자(날짜·장소)
+ *  (v2.75.1) 글자를 넣은 사진은 2000px·품질 0.92로(글자 테두리가 뭉개지지 않게), 줄일 때 고품질 보간 */
 export async function shrink(file, max = 1600, q = 0.82, lines = null) {
+  const stamp = !!(lines && lines.length);
+  if (stamp) {
+    max = Math.max(max, 2000);
+    q = Math.max(q, 0.92);
+    try {
+      if (document.fonts && document.fonts.load) await document.fonts.load(`700 40px ${STAMP_FONT}`);
+    } catch (e) {
+      /* 글꼴 못 불러오면 기본 글꼴 */
+    }
+  }
   const bmp = await createImageBitmap(file);
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement("canvas");
   c.width = Math.round(bmp.width * k);
   c.height = Math.round(bmp.height * k);
   const g = c.getContext("2d");
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = "high";
   g.drawImage(bmp, 0, 0, c.width, c.height);
-  if (lines && lines.length) drawStamp(g, c.width, c.height, lines);
+  if (stamp) drawStamp(g, c.width, c.height, lines);
   return new Promise((ok) => c.toBlob((b) => ok(b || file), "image/jpeg", q));
 }
 

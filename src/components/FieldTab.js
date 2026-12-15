@@ -5,18 +5,26 @@
 //  · 말하기: 브라우저 음성 인식(안드로이드 크롬 등). 안 되면 키보드 마이크로 입력
 //  (v2.75.0) 📷로 찍으면 바로 사진 표시 창 · 점검 정보의 「사진에 실제 날짜·시간과 장소 넣기」(src/lib/photoStamp.js)
 //            · PDF 「보내기」(공유창·안드로이드 앱 공유·저장·메일·문자·내용 복사, src/lib/sendPdf.js)
+//  (v2.75.1) 날짜·시간 / 장소 체크박스 따로 · 점검 정보 예시 글자 삭제(대상물명 「필수」) · 미리보기 → PDF 저장 → 공유하기(누르면 바로 공유창)
 import { useEffect, useRef, useState } from "react";
 import { KINDS, kindOf, splitLoc, fileName, backupName, fmtWhen } from "../lib/fieldText";
 import { listInsp, getInsp, saveInsp, deleteInsp, putPhoto, delPhotos, getPhoto, getPhotoRec, shrink, newId, exportAll, importAll } from "../lib/fieldStore";
 import PhotoMark from "./PhotoMark";
 import { useBack } from "../lib/backNav";
 import { stampLines, fmtStamp, herePlace } from "../lib/photoStamp";
-import { summaryText, mailtoUrl, smsUrl, isMobile, toFile, canShareFile, canShareNative, sharePdf } from "../lib/sendPdf";
-import { copyText } from "../lib/share";
+import { sharePdf } from "../lib/sendPdf";
 
 const SR = typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
 const INSPECTOR_KEY = "hfls:field:inspector";
-const STAMP_KEY = "hfls:field:stamp"; // (v2.75.0) 새 검사의 「날짜·시간과 장소 넣기」 처음 값(지난번 선택)
+// 새 검사의 「날짜·시간 넣기」·「장소 넣기」 처음 값(지난번 선택) — (v2.75.1) 둘로 나눔, v2.75.0의 하나짜리 값은 둘 다에 씀
+const STAMP_KEY = "hfls:field:stamp";
+const STAMP_TIME_KEY = "hfls:field:stampTime";
+const STAMP_PLACE_KEY = "hfls:field:stampPlace";
+/** 검사의 사진 글자 설정 → { time, place } (v2.75.0 기록은 stamp 하나) */
+export const stampOf = (i) => ({
+  time: !!(i && (i.stampTime !== undefined ? i.stampTime : i.stamp)),
+  place: !!(i && (i.stampPlace !== undefined ? i.stampPlace : i.stamp)),
+});
 const lsGet = (k) => {
   try {
     return localStorage.getItem(k) || "";
@@ -81,7 +89,7 @@ export default function FieldTab() {
   const [mark, setMark] = useState(null); // { pid, src, shapes }
   const [armed, setArmed] = useState(""); // (v2.73.5) 삭제 두 번 누르기(확인 창 대신)
   const [preview, setPreview] = useState(null); // { blob, name, pages }
-  const [send, setSend] = useState(null); // (v2.75.0) 보내기 창 { blob, name }
+  const [ready, setReady] = useState(null); // (v2.75.1) 공유창을 바로 못 열었을 때 「눌러서 공유」 { blob, name }
   const [rev, setRev] = useState(0); // 표시 후 썸네일 다시 읽기
   const camRef = useRef(null);
   const albumRef = useRef(null);
@@ -104,9 +112,10 @@ export default function FieldTab() {
     }
   });
   useBack(!!preview, () => setPreview(null));
-  useBack(!!send, () => setSend(null));
-  // (v2.75.0) 날짜·장소 넣기를 켠 검사 — 기록 화면에 들어오면 위치를 미리 물어 둠(허용 창을 먼저 띄우고, 사진 저장 때 빨리)
-  const stampOn = !!(cur && cur.stamp);
+  useBack(!!ready, () => setReady(null));
+  // (v2.75.0) 장소 넣기를 켠 검사 — 기록 화면에 들어오면 위치를 미리 물어 둠(허용 창을 먼저 띄우고, 사진 저장 때 빨리)
+  const st = stampOf(cur);
+  const stampOn = st.place;
   useEffect(() => {
     if (view === "record" && stampOn) herePlace().catch(() => {});
   }, [view, stampOn]);
@@ -133,20 +142,23 @@ export default function FieldTab() {
 
   // ---------- 점검 정보 ----------
   const startNew = () => {
-    setForm({ id: "", kind: "comp", name: "", addr: "", party: "", inspector: lsGet(INSPECTOR_KEY), at: toLocalInput(Date.now()), stamp: lsGet(STAMP_KEY) === "1" });
+    setForm({ id: "", kind: "comp", name: "", addr: "", party: "", inspector: lsGet(INSPECTOR_KEY), at: toLocalInput(Date.now()), stampTime: (lsGet(STAMP_TIME_KEY) || lsGet(STAMP_KEY)) === "1", stampPlace: (lsGet(STAMP_PLACE_KEY) || lsGet(STAMP_KEY)) === "1" });
     setView("setup");
   };
   const editInfo = () => {
-    setForm({ ...cur, at: toLocalInput(cur.at), stamp: !!cur.stamp });
+    const s0 = stampOf(cur);
+    setForm({ ...cur, at: toLocalInput(cur.at), stampTime: s0.time, stampPlace: s0.place });
     setView("setup");
   };
   const saveForm = async () => {
     if (!form.name.trim()) return flash("대상물명을 입력하십시오.");
     lsSet(INSPECTOR_KEY, form.inspector.trim());
-    lsSet(STAMP_KEY, form.stamp ? "1" : "0");
+    lsSet(STAMP_TIME_KEY, form.stampTime ? "1" : "0");
+    lsSet(STAMP_PLACE_KEY, form.stampPlace ? "1" : "0");
     const at = new Date(form.at).getTime() || Date.now();
     const base = form.id ? await getInsp(form.id) : { id: newId(), items: [] };
-    const next = { ...base, kind: form.kind, name: form.name.trim(), addr: form.addr.trim(), party: form.party.trim(), inspector: form.inspector.trim(), at, stamp: !!form.stamp };
+    const next = { ...base, kind: form.kind, name: form.name.trim(), addr: form.addr.trim(), party: form.party.trim(), inspector: form.inspector.trim(), at, stampTime: !!form.stampTime, stampPlace: !!form.stampPlace };
+    delete next.stamp;
     await commit(next);
     setForm(null);
     setView("record");
@@ -180,8 +192,9 @@ export default function FieldTab() {
     const fs = [...(e.target.files || [])];
     e.target.value = "";
     if (!fs.length) return;
-    const stamp = !!(cur && cur.stamp);
-    setBusy(stamp ? "날짜·장소 넣는 중…" : "사진 저장 중…");
+    const so = stampOf(cur);
+    const stamp = so.time || so.place;
+    setBusy(stamp ? `${so.time && so.place ? "날짜·장소" : so.time ? "날짜·시간" : "장소"} 넣는 중…` : "사진 저장 중…");
     const ids = [];
     try {
       for (const f of fs) {
@@ -189,9 +202,9 @@ export default function FieldTab() {
         let lines = null;
         if (stamp) {
           try {
-            lines = await stampLines(f, fromCamera);
+            lines = await stampLines(f, fromCamera, Date.now(), so);
           } catch (err) {
-            lines = [fmtStamp(Date.now())];
+            lines = so.time ? [fmtStamp(Date.now())] : null;
           }
         }
         await putPhoto(id, await shrink(f, 1600, 0.82, lines));
@@ -305,36 +318,31 @@ export default function FieldTab() {
     setBusy("");
   };
 
-  // (v2.75.0) 보내기 — PDF를 먼저 만들어 두고 창을 엶(공유창은 단추를 누른 바로 그때 열어야 해서)
-  const openSend = async (made) => {
-    if (made) return setSend({ blob: made.blob, name: made.name });
+  // (v2.75.1) 공유하기 — 누르면 바로 기기 공유창(카카오톡·문자·메일·드라이브 등)
+  //  · PDF를 만드는 동안 시간이 걸려 공유창이 막히면(브라우저 규칙) 「눌러서 공유」 한 번 더
+  //  · 공유창이 없는 브라우저(PC 등)는 PDF 저장으로
+  const shareNow = async (blob, name) => {
+    const r = await sharePdf(blob, name, `${kindOf(cur.kind).title} — ${cur.name}`);
+    if (r === "blocked") return setReady({ blob, name });
+    setReady(null);
+    if (r === "none" || r === "fail") {
+      download(blob, name);
+      flash(r === "none" ? "이 브라우저는 공유를 지원하지 않아 PDF로 저장했습니다." : "공유하지 못해 PDF로 저장했습니다.");
+    }
+  };
+  const doShare = async (made) => {
+    if (made) return shareNow(made.blob, made.name);
     setBusy("PDF 만드는 중…");
+    let blob = null;
     try {
       const { makeFieldPdf } = await import("../lib/fieldPdf");
-      setSend({ blob: await makeFieldPdf(cur), name: fileName(cur, "지적사항", cur.at) });
+      blob = await makeFieldPdf(cur);
     } catch (e) {
       flash("PDF를 만들지 못했습니다.");
     }
     setBusy("");
+    if (blob) shareNow(blob, fileName(cur, "지적사항", cur.at));
   };
-  const sendTitle = () => `${kindOf(cur.kind).title} — ${cur.name}`;
-  const doShare = async () => {
-    const r = await sharePdf(send.blob, send.name, sendTitle());
-    if (r === "shared") flash("공유했습니다.");
-    else if (r === "fail" || r === "none") flash("공유창을 열지 못했습니다. PDF 저장 후 첨부하십시오.");
-  };
-  const doMail = () => {
-    download(send.blob, send.name);
-    const body = `${summaryText(cur)}\n\n※ 지적사항 PDF(${send.name})를 첨부합니다.`;
-    setTimeout(() => {
-      window.location.href = mailtoUrl(sendTitle(), body);
-    }, 500);
-    flash("PDF를 저장했습니다. 메일에 첨부하십시오.");
-  };
-  const doSms = () => {
-    window.location.href = smsUrl(summaryText(cur));
-  };
-  const doCopy = async () => flash((await copyText(summaryText(cur))) ? "지적 내용을 복사했습니다." : "복사하지 못했습니다.");
 
   // ---------- 백업 ----------
   const doBackup = async () => {
@@ -416,11 +424,11 @@ export default function FieldTab() {
               ))}
             </div>
             <div className="fd-acts">
-              <button type="button" className="btn on" onClick={() => openSend(preview)}>
-                보내기
-              </button>
               <button type="button" className="btn" onClick={() => download(preview.blob, preview.name)}>
                 PDF 저장
+              </button>
+              <button type="button" className="btn on" onClick={() => doShare(preview)}>
+                공유하기
               </button>
               <button type="button" className="btn" onClick={() => setPreview(null)}>
                 닫기
@@ -429,47 +437,18 @@ export default function FieldTab() {
           </div>
         </div>
       )}
-      {send && cur && (
-        <div className="qs-bg fd-send-bg" onClick={() => setSend(null)}>
-          <div className="qs fd-send" role="dialog" aria-modal="true" aria-label="지적사항 PDF 보내기" onClick={(e) => e.stopPropagation()}>
+      {ready && (
+        <div className="qs-bg fd-send-bg" onClick={() => setReady(null)}>
+          <div className="qs fd-send" role="dialog" aria-modal="true" aria-label="지적사항 PDF 공유" onClick={(e) => e.stopPropagation()}>
             <div className="fd-send-h">
-              <b>지적사항 PDF 보내기</b>
-              <span>{send.name}</span>
+              <b>PDF가 준비되었습니다</b>
+              <span>{ready.name}</span>
             </div>
-            {(() => {
-              const can = canShareFile(toFile(send.blob, send.name)) || canShareNative();
-              return (
-                <>
-                  {can && (
-                    <button type="button" className="fd-send-b main" onClick={doShare}>
-                      <b>📤 공유하기</b>
-                      <span>카카오톡·문자·메일·드라이브 등 휴대폰 공유창</span>
-                    </button>
-                  )}
-                  <button type="button" className="fd-send-b" onClick={() => download(send.blob, send.name)}>
-                    <b>💾 PDF 저장</b>
-                    <span>이 기기에 파일로 저장</span>
-                  </button>
-                  <button type="button" className="fd-send-b" onClick={doMail}>
-                    <b>✉️ 메일로 보내기</b>
-                    <span>PDF를 저장하고 메일 앱을 엶 — 저장된 PDF를 첨부</span>
-                  </button>
-                  {isMobile() && (
-                    <button type="button" className="fd-send-b" onClick={doSms}>
-                      <b>💬 문자로 내용 보내기</b>
-                      <span>지적 목록 글자만(사진·PDF는 빠짐)</span>
-                    </button>
-                  )}
-                  <button type="button" className="fd-send-b" onClick={doCopy}>
-                    <b>📋 내용 복사</b>
-                    <span>지적 목록 글자 — 카카오톡 PC·메신저에 붙여 넣기</span>
-                  </button>
-                  {!can && <p className="muted small fd-send-tip">이 브라우저는 파일 공유창을 열 수 없습니다. PDF를 저장한 뒤 카카오톡·메일에 첨부하십시오.</p>}
-                </>
-              );
-            })()}
             <div className="fd-acts">
-              <button type="button" className="btn" onClick={() => setSend(null)}>
+              <button type="button" className="btn on" onClick={() => shareNow(ready.blob, ready.name)} autoFocus>
+                공유하기
+              </button>
+              <button type="button" className="btn" onClick={() => setReady(null)}>
                 닫기
               </button>
             </div>
@@ -528,30 +507,39 @@ export default function FieldTab() {
             ))}
           </div>
           <label>
-            대상물명
-            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="○○근린생활시설" autoFocus />
+            <span>
+              대상물명 <span className="fd-req">필수</span>
+            </span>
+            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-required="true" autoFocus />
           </label>
           <label>
             소재지
-            <input value={form.addr} onChange={(e) => setForm({ ...form, addr: e.target.value })} placeholder="안동시 ○○로 12" />
+            <input value={form.addr} onChange={(e) => setForm({ ...form, addr: e.target.value })} />
           </label>
           <label>
             관계자
-            <input value={form.party} onChange={(e) => setForm({ ...form, party: e.target.value })} placeholder="△△소방(시공) 홍길동" />
+            <input value={form.party} onChange={(e) => setForm({ ...form, party: e.target.value })} />
           </label>
           <label>
             점검자
-            <input value={form.inspector} onChange={(e) => setForm({ ...form, inspector: e.target.value })} placeholder="○○소방서 예방안전과" />
+            <input value={form.inspector} onChange={(e) => setForm({ ...form, inspector: e.target.value })} />
           </label>
           <label>
             일시
             <input type="datetime-local" value={form.at} onChange={(e) => setForm({ ...form, at: e.target.value })} />
           </label>
           <label className="fd-chk">
-            <input type="checkbox" checked={!!form.stamp} onChange={(e) => setForm({ ...form, stamp: e.target.checked })} />
+            <input type="checkbox" checked={!!form.stampTime} onChange={(e) => setForm({ ...form, stampTime: e.target.checked })} />
             <span>
-              사진에 실제 날짜·시간과 장소 넣기
-              <small>찍은 시각과 휴대폰 위치(허용 필요)를 사진 오른쪽 아래에 글자로 넣습니다. 주소는 OpenStreetMap으로 찾고, 안 되면 위도·경도로 넣습니다.</small>
+              사진에 실제 날짜·시간 넣기
+              <small>찍은 시각을 사진 오른쪽 아래에 글자로 넣습니다.</small>
+            </span>
+          </label>
+          <label className="fd-chk">
+            <input type="checkbox" checked={!!form.stampPlace} onChange={(e) => setForm({ ...form, stampPlace: e.target.checked })} />
+            <span>
+              사진에 장소 넣기
+              <small>휴대폰 위치(허용 필요)를 주소로 바꿔 넣습니다(OpenStreetMap). 주소를 못 찾으면 위도·경도로 넣습니다.</small>
             </span>
           </label>
           <div className="fd-acts">
@@ -590,7 +578,7 @@ export default function FieldTab() {
               <button type="button" className="linklike small" onClick={() => albumRef.current && albumRef.current.click()}>
                 앨범에서 고르기
               </button>
-              {cur.stamp && <span className="muted small fd-stamp-on"> · 📍 사진에 날짜·시간·장소 넣음</span>}
+              {(st.time || st.place) && <span className="muted small fd-stamp-on"> · 📍 사진에 {st.time && st.place ? "날짜·시간·장소" : st.time ? "날짜·시간" : "장소"} 넣음</span>}
             </div>
             {draft.photos.length > 0 && (
               <div className="fd-ths">
@@ -639,11 +627,11 @@ export default function FieldTab() {
                 <button type="button" className="btn on" onClick={() => pdf(true)}>
                   미리보기
                 </button>
-                <button type="button" className="btn on" onClick={() => openSend()}>
-                  보내기
-                </button>
                 <button type="button" className="btn" onClick={() => pdf(false)}>
                   PDF 저장
+                </button>
+                <button type="button" className="btn on" onClick={() => doShare()}>
+                  공유하기
                 </button>
               </div>
             </div>

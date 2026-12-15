@@ -84,6 +84,17 @@ describe("사진 날짜·장소 글자(v2.75.0)", () => {
     expect(l2[1]).toBe("경상북도 안동시 경동로 1");
     global.fetch = f;
   });
+  test("(v2.75.1) 날짜·시간만 / 장소만 / 둘 다 끔", async () => {
+    const f = global.fetch;
+    global.fetch = jest.fn(async () => ({ ok: false }));
+    const t = await stampLines(fileOf(jpegWithExif()), false, Date.now(), { time: true, place: false });
+    expect(t).toEqual(["2026. 12. 15.(화) 14:05"]);
+    const p = await stampLines(fileOf(jpegWithExif()), false, Date.now(), { time: false, place: true });
+    expect(p).toHaveLength(1);
+    expect(p[0]).toMatch(/^위도 36\.568\d\d, 경도 128\.729\d\d$/);
+    expect(await stampLines(fileOf(jpegWithExif()), false, Date.now(), { time: false, place: false })).toEqual([]);
+    global.fetch = f;
+  });
   test("글자는 오른쪽 아래 반투명 바탕 위에", () => {
     const calls = [];
     const ctx = { save() {}, restore() {}, measureText: (s) => ({ width: s.length * 10 }), fillRect: (...a) => calls.push(["rect", ...a]), fillText: (...a) => calls.push(["text", ...a]) };
