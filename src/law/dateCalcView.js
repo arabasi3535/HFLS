@@ -413,13 +413,14 @@ export const TASKS = [
     name: "선임·재선임",
     ask: "기준일",
     who: ["소방안전관리자", "소방안전관리보조자"],
+    next: "HW-071",
     cases: [
-      { id: "HW-058", who: "소방안전관리자", label: "사용승인일", sub: "신축 등" },
+      { id: "HW-058", who: "소방안전관리자", label: "사용승인일", sub: "신축" },
       { id: "HW-059", who: "소방안전관리자", label: "사용승인일", sub: "증축·용도변경" },
       { id: "HW-060", who: "소방안전관리자", label: "권리 취득일", sub: "양수·경매 등" },
-      { id: "HW-062", who: "소방안전관리자", label: "해임·퇴직일", sub: "재선임" },
-      { id: "HW-067", who: "소방안전관리보조자", label: "사용승인일", sub: "신축 등" },
-      { id: "HW-069", who: "소방안전관리보조자", label: "해임·퇴직일", sub: "재선임" },
+      { id: "HW-062", who: "소방안전관리자", label: "근무 종료일", sub: "해임·퇴직 → 재선임" },
+      { id: "HW-067", who: "소방안전관리보조자", label: "사용승인일", sub: "신축" },
+      { id: "HW-069", who: "소방안전관리보조자", label: "근무 종료일", sub: "해임·퇴직 → 재선임" },
     ],
   },
   {
@@ -473,7 +474,7 @@ export const TASKS = [
     name: "위험물안전관리자",
     ask: "기준일",
     cases: [
-      { id: "WH-36", label: "해임·퇴직일", sub: "재선임" },
+      { id: "WH-36", label: "근무 종료일", sub: "해임·퇴직 → 재선임", next: "WH-37" },
       { id: "WH-37", label: "선임일", sub: "선임신고" },
     ],
   },
@@ -492,6 +493,7 @@ export const TASKS = [
     key: "ks-reg",
     topic: "공사업·관리업",
     name: "공사업 신고",
+    title: "공사업 변경·휴폐업·지위승계 신고",
     ask: "구분",
     cases: [
       { id: "KS-07", label: "등록사항 변경" },
@@ -515,6 +517,7 @@ export const TASKS = [
     key: "sb-reg",
     topic: "공사업·관리업",
     name: "관리업 신고",
+    title: "관리업 변경·지위승계 신고",
     ask: "구분",
     cases: [
       { id: "SB-074", label: "등록사항 변경" },
@@ -600,3 +603,51 @@ export const DELAY_RULES = [
   ["구간 경계", "미만·이상·초과·이내는 과태료 별표 문언대로"],
   ["위험물", "별표9 자체 기준 — 기한 다음 날 기산 30일 이내·31일 이후"],
 ];
+
+// ============================================================
+// (v2.83.0) 같은 기간·같은 제재는 하나로 묶음 — 기준일 카드를 다시 고르지 않게
+//  · 묶는 조건: 계산 방식·기간·단위가 같고 제재(과태료 행 또는 벌금 문구)도 같을 때
+//  · 제재가 다르면(예: 정기점검 결과 제출 ↔ 지위승계 신고) 따로 둠 — 결과 아래 과태료가 달라지므로
+// ============================================================
+export function groupCases(cases, sanctionKey) {
+  const groups = [];
+  const at = new Map();
+  for (const c of cases) {
+    const i = c.item;
+    const k = [i.code, i.amount, i.unit, sanctionKey(i)].join("|");
+    if (!at.has(k)) {
+      at.set(k, groups.length);
+      groups.push({ key: k, cases: [] });
+    }
+    groups[at.get(k)].cases.push(c);
+  }
+  return groups.map((g) => ({ ...g, id: g.cases.map((c) => c.id).join("+"), item: g.cases[0].item, next: g.cases.map((c) => c.next).find(Boolean) || null }));
+}
+
+/** 묶음의 기준일 안내 — 「사용승인일(신축·증축·용도변경) · 권리 취득일(양수·경매 등) · 근무 종료일(해임·퇴직 → 재선임)」 */
+export function hintText(cases) {
+  const by = new Map();
+  for (const c of cases) {
+    if (!by.has(c.label)) by.set(c.label, []);
+    if (c.sub) by.get(c.label).push(c.sub);
+  }
+  return [...by].map(([l, subs]) => (subs.length ? `${l}(${subs.join("·")})` : l)).join(" · ");
+}
+
+/** 묶음 이름 — 업무 전체가 한 묶음이면 업무 이름, 아니면 고른 구분 이름을 이음 */
+export function groupTitle(task, group, who, groupsCount) {
+  if (group.cases.length === 1) return group.item.dispName;
+  if (groupsCount === 1) return task.title || `${who || task.topic} ${task.name}`;
+  return group.cases.map(caseName).join(" · ");
+}
+
+/** 구분 이름 — 「이행계획 완료(수리·정비)」 */
+export const caseName = (c) => (c.sub ? `${c.label}(${c.sub})` : c.label);
+
+/** 묶음 기준일 안내 한 줄 — 기준일로 고르던 업무는 기준일 이름, 구분으로 고르던 업무는 「구분: 기준일」 */
+export function groupHint(task, group) {
+  const body = task.ask === "기준일" ? hintText(group.cases) : group.cases.map((c) => `${caseName(c)}: ${c.item.baseLabel}`).join(" · ");
+  return `기준일 — ${body}`;
+}
+
+export const DELAY_TOPIC = "과태료 지연기간";

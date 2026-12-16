@@ -86,8 +86,22 @@ describe("경계", () => {
     expect(calcByCode("MW_D", { base: "2026-10-02", amount: 2, unit: "D" }, cal).deadline).toBe("2026-10-06");
   });
   test("공휴일 자료 없는 연도 → 경고", () => {
+    const r = calcByCode("MB", { base: "2036-03-03", amount: 10, unit: "D" }, cal);
+    expect(r.warnings.some((w) => w.includes("2036년 공휴일 자료가 없어"))).toBe(true);
+  });
+  test("(v2.83.0) 공휴일 2026~2035년 — 2028년부터는 규칙 산정 예정일", () => {
+    expect(HOL.coveredYears).toEqual([2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035]);
+    expect(HOL.confirmedYears).toEqual([2026, 2027]);
+    expect(HOL.days.filter((d) => d.date >= "2028").every((d) => d.status === "예정")).toBe(true);
+    expect(HOL.days.filter((d) => d.date < "2028").every((d) => d.status === "확정")).toBe(true);
+    const name = (s) => (cal.holiday(toD(s)) || {}).name;
+    expect(name("2028-01-27")).toBe("설날");
+    expect(name("2028-10-03")).toBe("개천절·추석");
+    expect(name("2028-10-05")).toBe("대체공휴일(추석)");
+    expect(name("2030-06-12")).toBe("전국동시지방선거"); // 6.5.은 다음 날이 현충일 → 다음 주 수요일(공직선거법 §34②)
+    expect(name("2035-09-16")).toBe("추석");
     const r = calcByCode("MB", { base: "2028-03-02", amount: 10, unit: "D" }, cal);
-    expect(r.warnings.some((w) => w.includes("2028년 공휴일 자료가 없어"))).toBe(true);
+    expect(r.warnings.some((w) => w.includes("공휴일 자료가 없어"))).toBe(false);
   });
   test("근무시간 밖 접수(18:30) → 다음 근무일 09시부터", () => {
     const r = calcByCode("MW_H", { base: "2026-12-15", time: "18:30", amount: 1, unit: "D" }, cal);

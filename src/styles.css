@@ -2234,6 +2234,14 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 .dcx-sw.late { background: var(--dc-late); border-color: var(--req); }
 .dcx-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 12.5px; color: var(--muted); }
 .dcx-pick > b { color: var(--ink); }
+/* (v2.83.0) 선임일·신고 기한·예정 공휴일 */
+.dcx-cell.sel { box-shadow: inset 0 0 0 2px var(--navy); border-radius: 9px; }
+.dcx-cell.sel b, .dcx-cell.sel small { color: var(--navy) !important; font-weight: 800; }
+.dcx-cell.dl2 { background: #0f7a5c; border-radius: 9px; box-shadow: 0 2px 6px rgba(15, 122, 92, 0.35); }
+.dcx-cell.dl2 b, .dcx-cell.dl2 small { color: #fff !important; font-weight: 800; }
+.dcx-cell.plan small { font-style: italic; opacity: 0.85; }
+.dcx-sw.dl2 { background: #0f7a5c; border-color: #0f7a5c; }
+.dcx-sw.act { background: var(--dc-late); border: 2px solid var(--req); }
 
 /* 선택 */
 .dcx-pickers { display: flex; flex-direction: column; gap: 10px; }
@@ -2259,6 +2267,10 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 .dcx-date input { font: inherit; font-size: 15px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); min-width: 0; }
 .dcx-date input[type="number"] { width: 80px; }
 .dcx-today { border: 1px solid var(--line); background: var(--line2); color: var(--ink2); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.dcx-hint { grid-column: 2; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.dcx-step > .dcx-hint { margin-top: -2px; }
+.dcx-chips button.fine { border-color: var(--req); color: var(--req); }
+.dcx-chips button.fine.on { background: var(--req); border-color: var(--req); color: #fff; }
 
 /* 결과 */
 .dcx-res { border-radius: 14px; padding: 14px 16px 12px; background: linear-gradient(135deg, #12263f, #1d4f91); color: #fff; display: flex; flex-direction: column; gap: 6px; }
@@ -2285,6 +2297,20 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 .dcx-fold > summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--ink2); }
 .dcx-int { display: flex; flex-direction: column; gap: 3px; padding: 8px 0; border-top: 1px solid var(--line2); font-size: 12.5px; }
 
+.dcx-res-note { font-size: 12px; line-height: 1.5; opacity: 0.85; }
+/* 이어서(선임 → 선임신고) */
+.dcx-chain { border: 1px solid var(--line); border-left: 4px solid #0f7a5c; border-radius: 12px; padding: 11px 13px; display: flex; flex-direction: column; gap: 7px; }
+.dcx-chain .dcx-res-k { color: var(--ink); font-weight: 800; }
+.dcx-chain .dcx-res-date b { font-size: 21px; color: #0f7a5c; }
+.dcx-chain .dcx-dday { background: var(--line2); }
+.dcx-chain .dcx-dday.past { background: var(--req-bg); color: var(--req); }
+.dcx-chain .dcx-res-line { color: var(--ink2); }
+.dcx-chain .dcx-hint { grid-column: auto; }
+.dcx-pen .dcx-res-k { color: var(--ink); font-weight: 800; }
+/* 원칙 화면 — 지연기간 유형 바로가기 */
+.dcx-dlist { display: flex; flex-wrap: wrap; gap: 6px; }
+.dcx-dbtn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.dcx-dbtn::after { content: "→"; color: var(--req); margin-left: 2px; }
 /* 기한을 넘기면 */
 .dcx-pen { border: 1px solid var(--line); border-left: 4px solid var(--req); border-radius: 12px; padding: 11px 13px; display: flex; flex-direction: column; gap: 8px; scroll-margin-top: 60px; }
 .dcx-pen-h { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 800; }
@@ -2381,6 +2407,11 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
   .dcx-wd.sun, .dcx-cell.red b, .dcx-cell.red small, .dcx-sd.h.off b, .dcx-sd.h.off small { color: #ff8a80; }
   .dcx-wd.sat, .dcx-cell.blue b { color: #8ab4f8; }
   .dcx-flow .f.dl { color: #0f141b; }
+  .dcx-cell.sel { box-shadow: inset 0 0 0 2px #e6ebf2; }
+  .dcx-cell.sel b, .dcx-cell.sel small { color: #e6ebf2 !important; }
+  .dcx-chain .dcx-res-date b { color: #5fd3a8; }
+  .dcx-chips button.fine { border-color: #ff8a80; color: #ff8a80; }
+  .dcx-chips button.fine.on { background: #ff8a80; border-color: #ff8a80; color: #0f141b; }
 }
 
 /* (v2.79.0) 관리자 › 사용 신청 › 초대(문자·QR) */
