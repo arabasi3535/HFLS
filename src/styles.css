@@ -2245,6 +2245,10 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 
 /* 선택 */
 .dcx-pickers { display: flex; flex-direction: column; gap: 10px; }
+.dcx-pick-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dcx-pick-top > b { font-size: 14px; font-weight: 800; color: var(--ink); }
+.dcx-reset { border: 1px solid var(--line); background: var(--panel); color: var(--ink2); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.dcx-reset:hover { border-color: var(--accent); color: var(--accent); }
 .dcx-step { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: start; gap: 8px; }
 .dcx-step-k { font-size: 12.5px; font-weight: 700; color: var(--muted); padding-top: 8px; }
 .dcx-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -2295,6 +2299,10 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 .dcx-q { font-size: 12.5px; color: var(--ink2); background: var(--line2); border-radius: 6px; padding: 6px 8px; line-height: 1.55; white-space: pre-wrap; }
 .dcx-link { font-size: 12.5px; font-weight: 600; }
 .dcx-fold > summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--ink2); }
+.dcx-fold.hl > summary { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1.5px solid var(--accent); border-radius: 9px; background: var(--m-bg); color: var(--accent); font-size: 14px; }
+.dcx-fold.hl > summary b { font-weight: 800; }
+.dcx-cnt { font-size: 12px; font-weight: 800; background: var(--accent); color: #fff; border-radius: 999px; padding: 1px 8px; }
+.dcx-fold.hl[open] > summary { margin-bottom: 4px; }
 .dcx-int { display: flex; flex-direction: column; gap: 3px; padding: 8px 0; border-top: 1px solid var(--line2); font-size: 12.5px; }
 
 .dcx-res-note { font-size: 12px; line-height: 1.5; opacity: 0.85; }
@@ -2376,10 +2384,9 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 .dcx-tchip { display: inline-block; margin: 0 4px 3px 0; padding: 2px 7px; border-radius: 6px; background: var(--line2); font-size: 11.5px; color: var(--ink2); white-space: nowrap; }
 .dcx-tchip b { color: var(--req); }
 
-/* 넓은 화면(펼친 폴드·태블릿·PC): 달력 위, 선택·결과는 두 칸 */
+/* 넓은 화면(펼친 폴드·태블릿·PC): 고르기 → 달력(두 달) → 결과는 두 칸 */
 @media (min-width: 760px) {
-  .dcx-main.wide .dcx-panel { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: start; }
-  .dcx-main.wide .dcx-pickers { grid-row: span 2; }
+  .dcx-main.wide .dcx-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .dcx-res-date b { font-size: 28px; }
 }
 @media (max-width: 420px) {

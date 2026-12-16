@@ -37,7 +37,9 @@ test("첫 화면 — 경고 · 달력이 맨 위 · 분야 칩 줄바꿈 · 같�
   const { div, root } = mount(<DateCalc />);
   expect(div.querySelector(".dc-top-warn").textContent).toContain("법적 근거로 절대 사용하지 마세요");
   const main = div.querySelector(".dcx-main");
-  expect(main.firstElementChild.className).toContain("dcx-cal"); // 달력이 먼저
+  expect(main.firstElementChild.className).toContain("dcx-pickers"); // (v2.83.1) 고르기가 먼저
+  expect(main.children[1].className).toContain("dcx-cal"); // 그 아래 달력
+  expect(main.children[2].className).toContain("dcx-panel"); // 그 아래 결과
   expect(div.querySelector(".dcx-grid")).not.toBeNull();
   const chips = step(div, "분야").querySelector(".dcx-chips");
   expect(chips.className).not.toContain("scroll"); // 잘리지 않게 줄바꿈
@@ -292,6 +294,32 @@ test("공휴일 10년치 — 2028년 이후는 예정일 안내, 바닥글에 �
   expect(div.querySelector(".dcx-res-note").textContent).toContain("2028년 공휴일은 법정 규칙으로 산정한 예정일");
   const cell = [...div.querySelectorAll(".dcx-cell")].find((x) => (x.getAttribute("aria-label") || "").startsWith("2028. 10. 9."));
   expect(cell.getAttribute("aria-label")).toContain("한글날(예정)");
+  act(() => root.unmount());
+});
+
+test("초기화 — 분야·업무·날짜·이행일을 처음으로", () => {
+  const { div, root } = mount(<DateCalc />);
+  click(btn(step(div, "분야"), "자체점검"));
+  click(btn(step(div, "업무"), "점검 결과 보고"));
+  setVal(baseInput(div), "2027-01-15");
+  setVal(div.querySelector('.dcx-pen input[type="date"]'), "2027-02-20");
+  expect(div.querySelector(".dcx-kpi.amt")).not.toBeNull();
+  click(div.querySelector(".dcx-reset"));
+  expect(step(div, "분야").querySelector("button.on").textContent).toBe("소방안전관리자");
+  expect(step(div, "업무").querySelector("button.on").textContent).toBe("선임·재선임");
+  expect(baseInput(div).value).toBe(new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10));
+  expect(div.querySelector(".dcx-kpi")).toBeNull();
+  act(() => root.unmount());
+});
+
+test("관련 해석례·판례 — 계산 과정·근거 안에서 강조 표시", () => {
+  const { div, root } = mount(<DateCalc />);
+  click(btn(step(div, "업무"), "선임신고"));
+  click(div.querySelector(".dcx-more"));
+  const f = div.querySelector(".dcx-detail .dcx-fold.hl");
+  expect(f).not.toBeNull();
+  expect(f.querySelector("summary b").textContent).toBe("관련 해석례·판례");
+  expect(f.querySelector("summary .dcx-cnt").textContent).toMatch(/^\d+건$/);
   act(() => root.unmount());
 });
 
