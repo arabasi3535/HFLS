@@ -400,3 +400,203 @@ export function delayFines(list, fines) {
     }
   return [...out.values()].map((x) => ({ ...x, name: x.name || `${x.items.map((i) => i.dispName).join(" · ")} 지연` }));
 }
+
+// ============================================================
+// (v2.82.0) 달력 중심 계산기 — 같은 업무는 하나로 묶고 기준일(또는 구분)을 고르게 함
+//  · 항목 ID·쉬운 이름·기준일 칸 이름은 위 CURATED 그대로, 여기서는 묶음과 고르는 글자만 정함
+//  · who: 같은 업무 안에서 대상(예: 소방안전관리자·보조자)을 먼저 고르는 경우
+// ============================================================
+export const TASKS = [
+  {
+    key: "fsm",
+    topic: "소방안전관리자",
+    name: "선임·재선임",
+    ask: "기준일",
+    who: ["소방안전관리자", "소방안전관리보조자"],
+    cases: [
+      { id: "HW-058", who: "소방안전관리자", label: "사용승인일", sub: "신축 등" },
+      { id: "HW-059", who: "소방안전관리자", label: "사용승인일", sub: "증축·용도변경" },
+      { id: "HW-060", who: "소방안전관리자", label: "권리 취득일", sub: "양수·경매 등" },
+      { id: "HW-062", who: "소방안전관리자", label: "해임·퇴직일", sub: "재선임" },
+      { id: "HW-067", who: "소방안전관리보조자", label: "사용승인일", sub: "신축 등" },
+      { id: "HW-069", who: "소방안전관리보조자", label: "해임·퇴직일", sub: "재선임" },
+    ],
+  },
+  {
+    key: "fsm-rep",
+    topic: "소방안전관리자",
+    name: "선임신고",
+    ask: "구분",
+    cases: [
+      { id: "HW-071", label: "일반 대상물", sub: "관리자·보조자" },
+      { id: "HW-075", label: "건설현장", sub: "건설현장 소방안전관리자" },
+    ],
+  },
+  { key: "fsm-edu", topic: "소방안전관리자", name: "실무교육(최초)", ask: "기준일", cases: [{ id: "HW-088", label: "선임일" }] },
+  { key: "self-first", topic: "자체점검", name: "최초점검", ask: "기준일", cases: [{ id: "SB-030", label: "사용승인일", sub: "신축 등" }] },
+  {
+    key: "self-rep",
+    topic: "자체점검",
+    name: "점검 결과 보고",
+    ask: "구분",
+    cases: [
+      { id: "SB-044", label: "관계인 → 소방서", sub: "결과 보고" },
+      { id: "SB-043", label: "관리업자 → 관계인", sub: "결과보고서 제출" },
+      { id: "SB-042", label: "관리업자", sub: "점검인력 배치상황 통보" },
+    ],
+  },
+  {
+    key: "self-after",
+    topic: "자체점검",
+    name: "보고 후 조치",
+    ask: "구분",
+    cases: [
+      { id: "SB-046", label: "이행계획 완료", sub: "수리·정비" },
+      { id: "SB-047", label: "이행계획 완료", sub: "철거·교체" },
+      { id: "SB-048", label: "이행완료 보고" },
+      { id: "SB-053", label: "점검기록표 게시" },
+    ],
+  },
+  {
+    key: "drill",
+    topic: "소방훈련·안전진단",
+    name: "결과 제출",
+    ask: "구분",
+    cases: [
+      { id: "HW-096", label: "소방훈련·교육 결과" },
+      { id: "HW-054", label: "화재예방안전진단 결과" },
+    ],
+  },
+  {
+    key: "wh-mgr",
+    topic: "위험물 안전관리",
+    name: "위험물안전관리자",
+    ask: "기준일",
+    cases: [
+      { id: "WH-36", label: "해임·퇴직일", sub: "재선임" },
+      { id: "WH-37", label: "선임일", sub: "선임신고" },
+    ],
+  },
+  {
+    key: "wh-site",
+    topic: "위험물 안전관리",
+    name: "제조소등",
+    ask: "구분",
+    cases: [
+      { id: "WH-49", label: "정기점검 결과 제출" },
+      { id: "WH-25", label: "지위승계 신고" },
+      { id: "WH-27", label: "용도폐지 신고" },
+    ],
+  },
+  {
+    key: "ks-reg",
+    topic: "공사업·관리업",
+    name: "공사업 신고",
+    ask: "구분",
+    cases: [
+      { id: "KS-07", label: "등록사항 변경" },
+      { id: "KS-11", label: "휴업·폐업·재개업" },
+      { id: "KS-13", label: "지위승계" },
+    ],
+  },
+  {
+    key: "ks-site",
+    topic: "공사업·관리업",
+    name: "공사·감리",
+    ask: "구분",
+    cases: [
+      { id: "KS-29", label: "착공신고 중요사항 변경" },
+      { id: "KS-42", label: "공사감리자 변경신고" },
+      { id: "KS-46", label: "감리원 배치통보" },
+      { id: "KS-37", label: "하자보수", sub: "또는 보수계획 통보" },
+    ],
+  },
+  {
+    key: "sb-reg",
+    topic: "공사업·관리업",
+    name: "관리업 신고",
+    ask: "구분",
+    cases: [
+      { id: "SB-074", label: "등록사항 변경" },
+      { id: "SB-076", label: "지위승계" },
+    ],
+  },
+  { key: "dj-edu", topic: "다중이용업", name: "수시교육", ask: "기준일", cases: [{ id: "DJ-07", label: "위반 적발일" }] },
+];
+
+/** 업무 묶음에 항목을 붙인다 — { ...task, cases: [{ ...case, item }] } (데이터에 없는 ID는 건너뜀) */
+export function taskList(list) {
+  const by = new Map(list.map((i) => [i.id, i]));
+  return TASKS.map((t) => ({ ...t, cases: t.cases.filter((c) => by.has(c.id)).map((c) => ({ ...c, item: by.get(c.id) })) })).filter((t) => t.cases.length);
+}
+
+/** 항목 ID → 그 항목이 든 업무와 순번 */
+export function findCase(tasks, id) {
+  for (const t of tasks) {
+    const k = t.cases.findIndex((c) => c.id === id);
+    if (k >= 0) return { task: t, index: k };
+  }
+  return null;
+}
+
+/** 기간 글자 — 「30일」 · 「근무일 15일」 · 「6개월」 */
+export const spanText = (item) => `${item.code === "SP_23③" ? "근무일 " : ""}${item.amount}${UNIT_K2[item.unit] || ""}`;
+const UNIT_K2 = { D: "일", W: "주", M: "개월", Q: "분기", Y: "년" };
+
+/**
+ * 한 줄 요약 — 결과를 한눈에(계산 과정은 상세에서)
+ *  marks: dayMarks 결과(ext가 있으면 말일 연장)
+ */
+export function briefLine(item, baseLabel, marks) {
+  const span = spanText(item);
+  const ext = [...marks.values()].filter((v) => v.k === "ext").length;
+  if (item.code === "SP_23③") return `${baseLabel} 다음 날부터 근무일만 셈 · ${span}째 만료`;
+  const head = `${baseLabel} 다음 날부터 ${span}`;
+  if (item.unit !== "D") return `${head} · 역(曆)으로 셈${ext ? ` · 말일이 휴일이라 ${ext}일 늦춰 만료` : ""}`;
+  return ext ? `${head} · 말일이 휴일이라 ${ext}일 늦춰 만료` : `${head}째 만료`;
+}
+
+/** 과태료 금액 한 줄 — 구간형 제외(구간형은 이행일로 계산) */
+export function fineAmountText(f) {
+  if (f.scheme === "single" && f.amounts) return `${f.amounts.single}만원`;
+  if (f.scheme === "count" && f.amounts) return `1차 ${f.amounts["1"]} · 2차 ${f.amounts["2"]} · 3차 이상 ${f.amounts["3"]}만원`;
+  if (f.scheme === "items" && f.options) return f.options.map((o) => `${o.label} ${o.amount}만원`).join(" · ");
+  if (f.scheme === "delay" && f.tiers) return f.tiers.map((t) => `${t.label} ${t.amount}`).join(" · ") + "만원";
+  return null;
+}
+
+/** 과태료 위반 내용 — 짧은 글만(긴 별표 인용문은 조항으로 대신) */
+export const fineLabel = (f) => {
+  const v = String(f.violation || "").trim();
+  if (v && v.length <= 40 && !v.startsWith('"')) return prettyRef(v.replace(/^§/, "법 §"), f.lawKey);
+  return f.legalBasis ? prettyRef(`법 ${f.legalBasis}`, f.lawKey) : "과태료";
+};
+
+/**
+ * 계산 방식 비교표 — METHODS의 개조식 원칙을 같은 물음(행)으로 맞춰 놓은 것
+ *  [행 이름, 민법 방식, 근무일 계산, 행정기본법 방식, 민원 처리기간]
+ */
+export const METHOD_COLS = [
+  { key: "MB", name: "민법 방식", tag: "대부분" },
+  { key: "SP_23③", name: "근무일 계산", tag: "자체점검 보고" },
+  { key: "HJ", name: "초일 산입", tag: "권익 제한 기간" },
+  { key: "MW", name: "민원 처리기간", tag: "행정기관 처리" },
+];
+// 값: [글자, 상태] — 상태 y(세는 쪽)·n(빼는 쪽)·x(해당 없음·특수)
+export const METHOD_ROWS = [
+  ["첫날(초일)", [["불산입 — 다음 날이 1일째", "n"], ["불산입", "n"], ["산입 — 당일이 1일째", "y"], ["6일 이상 산입 · 5일 이하 근무시간", "x"]]],
+  ["기간 중 토·일·공휴일", [["산입", "y"], ["불산입 — 근무일만", "n"], ["산입", "y"], ["불산입 — 근무일만", "n"]]],
+  ["말일이 토요일·공휴일", [["다음 날 만료(연휴면 연휴 다음 날)", "y"], ["근무일만 세므로 해당 없음", "x"], ["그날 만료", "n"], ["일 단위는 해당 없음(근무일만 셈)", "x"]]],
+  ["월·연 단위", [["역(曆)에 따라 — 기산일 해당일 전날 만료", "x"], ["해당 없음", "x"], ["역에 따라 · 초일 산입", "x"], ["주·월·연 단위는 초일 산입", "x"]]],
+  ["적용", [["신고·선임·제출 기한 대부분", "x"], ["자체점검 결과 보고·결과보고서 제출만", "x"], ["영업정지·자격정지 등(국민에게 불리하면 민법 방식)", "x"], ["행정기관의 민원 처리기간", "x"]]],
+  ["근거", [["행정기본법 제6조제1항 → 민법 제157조·제160조·제161조", "x"], ["소방시설법 시행규칙 제23조제3항", "x"], ["행정기본법 제6조제2항", "x"], ["민원 처리에 관한 법률 제19조", "x"]]],
+];
+
+/** 지연기간 산정 원칙 — [물음, 답] */
+export const DELAY_RULES = [
+  ["언제부터 세나", "만료일 다음 날이 지연 1일째"],
+  ["토·일·공휴일", "모두 산입(역일)"],
+  ["개월 구간", "만료일 다음 날 기산, 그 개월 수가 찼는지로 판단"],
+  ["구간 경계", "미만·이상·초과·이내는 과태료 별표 문언대로"],
+  ["위험물", "별표9 자체 기준 — 기한 다음 날 기산 30일 이내·31일 이후"],
+];
