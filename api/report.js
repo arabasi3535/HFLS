@@ -5,6 +5,8 @@ const KEY = "hfls:reports";
 const MAX_KEEP = 2000;
 const TYPES = ["판정 오류", "화면 오류", "개선 제안", "기타"];
 const clip = (s, n) => String(s == null ? "" : s).slice(0, n);
+// (v2.81.0) 회신용 이메일 — src/lib/replyMail.js 와 같은 규칙
+const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[A-Za-z]{2,}$/;
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -14,6 +16,8 @@ module.exports = async (req, res) => {
       const b = bodyOf(req);
       const message = clip(b.message, 3000).trim();
       if (message.length < 5) return res.status(400).json({ error: "내용을 5자 이상 입력하십시오." });
+      const email = clip(b.email, 200).trim();
+      if (email && (email.length > 100 || !EMAIL_RE.test(email))) return res.status(400).json({ error: "이메일 형식을 확인하십시오." });
       // 남용 방지: IP당 1시간 10건
       const rl = `hfls:rl:report:${clientIp(req)}:${new Date().toISOString().slice(0, 13)}`;
       const [n] = await pipeline([["INCR", rl], ["EXPIRE", rl, 3600]]);
@@ -29,7 +33,8 @@ module.exports = async (req, res) => {
         day: todayKST(),
         type: TYPES.includes(b.type) ? b.type : "기타",
         message,
-        contact: clip(b.contact, 100).trim(),
+        email,
+        contact: clip(b.contact, 100).trim(), // 예전 버전(자유 입력 연락처) 호환
         version: clip(b.version, 30),
         page: clip(b.page, 30),
         snapshot,

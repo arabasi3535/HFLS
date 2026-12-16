@@ -3,6 +3,7 @@ import { sendReport, listReports, deleteReport } from "../lib/remote";
 import { getUse } from "../law/uses";
 import { diagLine } from "../lib/diag";
 import { useBack } from "../lib/backNav";
+import { isEmail, replyAddress, replyMailto, EMAIL_MAX } from "../lib/replyMail";
 
 const TYPES = ["판정 오류", "화면 오류", "개선 제안", "기타"];
 
@@ -11,7 +12,7 @@ export function BugReportModal({ onClose, context, version, env }) {
   useBack(true, onClose); // (v2.74.0) 휴대폰 뒤로가기 → 창 닫기
   const [type, setType] = useState(context && context.input ? "판정 오류" : "화면 오류");
   const [message, setMessage] = useState("");
-  const [contact, setContact] = useState("");
+  const [email, setEmail] = useState(""); // (v2.81.0) 회신용 이메일(선택) — 예전 자유 입력 「연락처」 칸 대신
   const [attach, setAttach] = useState(!!(context && context.input));
   const [attachEnv, setAttachEnv] = useState(!!env); // (v2.61.0) 화면 정보 자동 첨부(기본 켬)
   const [state, setState] = useState({ sending: false, done: false, error: "", unconfigured: false });
@@ -24,18 +25,22 @@ export function BugReportModal({ onClose, context, version, env }) {
 
   const summary = context && context.input ? describe(context) : "";
   const text = () =>
-    `[소방시설 검토 v${version}] ${type}\n${message}${contact ? `\n연락처: ${contact}` : ""}${attach && summary ? `\n\n첨부: ${summary}\n${JSON.stringify(context.input)}` : ""}${attachEnv && env ? `\n\n화면: ${JSON.stringify(env)}` : ""}`;
+    `[소방시설 검토 v${version}] ${type}\n${message}${email.trim() ? `\n회신 이메일: ${email.trim()}` : ""}${attach && summary ? `\n\n첨부: ${summary}\n${JSON.stringify(context.input)}` : ""}${attachEnv && env ? `\n\n화면: ${JSON.stringify(env)}` : ""}`;
 
   const submit = async () => {
     if (message.trim().length < 5) {
       setState((s) => ({ ...s, error: "내용을 5자 이상 입력하십시오." }));
       return;
     }
+    if (email.trim() && !isEmail(email)) {
+      setState((s) => ({ ...s, error: "이메일 형식을 확인하십시오. (예: hong@korea.kr) 회신이 필요 없으면 비워 두십시오." }));
+      return;
+    }
     setState({ sending: true, done: false, error: "", unconfigured: false });
     const r = await sendReport({
       type,
       message,
-      contact,
+      email: email.trim(),
       version,
       page: context ? context.mode : (env && env.tab) || "",
       snapshot:
@@ -71,7 +76,7 @@ export function BugReportModal({ onClose, context, version, env }) {
         {state.done ? (
           <div className="modal-done">
             <div className="done-t">접수되었습니다. 감사합니다.</div>
-            <div className="muted small">검토 후 다음 버전에 반영합니다.</div>
+            <div className="muted small">{email.trim() ? `검토 후 적어 주신 이메일(${email.trim()})로 회신드립니다.` : "검토 후 다음 버전에 반영합니다."}</div>
             <button type="button" className="w-run" onClick={onClose}>
               닫기
             </button>
@@ -98,8 +103,17 @@ export function BugReportModal({ onClose, context, version, env }) {
               />
             </label>
             <label className="w-field">
-              <span className="w-label">연락처 (선택 — 회신이 필요할 때)</span>
-              <input type="text" value={contact} maxLength={100} placeholder="소속·이름 또는 이메일" onChange={(e) => setContact(e.target.value)} />
+              <span className="w-label">회신받을 이메일 (선택)</span>
+              <input
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                value={email}
+                maxLength={EMAIL_MAX}
+                placeholder="예: hong@korea.kr"
+                onChange={(e) => setEmail(e.target.value)}
+              />
+              <span className="fb-mailnote">검토 결과 회신에만 쓰며, 의견을 삭제하면 함께 지워집니다.</span>
             </label>
             {summary && (
               <label className="w-check">
@@ -208,7 +222,22 @@ export function ReportsTab({ adminPw, onLoadInput }) {
               </span>
             </div>
             <div className="rp-msg">{it.message}</div>
-            {it.contact && <div className="small muted">연락처: {it.contact}</div>}
+            {(() => {
+              const to = replyAddress(it);
+              return (
+                <>
+                  {to && (
+                    <div className="small rp-mail">
+                      회신 이메일: <span className="rp-addr">{to}</span>{" "}
+                      <a className="w-link" href={replyMailto(it)}>
+                        회신 메일 쓰기
+                      </a>
+                    </div>
+                  )}
+                  {it.contact && it.contact !== to && <div className="small muted">연락처: {it.contact}</div>}
+                </>
+              );
+            })()}
             {it.snapshot && (
               <div className="small">
                 <button type="button" className="w-link" onClick={() => setOpen((o) => ({ ...o, [it.id]: !o[it.id] }))}>
