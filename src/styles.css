@@ -798,6 +798,9 @@ input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity
 .hz-sub em { font-style: normal; color: var(--chk); }
 .hz-pick { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .hz-pick select { flex: 1 1 280px; min-width: 0; }
+/* (v2.81.1) 선택 칸이 세로로 늘어나지 않게: 가로 배치를 고정하고 높이는 내용만큼 */
+.hz-row .hz-pick { flex-direction: row; }
+.hz-row .hz-pick select { height: auto; align-self: center; }
 .hz-flash { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 8px; align-items: end; background: var(--line2); border-radius: 8px; padding: 8px 10px; }
 .hz-flash-r { grid-column: 1 / -1; font-size: 13px; color: var(--ink2); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .hz-q select { width: 100%; }
@@ -1791,7 +1794,6 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .hz-title { font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .hz-asof { font-size: 12px; font-weight: 700; color: var(--accent); background: var(--m-bg); border-radius: 999px; padding: 2px 10px; cursor: help; }
 .hz-sub { margin: 6px 0 10px; font-size: 13.5px; color: var(--ink2); line-height: 1.65; word-break: keep-all; }
-.hz-pick { display: flex; flex-direction: column; gap: 6px; }
 .hz-grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .hz-gt { width: 48px; font-size: 12px; font-weight: 700; color: var(--muted); }
 .hz-chip { font: inherit; font-size: 13.5px; padding: 5px 11px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; display: inline-flex; align-items: baseline; gap: 5px; }
