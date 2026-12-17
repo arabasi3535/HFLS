@@ -21,7 +21,8 @@ test("정리 목록 — 과태료 또는 벌금 대상만, 「전까지」·역�
     // (v2.85.0) 검토의견으로 넣은 지침·질의회신 근거 항목 등은 제재 미기재(확인필요) — 그 밖은 과태료·벌금
     if (NO_SANCTION.has(i.id)) {
       expect(s.kind).toBeNull();
-      expect(i.status === "확인필요" || i.id === "SB-042" || i.id === "HW-073").toBe(true);
+      // (v2.85.1) 원문 대조로 날짜 근거가 확정된 지침·질의회신 항목(HW-062Y·HW-073D)도 제재는 미기재
+      expect(i.status === "확인필요" || ["SB-042", "HW-073", "HW-062Y", "HW-073D"].includes(i.id)).toBe(true);
       return;
     }
     expect(["과태료", "벌금"]).toContain(s.kind);

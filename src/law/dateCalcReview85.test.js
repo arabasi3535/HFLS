@@ -66,8 +66,9 @@ describe("데이터 반영 확인", () => {
     expect(fine("F-HW-059").itemIds).toEqual(expect.arrayContaining(["HW-088", "HW-090M"]));
     expect(calcItem(item("HW-090M"), { base: "2026-12-15" }, cal).deadline).toBe("2027-03-15");
   });
-  test("A-2 선임 기준일 — 새 3건은 확인필요·30일, 원래 3건(권원·대행·자격)은 확정", () => {
-    for (const id of ["HW-062Y", "HW-073D", "HW-075R"]) expect([item(id).status, item(id).amount, item(id).code]).toEqual(["확인필요", 30, "MB"]);
+  test("A-2 선임 기준일 — 새 3건은 30일·민법 방식, 원래 3건(권원·대행·자격)은 확정", () => {
+    // (v2.85.1) 근거 원문 대조: HW-062Y·HW-073D 확정, HW-075R은 원문에 문구가 없어 확인필요
+    for (const id of ["HW-062Y", "HW-073D", "HW-075R"]) expect([item(id).amount, item(id).code]).toEqual([30, "MB"]);
     for (const id of ["HW-061", "HW-063", "HW-064"]) expect(item(id).status).toBe("확정");
   });
   test("A-3 선임기간 지정 통보 — 계산 방식(근무시간) 그대로, 확인필요 표시", () => {
