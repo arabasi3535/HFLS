@@ -74,6 +74,7 @@ export default function PaperTab() {
         (!k || [p.t, p.e, p.a, JOURNALS[p.s].name, p.n, String(p.y || "")].join(" ").toLowerCase().includes(k))
     );
   }, [q, g, s]);
+  const auto = !!q.trim() || g !== "all"; // (v2.38.24) 주분류는 처음엔 접어 둠 — 검색하거나 분야를 고르면 펼침
   const groups = PAPER_GROUPS.filter(([key]) => g === "all" || key === g)
     .map(([key, name]) => [key, name, list.filter((p) => p.g === key).sort((a, b) => (b.y || 0) - (a.y || 0))])
     .filter((x) => x[2].length);
@@ -119,10 +120,12 @@ export default function PaperTab() {
       {groups.length === 0 && <div className="pp-empty">검색 결과가 없습니다.</div>}
 
       {groups.map(([key, name, items]) => (
-        <section key={key} className="pp-sec">
-          <h4>
-            {name} <span>{items.length}</span>
-          </h4>
+        <details key={key + (auto ? "-o" : "")} className="pp-sec lw-sec" open={auto}>
+          <summary>
+            <h4>
+              {name} <span>{items.length}</span>
+            </h4>
+          </summary>
           <ol>
             {items.map((p) => (
               <li key={p.url}>
@@ -147,7 +150,7 @@ export default function PaperTab() {
               </li>
             ))}
           </ol>
-        </section>
+        </details>
       ))}
 
       <div className="pp-foot">

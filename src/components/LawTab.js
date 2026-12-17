@@ -6,7 +6,7 @@ import { LawWatchPanel } from "./LawWatch";
 // 기타 자료 › 법령 자료 — 국가법령정보센터 현행 원문 링크 모음
 // ============================================================
 
-const BIG = new Set(["nfpc", "nftc"]); // 41건씩 — 처음엔 접어 둠
+// (v2.38.24) 법령 묶음은 모두 처음엔 접어 둠 — 제목을 누르면 펼침(검색 중엔 펼친 채로)
 
 export default function LawTab() {
   const [q, setQ] = useState("");
@@ -33,7 +33,7 @@ export default function LawTab() {
       {groups.length === 0 && guides.length === 0 && <div className="pp-empty">검색 결과가 없습니다.</div>}
 
       {groups.map((g) => (
-        <details key={g.id + (k ? "-q" : "")} className="pp-sec lw-sec" open={!!k || !BIG.has(g.id)}>
+        <details key={g.id + (k ? "-q" : "")} className="pp-sec lw-sec" open={!!k}>
           <summary>
             <h4>
               {g.title} <span>{g.list.length}</span>

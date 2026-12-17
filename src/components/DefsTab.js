@@ -78,7 +78,7 @@ export default function DefsTab() {
   });
   const [q, setQ] = useState("");
   const [body, setBody] = useState(false);
-  const [group, setGroup] = useState("");
+  const [group, setGroup] = useState(null); // (v2.38.24) null = 아무것도 고르지 않음(목록 숨김), "" = 전체
   const [more, setMore] = useState(SHOW);
 
   const load = async () => {
@@ -101,7 +101,8 @@ export default function DefsTab() {
   useEffect(() => setMore(SHOW), [q, body, group]);
 
   const all = useMemo(() => mergeExtra(st.list || [], DEF_EXTRA), [st.list]);
-  const hits = useMemo(() => searchDefs(all, q, { body, group }), [all, q, body, group]);
+  const hits = useMemo(() => searchDefs(all, q, { body, group: group || "" }), [all, q, body, group]);
+  const shown = group !== null || !!q.trim(); // 분류를 누르거나 검색어를 넣어야 목록이 나옴
   const counts = useMemo(() => Object.fromEntries([...GROUPS, "별표"].map((g) => [g, all.filter((d) => d.group === g || d.fam === g).length])), [all]);
 
   return (
@@ -113,11 +114,11 @@ export default function DefsTab() {
         </label>
       </div>
       <div className="df-groups">
-        <button type="button" className={group === "" ? "on" : ""} onClick={() => setGroup("")}>
+        <button type="button" className={group === "" ? "on" : ""} onClick={() => setGroup(group === "" ? null : "")}>
           전체 <small>{all.length}</small>
         </button>
         {[...GROUPS, ...(counts["별표"] ? ["별표"] : [])].map((g) => (
-          <button key={g} type="button" className={group === g ? "on" : ""} onClick={() => setGroup(group === g ? "" : g)} disabled={!counts[g]}>
+          <button key={g} type="button" className={group === g ? "on" : ""} onClick={() => setGroup(group === g ? null : g)} disabled={!counts[g]}>
             {g} <small>{counts[g]}</small>
           </button>
         ))}
@@ -127,7 +128,7 @@ export default function DefsTab() {
           `법제처 현행 조문을 받는 중… (${st.step})`
         ) : st.list ? (
           <>
-            {q ? `「${q}」 ${hits.length}건` : `${hits.length}건`} · 기준일 {dot(st.date) || "-"}
+            {shown ? (q ? `「${q}」 ${hits.length}건 · ` : `${hits.length}건 · `) : ""}기준일 {dot(st.date) || "-"}
             <button type="button" className="w-link" onClick={load} title="법제처에서 현행 조문을 다시 받습니다(브라우저에 7일 보관)">
               새로 받기
             </button>
@@ -144,8 +145,13 @@ export default function DefsTab() {
           </button>
         </div>
       )}
+      {st.list && !shown && (
+        <div className="dcx-wait" role="status">
+          <b>분류</b>를 누르거나 <b>용어를 검색</b>하면 목록 표시
+        </div>
+      )}
       <ol className="df-list">
-        {hits.slice(0, more).map((d, i) => (
+        {(shown ? hits : []).slice(0, more).map((d, i) => (
           <li key={`${d.src}:${d.term}:${i}${body && q ? ":q" : ""}`} className="df-it">
             {/* (v2.49.0) 용어만 보이고 누르면 정의·출처가 펼쳐짐 — 「정의 내용까지 검색」 중엔 펼친 채로 */}
             <details open={!!(body && q)}>
@@ -174,12 +180,12 @@ export default function DefsTab() {
           </li>
         ))}
       </ol>
-      {hits.length > more && (
+      {shown && hits.length > more && (
         <button type="button" className="btn df-more" onClick={() => setMore((m) => m + SHOW)}>
           더 보기 ({hits.length - more}건 남음)
         </button>
       )}
-      {st.list && !hits.length && <div className="df-empty">찾는 용어가 없습니다. 「정의 내용까지 검색」을 켜 보십시오.</div>}
+      {st.list && shown && !hits.length && <div className="df-empty">찾는 용어가 없습니다. 「정의 내용까지 검색」을 켜 보십시오.</div>}
       <div className="lt-src">
         출처: 법제처 국가법령정보 OPEN API 현행 조문 — {DEF_FAMS.map((f) => f[1]).join("·")}(법률·시행령·시행규칙)의 정의 조문·별표 비고, 화재안전성능기준(NFPC) 42종의 정의 조문.
         {st.misses.length > 0 && <span className="df-miss"> 정의 조문이 없는 법령: {st.misses.length}개</span>}

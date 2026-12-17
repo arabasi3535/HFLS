@@ -135,15 +135,21 @@ function Row({ r, now, std, tag }) {
 }
 
 function History() {
-  const [kind, setKind] = useState("law"); // (v2.49.0) 기본 법률
-  const [std, setStd] = useState("103");
+  // (v2.38.24) 처음엔 아무 종류도 고르지 않음 — 법률·시행령·시행규칙·화재안전기준을 눌러야 목록을 불러옴(화재안전기준 설비도 빈 칸)
+  const [kind, setKind] = useState("");
+  const [std, setStd] = useState("");
   const [major, setMajor] = useState(true);
   const [era, setEra] = useState("");
   const [track, setTrack] = useState("");
   const [asc, setAsc] = useState(false);
   const [st, setSt] = useState({ busy: false, err: "", list: null, key: "" });
   const key = kind === "std" ? `std:${std}` : kind;
+  const picked = !!kind && (kind !== "std" || !!std);
   useEffect(() => {
+    if (!picked) {
+      setSt({ busy: false, err: "", list: null, key: "" });
+      return undefined;
+    }
     let live = true;
     setSt((p) => ({ ...p, busy: true, err: "" }));
     loadList(kind, std)
@@ -152,10 +158,11 @@ function History() {
     return () => {
       live = false;
     };
-  }, [kind, std, key]);
+  }, [kind, std, key, picked]);
   const now = today();
   const ready = st.key === key ? st.list : null;
   const all = useMemo(() => {
+    if (!picked) return [];
     if (!ready) return kind === "dec" && st.err ? mergeDecree([]) : [];
     if (kind === "dec") return mergeDecree(ready);
     if (kind === "std") {
@@ -166,7 +173,7 @@ function History() {
       });
     }
     return mergeNotes(ready, kind === "law" ? LAW_NOTES : RULE_NOTES);
-  }, [ready, kind, std, st.err]);
+  }, [ready, kind, std, st.err, picked]);
   const rows = useMemo(() => filterRows(all, { major, era: kind === "std" ? "" : era, track: kind === "std" ? track : "", asc }), [all, major, era, track, kind, asc]);
   const nNote = all.filter((r) => r.notes && r.notes.length).length;
   // 시기가 바뀌는 곳에 머리줄
@@ -176,15 +183,27 @@ function History() {
       <div className="card-t">개정 연혁</div>
       <nav className="tl-tabs lt-kinds">
         {KINDS.map(([k, l]) => (
-          <button key={k} type="button" className={kind === k ? "on" : ""} onClick={() => setKind(k)}>
+          <button key={k} type="button" className={kind === k ? "on" : ""} aria-pressed={kind === k} onClick={() => setKind(kind === k ? "" : k)}>
             {l}
           </button>
         ))}
       </nav>
+      {!kind && (
+        <div className="dcx-wait" role="status">
+          <b>법률·시행령·시행규칙·화재안전기준</b> 중 하나 선택 시 개정 연혁 표시
+        </div>
+      )}
+      {kind && (
+      <>
       <div className="lt-filters">
         {kind === "std" ? (
           <>
             <select value={std} onChange={(e) => setStd(e.target.value)} aria-label="화재안전기준 설비">
+              {!std && (
+                <option value="" disabled>
+                  설비 선택
+                </option>
+              )}
               {STDS.map(([k, n]) => (
                 <option key={k} value={k}>
                   {k} {n}
@@ -214,6 +233,12 @@ function History() {
           {asc ? "오래된 순" : "최신 순"} ⇅
         </button>
       </div>
+      {!picked ? (
+        <div className="dcx-wait" role="status">
+          <b>설비</b> 선택 시 개정 연혁 표시
+        </div>
+      ) : (
+      <>
       <div className="lt-meta">
         {st.busy && !ready ? (
           "법제처 연혁 목록을 불러오는 중…"
@@ -246,10 +271,14 @@ function History() {
           );
         })}
       </ol>
+      </>
+      )}
       <div className="lt-src">
         출처: 법제처 국가법령정보 OPEN API 연혁 목록(시행일 기준, 같은 개정의 부칙 시행일이 따로 있으면 줄이 나뉨). {kind === "dec" ? "「설치기준」 요약은 법제처 제·개정이유·연혁본 원문과 운영매뉴얼·법령집을 대조해 정리한 것입니다." : kind === "std" ? (STD_NOTES[std] ? " 「주요 내용」은 행정규칙 제·개정문의 개정이유·부칙에서 민원 업무에 필요한 내용만 줄인 것입니다(개정이유가 없는 옛 판은 요약 없음)." : " 이 설비는 아직 「주요 내용」 요약이 없습니다(소화기구·스프링클러·간이·화재조기진압용·자동화재탐지·피난기구·유도등 정리됨).") : "「주요 내용」은 법제처 제·개정이유에서 민원 업무에 필요한 내용만 줄인 것입니다(기한·기간 숫자는 원문 문장과 대조)."}
         {kind === "std" ? " 2022.12.1.부터 성능기준(NFPC, 고시)과 기술기준(NFTC, 공고)이 나뉨." : ""}
       </div>
+      </>
+      )}
     </div>
   );
 }

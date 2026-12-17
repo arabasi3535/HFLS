@@ -58,12 +58,13 @@ async function api(params) {
 }
 
 export default function LawHistTab() {
-  const [mode, setMode] = useState("law"); // law=법령, std=화재안전기준
-  const [std, setStd] = useState("103");
+  // (v2.38.24) 처음엔 법령·화재안전기준, 법령 이름, 종류, 설비 모두 고르지 않은 빈 칸 — 고른 만큼 다음 단계가 나옴
+  const [mode, setMode] = useState(""); // law=법령, std=화재안전기준
+  const [std, setStd] = useState("");
   const [ty, setTy] = useState("");
   const [hint, setHint] = useState(null); // 2004.6.4. 전 → 소방기술기준에관한규칙 안내
-  const [fam, setFam] = useState("fire");
-  const [kind, setKind] = useState("dec");
+  const [fam, setFam] = useState("");
+  const [kind, setKind] = useState("");
   const [date, setDate] = useState("");
   const [res, setRes] = useState(null); // 판 정보 + 목차
   const [view, setView] = useState(null); // 선택한 조문·별표·검색 결과
@@ -75,6 +76,10 @@ export default function LawHistTab() {
 
   const isStd = mode === "std";
   const sel = () => (isStd ? { std, ...(ty ? { ty } : {}) } : { fam, kind });
+  const ready = isStd ? !!std : mode === "law" && !!fam && !!kind; // 법령(또는 설비)·종류를 다 골랐는지
+  const needPick = () => {
+    if (!ready) throw new Error(isStd ? "설비를 고르십시오." : !fam ? "법령을 고르십시오." : "법률·시행령·시행규칙 중 하나를 고르십시오.");
+  };
   const run = async (what, fn) => {
     setBusy(what);
     setErr("");
@@ -90,6 +95,7 @@ export default function LawHistTab() {
   };
   const lookup = () =>
     run("lookup", async () => {
+      needPick();
       if (!date) throw new Error("기준일(허가일·신청일 등)을 넣으십시오.");
       setView(null);
       setRes(await api({ ...sel(), date }));
@@ -99,7 +105,7 @@ export default function LawHistTab() {
       const j = await api({ ...sel(), ...(isStd && res && res.ty ? { ty: res.ty } : {}), date, ...p });
       setView(j.art ? { type: "art", title: j.art.label, text: j.art.text } : j.byl ? { type: "byl", title: `별표 ${lab(j.byl.k)} ${j.byl.title}`, text: j.byl.text, links: j.byl.links, k: j.byl.k } : { type: "q", title: `"${j.q}" 검색 결과 ${j.hits.length}건`, hits: j.hits });
     });
-  const history = () => run("list", async () => setVers((await api({ ...sel(), list: 1, src: "hist" })).versions)); // src=hist: 서버 하루 보관분(현행 1건, 2026.12.) 피함
+  const history = () => run("list", async () => needPick() || setVers((await api({ ...sel(), list: 1, src: "hist" })).versions)); // src=hist: 서버 하루 보관분(현행 1건, 2026.12.) 피함
   const clearOut = () => {
     setRes(null);
     setVers(null);
@@ -120,12 +126,12 @@ export default function LawHistTab() {
   };
   // 초기화: 고른 법령·종류·기준일과 조회 결과를 처음 상태로
   const reset = () => {
-    setMode("law");
-    setStd("103");
+    setMode("");
+    setStd("");
     setTy("");
     setHint(null);
-    setFam("fire");
-    setKind("dec");
+    setFam("");
+    setKind("");
     setDate("");
     setRes(null);
     setView(null);
@@ -133,7 +139,7 @@ export default function LawHistTab() {
     setQ("");
     setErr("");
   };
-  const dirty = isStd || fam !== "fire" || kind !== "dec" || !!date || !!res || !!vers || !!q || !!err;
+  const dirty = !!mode || !!fam || !!kind || !!std || !!date || !!res || !!vers || !!q || !!err;
   const copy = async (key, text) => {
     if (await copyText(text)) {
       setCopied(key);
@@ -155,14 +161,19 @@ export default function LawHistTab() {
       <div className="lh-form">
         <div className="lh-seg lh-mode" role="radiogroup" aria-label="찾을 자료">
           {[["law", "법령"], ["std", "화재안전기준"]].map(([k, n]) => (
-            <button key={k} type="button" className={mode === k ? "on" : ""} aria-pressed={mode === k} onClick={() => { if (mode !== k) { setMode(k); clearOut(); } }}>
+            <button key={k} type="button" className={mode === k ? "on" : ""} aria-pressed={mode === k} onClick={() => { setMode(mode === k ? "" : k); clearOut(); }}>
               {n}
             </button>
           ))}
         </div>
-        {isStd ? (
+        {!mode ? null : isStd ? (
           <>
             <select value={std} onChange={(e) => { setStd(e.target.value); clearOut(); }} aria-label="설비(화재안전기준)">
+              {!std && (
+                <option value="" disabled>
+                  설비 선택
+                </option>
+              )}
               {STDS.map(([k, n]) => (
                 <option key={k} value={k}>{k} {n}</option>
               ))}
@@ -178,33 +189,47 @@ export default function LawHistTab() {
         ) : (
           <>
             <select value={fam} onChange={(e) => { setFam(e.target.value); if (e.target.value === "tech") setKind("law"); setRes(null); setVers(null); }} aria-label="법령">
+              {!fam && (
+                <option value="" disabled>
+                  법령 선택
+                </option>
+              )}
               {FAMS.map(([k, n]) => (
                 <option key={k} value={k}>{n}</option>
               ))}
             </select>
             <div className="lh-seg" role="radiogroup" aria-label="종류">
               {KINDS.map(([k, n]) => (
-                <button key={k} type="button" className={kind === k ? "on" : ""} aria-pressed={kind === k} disabled={fam === "tech" && k !== "law"} onClick={() => { setKind(k); setRes(null); setVers(null); }}>
+                <button key={k} type="button" className={kind === k ? "on" : ""} aria-pressed={kind === k} disabled={fam === "tech" && k !== "law"} onClick={() => { setKind(kind === k ? "" : k); setRes(null); setVers(null); }}>
                   {n}
                 </button>
               ))}
             </div>
           </>
         )}
+        {mode && (
+        <>
         <label className="lh-date">
           기준일
           <input type="date" value={date} min="1958-01-01" max="2099-12-31" onChange={(e) => setDate(e.target.value)} onKeyDown={(e) => e.key === "Enter" && lookup()} />
         </label>
-        <button type="button" className="btn pri" disabled={!!busy} onClick={lookup}>
+        <button type="button" className="btn pri" disabled={!!busy || !ready} onClick={lookup}>
           {busy === "lookup" ? "찾는 중…" : "조회"}
         </button>
-        <button type="button" className="btn" disabled={!!busy} onClick={history}>
+        <button type="button" className="btn" disabled={!!busy || !ready} onClick={history}>
           {busy === "list" ? "불러오는 중…" : "개정 연혁"}
         </button>
+        </>
+        )}
         <button type="button" className="btn" disabled={!!busy || !dirty} onClick={reset} title="법령·화재안전기준·기준일과 조회 결과를 처음 상태로">
           초기화
         </button>
       </div>
+      {!mode && (
+        <div className="dcx-wait" role="status">
+          <b>법령</b> 또는 <b>화재안전기준</b> 선택 시 다음 단계 표시
+        </div>
+      )}
       {err && (
         <div className="lh-err">
           ⚠ {err.replace(/ — https?:\/\/\S+$/, ".")}

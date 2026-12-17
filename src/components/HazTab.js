@@ -6,7 +6,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 export const HAZ_ASOF = "2026. 12. 3.";
 const SRC = "/docs/haz/haz.json";
-const KEY = "hfls_haz_no";
+const KEY = "hfls_haz_no"; // (v2.38.24) 이번에 연 동안만(sessionStorage) 기억 — 앱을 새로 열면 빈 칸
 
 export const HAZ_GROUPS = [
   ["제조소", [[4, "제조소"]]],
@@ -248,12 +248,14 @@ function crossRefs(b) {
 export default function HazTab() {
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
+  // (v2.38.24) 처음엔 위험물시설을 고르지 않은 빈 칸(0)으로 시작 — 예전에 localStorage에 남긴 선택은 지움
   const [no, setNo] = useState(() => {
     try {
-      const v = Number(localStorage.getItem(KEY));
-      return v >= 4 && v <= 16 ? v : 4;
+      localStorage.removeItem(KEY);
+      const v = Number(sessionStorage.getItem(KEY));
+      return v >= 4 && v <= 16 ? v : 0;
     } catch (e) {
-      return 4;
+      return 0;
     }
   });
   const [hi, setHi] = useState("");
@@ -265,7 +267,8 @@ export default function HazTab() {
   }, []);
   useEffect(() => {
     try {
-      localStorage.setItem(KEY, String(no));
+      if (no) sessionStorage.setItem(KEY, String(no));
+      else sessionStorage.removeItem(KEY);
     } catch (e) {
       /* 저장 불가 */
     }
@@ -326,13 +329,18 @@ export default function HazTab() {
             </div>
             <select
               className="w-big"
-              value={no}
+              value={no || ""}
               onChange={(e) => {
-                setNo(Number(e.target.value));
+                setNo(Number(e.target.value) || 0);
                 setHi("");
               }}
               aria-label="위험물시설 선택"
             >
+              {!no && (
+                <option value="" disabled>
+                  위험물시설 선택
+                </option>
+              )}
               {HAZ_GROUPS.map(([g, list]) => (
                 <optgroup key={g} label={g}>
                   {list.map(([k, l]) => (
@@ -374,6 +382,12 @@ export default function HazTab() {
 
         {err && <div className="card w-err">{err}</div>}
         {!data && !err && <div className="card muted">불러오는 중…</div>}
+
+        {data && !b && (
+          <div className="dcx-wait" role="status">
+            <b>위험물시설</b> 선택 시 기준 표시 (위 검색으로 바로 찾아도 됩니다)
+          </div>
+        )}
 
         {b && (
           <div className="hz-body">

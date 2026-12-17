@@ -6,16 +6,19 @@ import { askLink } from "../lib/download";
 
 // ============================================================
 // 기타 자료 › 해설서·매뉴얼 / 관련 사이트 — 링크 모음(목록: src/law/refLinks.js)
+//  (v2.38.24) 묶음은 법령 자료와 같은 모양으로 처음엔 접어 둠 — 제목을 누르면 펼침
 // ============================================================
 
 export function GuideTab() {
   return (
     <div className="pp">
       {GUIDE_GROUPS.map((g) => (
-        <section key={g.id} className="pp-sec">
-          <h4>
-            {g.name} <span>{g.items.length}</span>
-          </h4>
+        <details key={g.id} className="pp-sec lw-sec">
+          <summary>
+            <h4>
+              {g.name} <span>{g.items.length}</span>
+            </h4>
+          </summary>
           <ol>
             {g.items.map((it) => (
               <li key={it.url}>
@@ -26,7 +29,7 @@ export function GuideTab() {
               </li>
             ))}
           </ol>
-        </section>
+        </details>
       ))}
     </div>
   );
@@ -36,10 +39,12 @@ export function SiteTab() {
   return (
     <div className="pp">
       {SITE_GROUPS.map((g) => (
-        <section key={g.id} className="pp-sec">
-          <h4>
-            {g.name} <span>{g.items.length}</span>
-          </h4>
+        <details key={g.id} className="pp-sec lw-sec">
+          <summary>
+            <h4>
+              {g.name} <span>{g.items.length}</span>
+            </h4>
+          </summary>
           <ol>
             {g.items.map((it) => (
               <li key={it.url}>
@@ -53,7 +58,7 @@ export function SiteTab() {
               </li>
             ))}
           </ol>
-        </section>
+        </details>
       ))}
     </div>
   );
