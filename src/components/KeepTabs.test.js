@@ -116,6 +116,8 @@ test("입력한 흔적 — 기기에 남는 탭은 localStorage, 기타 자료·
   const d = loadDirty(localStorage, sessionStorage);
   expect(d.tools).toBe(true);
   expect(d.etc).toBe(false);
-  localStorage.setItem("hfls_mu_v1", "{}"); // 예전 판에 써 둔 점검표도 입력으로 봄
+  localStorage.setItem("hfls_mu_v1", "{}"); // (v2.38.27) 「입력함」 기록이 있으면 저장된 빈 서식은 입력으로 보지 않음
+  expect(loadDirty(localStorage, sessionStorage).inspect).toBe(false);
+  localStorage.removeItem(DIRTY_KEY); // 기록이 없는 예전 판에서 넘어올 때만 저장된 점검표를 입력으로 봄
   expect(loadDirty(localStorage, sessionStorage).inspect).toBe(true);
 });

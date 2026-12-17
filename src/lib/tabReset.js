@@ -97,8 +97,11 @@ function storedInput(k, ls) {
 export function loadDirty(ls, ss) {
   const a = read(ls, DIRTY_KEY) || {};
   const b = read(ss, DIRTY_KEY) || {};
+  // (v2.38.27) 기기에 「입력함」 기록이 이미 있으면 그 기록만 믿음 — 탭 초기화 뒤 화면이 빈 서식을 다시 저장해도
+  // (점검 보고서 기본값 등) 앱을 다시 열 때 「초기화」가 되살아나지 않게. 저장된 자료로 판단하는 것은 기록이 없을 때(예전 판에서 넘어올 때)만
+  const hasRec = !!(ls && ls.getItem(DIRTY_KEY));
   const out = {};
-  DIRTY_LOCAL.forEach((k) => (out[k] = !!a[k] || storedInput(k, ls)));
+  DIRTY_LOCAL.forEach((k) => (out[k] = !!a[k] || (!hasRec && storedInput(k, ls))));
   DIRTY_SESSION.forEach((k) => (out[k] = !!b[k] || storedInput(k, ls)));
   return out;
 }

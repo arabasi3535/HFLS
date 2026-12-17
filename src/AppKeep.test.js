@@ -89,3 +89,43 @@ test("맨 위 탭 줄은 고정 줄로 분리되고, 화면 안에는 「초기�
   expect(wrap.querySelectorAll(".tab-rst").length).toBe(1);
   act(() => root.unmount());
 });
+
+// (v2.38.27) 탭 「초기화」 뒤 앱을 닫았다 다시 열어도 「초기화」가 되살아나지 않음
+// (점검 등은 다시 그려질 때 빈 서식을 기기에 저장 — 그 저장값을 「입력함」으로 보지 않음)
+const resetVia = async (div, name) => {
+  await click(cell(div, name).querySelector(".tab-rst"));
+  const dlg = document.querySelector('[role="dialog"][aria-label="초기화 확인"]');
+  await click([...dlg.querySelectorAll("button")].find((b) => b.textContent === "초기화"));
+  await act(async () => {});
+};
+const SEED = {
+  점검: ["hfls_report_v1", { name: "가나빌딩" }],
+  건축물대장: ["hfls_bld_v1", { q: "안동시 강남로 3" }],
+  "보조 계산기": ["hfls_tools_v1", { sub: "occ", occ: { kind: "etc", area: "300" } }],
+};
+for (const [name, [key, val]] of Object.entries(SEED)) {
+  test(`「${name}」 초기화 → 그 탭을 다시 열고 앱을 닫았다 열어도 「초기화」 없음`, async () => {
+    localStorage.setItem(key, JSON.stringify(val));
+    let { div, root } = await mount();
+    expect(cell(div, name).querySelector(".tab-rst")).not.toBeNull();
+    await resetVia(div, name);
+    expect(cell(div, name).querySelector(".tab-rst")).toBeNull();
+    await click(cell(div, name).firstChild); // 다시 그려지며 빈 서식 저장
+    await act(async () => {});
+    act(() => root.unmount());
+    sessionStorage.removeItem("hfls_dirty_v1"); // 앱을 닫았다 다시 엶
+    ({ div, root } = await mount());
+    expect(cell(div, name).querySelector(".tab-rst")).toBeNull();
+    for (const k of ["신축 건축물", "기존 건축물", "건축물대장", "보조 계산기", "현장 확인", "기타 자료", "점검"]) {
+      if (cell(div, k)) expect(cell(div, k).querySelector(".tab-rst")).toBeNull();
+    }
+    act(() => root.unmount());
+  });
+}
+
+test("예전 판에서 넘어와 「입력함」 기록이 없으면 저장된 점검 자료로 「초기화」를 보여 줌", async () => {
+  localStorage.setItem("hfls_report_v1", JSON.stringify({ name: "가나빌딩" }));
+  const { div, root } = await mount();
+  expect(cell(div, "점검").querySelector(".tab-rst")).not.toBeNull();
+  act(() => root.unmount());
+});
