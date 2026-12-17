@@ -45,9 +45,9 @@ describe("시험 사례(기대값 포함) 전부 일치", () => {
 describe("전 항목 스모크", () => {
   const runs = [];
   for (const it of DATA.items.filter((i) => i.calculable)) for (const k of it.options ? it.options.map((_, j) => j) : [undefined]) runs.push([it, k]);
-  test("계산 가능 329건, 선택지 포함 358회", () => {
-    expect(DATA.items.filter((i) => i.calculable).length).toBe(329);
-    expect(runs.length).toBe(358);
+  test("계산 가능 334건(v2.85.0 검토의견 5건 추가), 선택지 포함 363회", () => {
+    expect(DATA.items.filter((i) => i.calculable).length).toBe(334);
+    expect(runs.length).toBe(363);
   });
   test("기준일 2026-12-15 10:00·실제검사기간 3일 — 오류 없음, 달력 표시도 오류 없음", () => {
     const bad = [];
@@ -177,9 +177,19 @@ describe("근거 연결", () => {
     expect(prins.map((p) => p.id)).toContain("P11");
     expect(relatedInterps(it, prins, DATA.interpretations).some((x) => x.ref.includes("21-0074"))).toBe(true);
   });
-  test("과태료 연결 항목에는 P14", () => {
-    const it = DATA.items.find((i) => i.fineIds.length);
-    expect(relatedPrinciples(it, effective(it, null), DATA.principles).map((p) => p.id)).toContain("P14");
+  test("(v2.85.0 D4) P14는 지연기간형 과태료 항목에만, (D5) 자체점검 보고 2건은 P12만·I-051 숨김", () => {
+    const F = new Map(DATA.fines.map((f) => [f.id, f]));
+    const pr = (id) => {
+      const it = DATA.items.find((i) => i.id === id);
+      return relatedPrinciples(it, effective(it, null), DATA.principles, DATA.fines).map((p) => p.id);
+    };
+    expect(F.get("F-HW-054").scheme).toBe("delay");
+    expect(pr("HW-071")).toContain("P14");
+    expect(F.get("F-HW-059").scheme).toBe("single");
+    expect(pr("HW-088")).not.toContain("P14");
+    expect(pr("SB-044")).toEqual(["P12"]);
+    expect(pr("SB-043")).toEqual(["P12"]);
+    expect(relatedInterps({}, DATA.principles, DATA.interpretations).map((x) => x.id)).not.toContain("I-051");
   });
   test("검색 — ID·민원명", () => {
     expect(searchItems(DATA.items, "", "HW-071").map((i) => i.id)).toEqual(["HW-071"]);

@@ -54,9 +54,10 @@ test("첫 화면 — 경고 · 달력이 맨 위 · 분야 칩 줄바꿈 · 같�
   expect(step(div, "분야").querySelector("button.on").textContent).toBe("소방안전관리자");
   expect(step(div, "업무").querySelector("button.on").textContent).toBe("선임·재선임");
   expect(step(div, "대상").querySelector("button.on").textContent).toBe("소방안전관리자");
-  expect(step(div, "기준일")).toBeUndefined(); // 모두 30일 → 고를 것 없음
+  // (v2.85.0) 선임 기준일 추가 — 벌금 같은 7건은 한 카드, 제재 미기재(지침·질의회신) 2건·건설현장 재선임은 따로
+  expect([...step(div, "기준일").querySelectorAll(".dcx-opt b")].map((x) => x.textContent.split(" · ").length)).toEqual([7, 2, 1]);
   expect(step(div, "날짜").querySelector(".dcx-date > span").textContent).toBe("기준일");
-  expect(step(div, "날짜").querySelector(".dcx-hint").textContent).toBe("기준일 — 사용승인일(신축·증축·용도변경) · 권리 취득일(양수·경매 등) · 근무 종료일(해임·퇴직 → 재선임) (모두 30일)");
+  expect(step(div, "날짜").querySelector(".dcx-hint").textContent).toBe("기준일 — 사용승인일(신축·증축·용도변경) · 권리 취득일(양수·경매 등) · 근무 종료일(해임·퇴직 → 재선임) · 권원 분리·조정일(관리 권원 분리) · 업무대행 종료일(대행계약 해지·종료) · 자격 정지·취소일(자격 정지·취소) (모두 30일)");
   expect(div.querySelector(".dcx-res-k span").textContent).toBe("소방안전관리자 선임·재선임 기한");
   expect(div.querySelector(".dcx-res").textContent).toContain("권리 취득일(양수·경매 등) 기준은 확인필요");
   expect(div.textContent).not.toMatch(/HW-0\d\d|SB-0\d\d/);
@@ -93,8 +94,8 @@ test("묶음 — 같은 묶음의 기한은 모두 같은 날(일수·셈법·�
           expect(new Set(ds).size).toBe(1);
         }
     }
-  expect(cases).toBe(34);
-  expect(groups).toBe(26); // 34건 → 26묶음(화면에서 26번 고르면 34건 모두)
+  expect(cases).toBe(44); // (v2.85.0) 검토의견으로 10건 추가
+  expect(groups).toBe(32); // 44건 → 32묶음(화면에서 32번 고르면 44건 모두)
 });
 
 test("선임신고 — 달력 산입·말일 연장·만료일, 결과 한 줄, 상세는 눌러서", () => {
@@ -223,12 +224,12 @@ test("34건 모두 — 분야·업무·대상·구분으로 고를 수 있고, �
           click(div.querySelector(".dcx-more"));
           const txt = div.querySelector(".dcx-panel").textContent.split("관련 해석례")[0];
           if (/\bP\d+\b|\bMB\b|§|\d{4}-\d{2}-\d{2}/.test(txt)) throw new Error(`${name}: ${txt.match(/.{0,40}(\bP\d+\b|\bMB\b|§|\d{4}-\d{2}-\d{2}).{0,40}/)[0]}`);
-          expect(div.querySelector(".dcx-pen .dcx-b").textContent).toMatch(/^(과태료|벌금)$/);
+          expect(div.querySelector(".dcx-pen .dcx-b").textContent).toMatch(/^(과태료|벌금|확인필요)$/);
         }
       }
     }
   }
-  expect(visits).toBe(26);
+  expect(visits).toBe(32);
   act(() => root.unmount());
 });
 
@@ -343,4 +344,78 @@ test("보조 계산기 — 관리자 모드에서만 민원 날짜계산기 하�
   const b = mount(<Tools adminMode />);
   expect(b.div.textContent).toContain("민원 날짜계산기");
   act(() => b.root.unmount());
+});
+
+// (v2.85.0) 주인 검토의견 반영 화면
+test("(v2.85.0) 실무교육 — 법정 기한 + 처분 기준일(달의 말일), 안내 문구", () => {
+  const { div, root } = mount(<DateCalc />);
+  click(btn(step(div, "업무"), "실무교육·감독자 교육"));
+  expect([...step(div, "구분").querySelectorAll(".dcx-opt b")].map((x) => x.textContent)).toEqual(["소방안전관리자", "소방안전관리보조자", "업무대행 감독자"]);
+  setVal(baseInput(div), "2026-12-15");
+  expect(resDate(div)).toBe("2027. 6. 15.(화)");
+  const x = div.querySelector(".dcx-res-x");
+  expect(x.textContent).toContain("처분 기준일");
+  expect(x.textContent).toContain("2027. 6. 30.(수)");
+  expect(div.querySelector(".dcx-guide").textContent).toContain("이수기한이 속한 달의 말일까지 미이수");
+  expect(div.querySelector(".dcx-cell.dl2").textContent).toContain("처분");
+  click(step(div, "구분").querySelectorAll(".dcx-opt")[2]); // 업무대행 감독자 — 처분 기준일 없음
+  expect(div.querySelector(".dcx-res-x")).toBeNull();
+  act(() => root.unmount());
+});
+
+test("(v2.85.0) 양수·경매 등 — 선임 안내 수령일도 넣으면 따로 산정, 서면 안내 문구", () => {
+  const { div, root } = mount(<DateCalc />);
+  expect(step(div, "안내")).toBeUndefined(); // 기준일 넣기 전에는 없음
+  setVal(baseInput(div), "2026-12-01");
+  const alt = step(div, "안내").querySelector('input[type="date"]');
+  setVal(alt, "2026-12-10");
+  expect(div.querySelector(".dcx-res-x").textContent).toContain("선임 안내 수령일 기준");
+  expect(div.querySelector(".dcx-res-x").textContent).toContain("2027. 1. 11.(월)"); // 12.10. 다음 날부터 30일 = 1.9.(토) → 1.11.(월)
+  expect(div.querySelector(".dcx-guide").textContent).toContain("선임 안내는 서면만 인정");
+  click(step(div, "기준일").querySelectorAll(".dcx-opt")[1]); // 다른 묶음 — 안내 수령일 칸 없음
+  expect(step(div, "안내")).toBeUndefined();
+  act(() => root.unmount());
+});
+
+test("(v2.85.0) 선임 연기 — 연기기한 3일(확인필요) → 이어서 선임신고 14일", () => {
+  const { div, root } = mount(<DateCalc />);
+  click(btn(step(div, "업무"), "선임 연기"));
+  setVal(baseInput(div), "2027-05-31");
+  expect(resDate(div)).toBe("2027. 6. 3.(목)");
+  expect(div.querySelector(".dcx-res").textContent).toContain("확인필요");
+  expect(div.querySelector(".dcx-guide").textContent).toContain("2급·3급만");
+  expect(div.querySelector(".dcx-pen").textContent).toContain("제재 조항 미기재");
+  expect(div.querySelector(".dcx-chain .dcx-res-date b").textContent).toBe("2027. 6. 17.(목)");
+  act(() => root.unmount());
+});
+
+test("(v2.85.0) 선임신고 — 지연 과태료 + 성명 등 게시 과태료 별도 한 줄 · 도달주의", () => {
+  const { div, root } = mount(<DateCalc />);
+  click(btn(step(div, "업무"), "선임신고"));
+  setVal(baseInput(div), "2026-12-18");
+  const pen = div.querySelector(".dcx-pen");
+  expect(pen.querySelector(".dcx-tier")).not.toBeNull();
+  expect(pen.textContent).toContain("별도");
+  expect(pen.textContent).toContain("1차 50 · 2차 100 · 3차 이상 200만원");
+  expect(div.querySelector(".dcx-guide").textContent).toContain("도달주의");
+  act(() => root.unmount());
+});
+
+test("(v2.85.0) 하자보수 — 관련 행정처분 접기, 지급보증 과태료 연결 없음 · 점검인력 배치통보 과태료 미표시", () => {
+  const { div, root } = mount(<DateCalc />);
+  click(btn(step(div, "분야"), "공사업·관리업"));
+  click(btn(step(div, "업무"), "공사·감리"));
+  click([...step(div, "구분").querySelectorAll(".dcx-opt")].find((x) => x.textContent.includes("하자보수")));
+  setVal(baseInput(div), "2027-01-15");
+  click(div.querySelector(".dcx-more"));
+  const det = div.querySelector(".dcx-detail");
+  expect(det.textContent).toContain("관련 행정처분");
+  expect(det.textContent).toContain("영업정지 1개월");
+  expect(det.textContent).not.toContain("지급보증");
+  click(btn(step(div, "분야"), "자체점검"));
+  click(btn(step(div, "업무"), "점검 결과 보고"));
+  click([...step(div, "구분").querySelectorAll(".dcx-opt")].find((x) => x.textContent.includes("배치상황")));
+  expect(div.querySelector(".dcx-pen").textContent).toContain("예고안 미공포");
+  expect(div.querySelector(".dcx-pen").textContent).not.toContain("300만원");
+  act(() => root.unmount());
 });

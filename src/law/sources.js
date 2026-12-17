@@ -15,7 +15,7 @@ export const HIST24_PAGES = {
 
 /** 판정 규칙 개정 이력 표시용 (사이트 머리말·바닥글에 노출) */
 export const RULES_REV = {
-  version: "2.84.0",
+  version: "2.85.0",
   date: "2026-12-17",
   note: "민원 날짜계산기 — 기준일 입력 전 숨김·용어 정비(관리자 검증 중, 판정 규칙 변경 없음)",
 };

@@ -2286,6 +2286,12 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 .dcx-dday { font-size: 13px; font-weight: 800; background: rgba(255, 255, 255, 0.18); padding: 2px 9px; border-radius: 999px; }
 .dcx-dday.past { background: #ffd2cc; color: #8e1d14; }
 .dcx-res-line { font-size: 13.5px; line-height: 1.5; }
+/* (v2.85.0) 처분 기준일·선임 안내 수령일 기준 등 둘째 결과 · 안내 문구 */
+.dcx-res-x { font-size: 13.5px; line-height: 1.5; }
+.dcx-res-x span { opacity: 0.8; }
+.dcx-res-x small { font-size: 12px; opacity: 0.75; }
+.dcx-guide { margin: 2px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.55; }
+.dcx-guide li + li { margin-top: 2px; }
 .dcx-res-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; opacity: 0.8; }
 .dcx-res-meta span + span::before { content: "·"; margin-right: 10px; }
 .dcx-res .dcx-warn { background: rgba(255, 220, 120, 0.2); color: #ffe7a6; }

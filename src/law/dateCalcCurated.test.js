@@ -2,7 +2,7 @@
 import DATA from "./data/dateCalcData.json";
 import HOL from "./data/holidaysKR.json";
 import { makeCalendar, calcItem } from "./dateCalc";
-import { CURATED, TOPICS, curatedItems, sanctionInfo, prettyRef, METHODS, methodOf, plainText, delayFines } from "./dateCalcView";
+import { CURATED, TOPICS, curatedItems, sanctionInfo, prettyRef, METHODS, methodOf, plainText, delayFines, NO_SANCTION } from "./dateCalcView";
 
 const cal = makeCalendar(HOL);
 const LIST = curatedItems(DATA.items);
@@ -18,6 +18,12 @@ test("정리 목록 — 과태료 또는 벌금 대상만, 「전까지」·역�
     expect(i.calculable).toBe(true);
     expect(["MB_R", "EV_PRE", "SP_B9", "CYC", "NA", "IMM", "HJ"]).not.toContain(i.code);
     const s = sanctionInfo(i, DATA.items, DATA.fines);
+    // (v2.85.0) 검토의견으로 넣은 지침·질의회신 근거 항목 등은 제재 미기재(확인필요) — 그 밖은 과태료·벌금
+    if (NO_SANCTION.has(i.id)) {
+      expect(s.kind).toBeNull();
+      expect(i.status === "확인필요" || i.id === "SB-042" || i.id === "HW-073").toBe(true);
+      return;
+    }
     expect(["과태료", "벌금"]).toContain(s.kind);
     if (s.kind === "과태료") expect(s.fines.length).toBeGreaterThan(0);
     if (s.kind === "벌금") expect(s.headline).toMatch(/벌금$/);
@@ -33,7 +39,7 @@ test("벌금 — 소방안전관리자 선임은 300만원 이하, 「위와 같
   expect(a.kind).toBe("벌금");
   expect(a.headline).toBe("300만원 이하 벌금");
   expect(a.lines[0]).toBe("미선임: 화재예방법 제50조제3항제3호 300만원 이하 벌금");
-  for (const id of ["HW-059", "HW-062", "HW-067", "HW-069"]) expect(sanctionInfo(by[id], DATA.items, DATA.fines).headline).toBe("300만원 이하 벌금");
+  for (const id of ["HW-059", "HW-062", "HW-067", "HW-069", "HW-061", "HW-063", "HW-064"]) expect(sanctionInfo(by[id], DATA.items, DATA.fines).headline).toBe("300만원 이하 벌금");
   expect(sanctionInfo(by["SB-030"], DATA.items, DATA.fines).headline).toBe("1년 이하 징역 또는 1천만원 이하 벌금");
   expect(sanctionInfo(by["WH-36"], DATA.items, DATA.fines).headline).toBe("1천500만원 이하 벌금");
   expect(sanctionInfo(by["HW-071"], DATA.items, DATA.fines).kind).toBe("과태료");
@@ -50,8 +56,7 @@ test("조항 표기 — § 기호를 제○조제○항제○호로", () => {
 });
 
 test("셈 방식 정리 — 목록 항목은 모두 설명이 있는 방식, 설명에 계산 기호 없음", () => {
-  const keys = new Set(LIST.map((i) => i.code));
-  keys.forEach((k) => expect(METHODS.map((m) => m.key)).toContain(k));
+  LIST.forEach((i) => expect(methodOf(i)).not.toBeNull()); // (v2.85.0) MW_H(선임기간 지정 통보)는 민원 처리기간 설명
   METHODS.forEach((m) => {
     [m.title, m.who, m.short, ...m.rules].forEach((t) => expect(t).not.toMatch(/\b(MB|HJ|MW_|SP_|P\d)/));
     [m.short, ...m.rules].forEach((t) => expect(t).not.toMatch(/니다|요\.?$/)); // 개조식

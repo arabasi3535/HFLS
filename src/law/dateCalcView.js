@@ -175,10 +175,18 @@ export function countSummary(marks) {
 
 const PCODE = { MB: ["P1", "P2", "P3", "P4", "P6"], ORD: ["P1", "P2", "P3", "P4"], MB_R: ["P11"], MW_D: ["P9"], MW_H: ["P9"], MW_I: ["P9"], MW_C: ["P9"], HJ: ["P5", "P7"], "SP_23③": ["P12"], EV_PRE: ["P13"] };
 /** 관련 계산원칙 — 항목 글에 적힌 P번호 + 계산법의 기본 원칙 */
-export function relatedPrinciples(item, eff, principles) {
+// (v2.85.0) 검토의견 D5 — 자체점검 보고 2건은 시행규칙 제23조제3항(P12)만 근거로 표시
+const ONLY_PRINS = { "SB-043": ["P12"], "SB-044": ["P12"] };
+// (v2.85.0) 검토의견 D5 — 화면에서 뺀 해석례(링크 정정 메모라 근거가 아님)
+export const HIDDEN_INTERPS = new Set(["I-051"]);
+export function relatedPrinciples(item, eff, principles, fines) {
+  if (ONLY_PRINS[item.id]) return principles.filter((p) => ONLY_PRINS[item.id].includes(p.id));
   const txt = [item.rationale, item.firstDayRule, item.countUnit, item.endHolidayRule, item.note, ...(item.issues || []).map((x) => (typeof x === "string" ? x : JSON.stringify(x)))].join(" ");
   const ids = new Set([...(PCODE[eff.code] || []), ...(txt.match(/P\d+/g) || [])]);
-  if (item.fineIds && item.fineIds.length) ids.add("P14");
+  ids.delete("P14");
+  // (v2.85.0) 검토의견 D4 — 과태료 지연기간(P14)은 지연기간형 과태료가 연결된 항목에만
+  const F = new Map((fines || []).map((f) => [f.id, f]));
+  if ((item.fineIds || []).some((id) => F.get(id) && F.get(id).scheme === "delay")) ids.add("P14");
   return principles.filter((p) => ids.has(p.id));
 }
 
@@ -186,7 +194,7 @@ export function relatedPrinciples(item, eff, principles) {
 export function relatedInterps(item, prins, interps) {
   const txt = [item.rationale, item.firstDayRule, item.countUnit, item.endHolidayRule, item.note, ...prins.map((p) => `${p.interpretations || ""} ${p.basisText || ""}`)].join(" ");
   const refs = new Set(txt.match(/\d{2,4}[-도두다누]\d{3,5}/g) || []);
-  return interps.filter((x) => x.usable && x.ref && [...refs].some((r) => x.ref.includes(r)));
+  return interps.filter((x) => x.usable && x.ref && !HIDDEN_INTERPS.has(x.id) && [...refs].some((r) => x.ref.includes(r)));
 }
 
 /** 목록 검색(민원명·조문·ID·기간 문구) */
@@ -208,11 +216,23 @@ export const CURATED = [
   ["HW-059", "소방안전관리자 선임(증축·용도변경)", "증축 사용승인일·용도변경 대장 기재일", "소방안전관리자"],
   ["HW-060", "소방안전관리자 선임(양수·경매 등)", "권리 취득일(또는 선임 안내 수령일)", "소방안전관리자"],
   ["HW-062", "소방안전관리자 재선임(해임·퇴직)", "해임·퇴직일(근무 종료일)", "소방안전관리자"],
+  // (v2.85.0) 검토의견 A-2 — 선임 기준일 추가(뒤 3건은 지침·질의회신 근거라 확인필요)
+  ["HW-061", "소방안전관리자 선임(관리 권원 분리·조정)", "권원 분리·조정일", "소방안전관리자"],
+  ["HW-063", "소방안전관리자 선임(업무대행 종료)", "업무대행 종료일", "소방안전관리자"],
+  ["HW-064", "소방안전관리자 선임(자격 정지·취소)", "자격 정지·취소일", "소방안전관리자"],
+  ["HW-062Y", "소방안전관리자 선임(선임 유예 후 사용개시)", "사용개시일", "소방안전관리자"],
+  ["HW-073D", "소방안전관리자 선임(감독자 교육 미이수)", "감독자 교육기한 만료일", "소방안전관리자"],
+  ["HW-075R", "건설현장 소방안전관리자 재선임(해임)", "해임일", "소방안전관리자"],
+  // (v2.85.0) 검토의견 A-3 — 선임 연기
+  ["HW-065D", "소방안전관리자 선임 연기기한", "시험일·수료일", "소방안전관리자"],
+  ["HW-066", "선임 연기 → 선임기간 지정 통보(소방서장)", "연기신청서 접수일", "소방안전관리자"],
   ["HW-067", "소방안전관리보조자 선임(신규)", "사용승인일", "소방안전관리자"],
   ["HW-069", "소방안전관리보조자 재선임(해임·퇴직)", "해임·퇴직일(근무 종료일)", "소방안전관리자"],
   ["HW-071", "소방안전관리자·보조자 선임신고", "선임일", "소방안전관리자"],
   ["HW-075", "건설현장 소방안전관리자 선임신고", "선임일", "소방안전관리자"],
   ["HW-088", "소방안전관리자 실무교육(최초)", "선임일", "소방안전관리자"],
+  ["HW-090M", "소방안전관리보조자 실무교육(최초·지정된 사람)", "선임일", "소방안전관리자"],
+  ["HW-073", "업무대행 감독자 교육", "감독자 선임일", "소방안전관리자"],
   ["SB-030", "최초점검(신축 등)", "사용승인일", "자체점검"],
   ["SB-043", "자체점검 결과보고서 제출(관리업자 → 관계인)", "점검 완료일", "자체점검"],
   ["SB-044", "자체점검 결과 보고(관계인 → 소방서)", "점검 완료일", "자체점검"],
@@ -285,10 +305,13 @@ export function sanctionInfo(item, items, fines) {
   if (!/벌금|징역/.test(txt) && !/§/.test(txt)) return { kind: null, fines: [], lines: [], headline: null };
   let m = txt.match(FINE_AMT);
   if (!m) {
-    const ref = (txt.match(/§\s?\d+[①-⑳]?\d*/) || [])[0];
-    if (ref) {
+    // (v2.85.0) 조항이 여럿이면 차례로(예: 「법 §35①② 위반 미선임: 법 §50③3」 → §50③3의 금액)
+    for (const ref of txt.match(/§\s?\d+[①-⑳]?\d*/g) || []) {
       const other = items.find((i) => i.lawKey === item.lawKey && (i.sanction || "").includes(ref) && FINE_AMT.test(i.sanction || ""));
-      if (other) m = other.sanction.match(FINE_AMT);
+      if (other) {
+        m = other.sanction.match(FINE_AMT);
+        break;
+      }
     }
   }
   if (!m && !/벌금|징역/.test(txt)) return { kind: null, fines: [], lines: [], headline: null };
@@ -334,7 +357,7 @@ export const METHODS = [
     key: "MW",
     title: "민원 처리기간 — 근무시간·근무일",
     short: "5일 이하 근무시간 · 6일 이상 근무일",
-    who: "행정기관의 민원 처리기간(본 목록 해당 없음)",
+    who: "행정기관의 민원 처리기간(선임 연기 시 선임기간 지정 통보)",
     rules: ["5일 이하: 접수 시각부터 근무시간 계산(1일 8시간, 토·일·공휴일 제외)", "6일 이상: 초일 산입, 근무일만 산입", "주·월·연 단위: 초일 산입"],
     basis: "민원 처리에 관한 법률 제19조",
     prins: ["P9"],
@@ -357,7 +380,7 @@ export const METHODS = [
 ];
 
 /** 항목이 쓰는 셈 방식 */
-export const methodOf = (item) => METHODS.find((m) => m.key === item.code) || null;
+export const methodOf = (item) => METHODS.find((m) => m.key === item.code || (m.key === "MW" && /^MW_/.test(item.code || ""))) || null;
 
 /** 원칙 글의 계산 기호(MB·HJ 등)와 P번호를 지운다 */
 export const plainText = (s) =>
@@ -419,6 +442,12 @@ export const TASKS = [
       { id: "HW-059", who: "소방안전관리자", label: "사용승인일", sub: "증축·용도변경" },
       { id: "HW-060", who: "소방안전관리자", label: "권리 취득일", sub: "양수·경매 등" },
       { id: "HW-062", who: "소방안전관리자", label: "근무 종료일", sub: "해임·퇴직 → 재선임" },
+      { id: "HW-061", who: "소방안전관리자", label: "권원 분리·조정일", sub: "관리 권원 분리" },
+      { id: "HW-063", who: "소방안전관리자", label: "업무대행 종료일", sub: "대행계약 해지·종료" },
+      { id: "HW-064", who: "소방안전관리자", label: "자격 정지·취소일", sub: "자격 정지·취소" },
+      { id: "HW-062Y", who: "소방안전관리자", label: "사용개시일", sub: "선임 유예 후" },
+      { id: "HW-073D", who: "소방안전관리자", label: "감독자 교육기한 만료일", sub: "감독자 교육 미이수" },
+      { id: "HW-075R", who: "소방안전관리자", label: "해임일", sub: "건설현장 → 재선임", next: "HW-075" },
       { id: "HW-067", who: "소방안전관리보조자", label: "사용승인일", sub: "신축" },
       { id: "HW-069", who: "소방안전관리보조자", label: "근무 종료일", sub: "해임·퇴직 → 재선임" },
     ],
@@ -433,7 +462,28 @@ export const TASKS = [
       { id: "HW-075", label: "건설현장", sub: "건설현장 소방안전관리자" },
     ],
   },
-  { key: "fsm-edu", topic: "소방안전관리자", name: "실무교육(최초)", ask: "기준일", cases: [{ id: "HW-088", label: "선임일" }] },
+  {
+    key: "fsm-defer",
+    topic: "소방안전관리자",
+    name: "선임 연기",
+    ask: "구분",
+    next: "HW-071",
+    cases: [
+      { id: "HW-065D", label: "연기기한", sub: "시험일·수료일부터 3일(운영기준)" },
+      { id: "HW-066", label: "선임기간 지정 통보", sub: "소방서장, 3일 이내" },
+    ],
+  },
+  {
+    key: "fsm-edu",
+    topic: "소방안전관리자",
+    name: "실무교육·감독자 교육",
+    ask: "구분",
+    cases: [
+      { id: "HW-088", label: "소방안전관리자", sub: "실무교육(최초)" },
+      { id: "HW-090M", label: "소방안전관리보조자", sub: "지정된 사람 3개월" },
+      { id: "HW-073", label: "업무대행 감독자", sub: "감독자 교육" },
+    ],
+  },
   { key: "self-first", topic: "자체점검", name: "최초점검", ask: "기준일", cases: [{ id: "SB-030", label: "사용승인일", sub: "신축 등" }] },
   {
     key: "self-rep",
@@ -614,7 +664,7 @@ export function groupCases(cases, sanctionKey) {
   const at = new Map();
   for (const c of cases) {
     const i = c.item;
-    const k = [i.code, i.amount, i.unit, sanctionKey(i)].join("|");
+    const k = [i.code, i.amount, i.unit, sanctionKey(i), c.next || ""].join("|");
     if (!at.has(k)) {
       at.set(k, groups.length);
       groups.push({ key: k, cases: [] });
@@ -637,7 +687,7 @@ export function hintText(cases) {
 /** 묶음 이름 — 업무 전체가 한 묶음이면 업무 이름, 아니면 고른 구분 이름을 이음 */
 export function groupTitle(task, group, who, groupsCount) {
   if (group.cases.length === 1) return group.item.dispName;
-  if (groupsCount === 1) return task.title || `${who || task.topic} ${task.name}`;
+  if (groupsCount === 1 || group.cases.length >= 3) return task.title || `${who || task.topic} ${task.name}`;
   return group.cases.map(caseName).join(" · ");
 }
 
@@ -651,3 +701,57 @@ export function groupHint(task, group) {
 }
 
 export const DELAY_TOPIC = "과태료 지연기간";
+
+// ============================================================
+// (v2.85.0) 주인 검토의견 반영 — 결과 아래 안내 문구·처분 기준일·제재 미기재 항목
+//  · 문구 출처는 검토의견서(지침·질의회신·자료집, 원문 미대조) — 계산 방식은 바꾸지 않음
+// ============================================================
+const EDU_RULE = "과태료(50만원, 차수 구분 없음)·행정처분(1차 경고, 2차 자격정지 3개월, 3차 6개월)은 이수기한이 속한 달의 말일까지 미이수한 경우에 함(소방청 지침)";
+const SB46 = "소방청 질의답변은 초일 산입으로 안내한 사례가 있어(하루 앞당겨짐) 처분 전 확인 필요";
+export const GUIDE = {
+  "HW-088": [EDU_RULE],
+  "HW-090M": [EDU_RULE, "3개월 대상: 시행령 별표 5 제2호마목에 따라 지정된 사람(대상 범위 확인필요)"],
+  "HW-060": ["선임 안내는 서면만 인정 — 구두·전화 안내는 불인정, 설명 후 관계자 서명을 받은 경우는 서면으로 봄"],
+  "HW-062Y": ["사용개시는 7일 이내 소방서에 통보(지침)"],
+  "HW-073D": ["감독자 교육기한: 감독자로 선임된 날부터 3개월(화재예방법 제24조제3항)"],
+  "HW-073": ["교육기한 경과 시 그날부터 30일 이내 소방안전관리자 선임명령(질의회신) — 「선임·재선임」의 감독자 교육기한 만료일로 산정"],
+  "HW-075": ["건설현장 소방안전관리자는 착공신고일까지 선임(선임기간: 착공신고일~사용승인일)"],
+  "HW-065D": ["연기 신청은 2급·3급만 가능", "연기 신청은 선임기한(30일) 안에", "연기기한 3일은 운영기준 — 법령에는 정한 바 없음", "개정(안)의 5일은 미공포(참고)"],
+  "HW-066": ["소방서장은 연기신청서를 받은 날부터 3일 이내 선임기간을 정해 통보(시행규칙 제14조제4항)", "산정 방식: 근무시간 기준(현행) — 검토의견은 민법 방식, 확인필요"],
+  "HW-054": ["제출 의무자: 진단기관"],
+  "HW-096": ["공공기관 특급 소방안전관리대상물은 결과 제출 의무 없음(공공기관 규정 적용)"],
+  "KS-29": ["변경일 = 행정기관이 설계변경을 승인한 날", "분할합병 지위승계는 등록수첩 발급일"],
+  "SB-046": [SB46],
+  "SB-047": [SB46],
+};
+/** 처분 기준일 = 법정 기한이 속한 달의 말일(실무교육 미이수자 처리지침) */
+export const MONTH_END = new Set(["HW-088", "HW-090M"]);
+/** 자료에 제재 조항이 없거나 미확정인 항목(정리 목록의 「과태료·벌금 대상만」 예외) */
+export const NO_SANCTION = new Set(["HW-062Y", "HW-073D", "HW-075R", "HW-065D", "HW-066", "HW-073", "SB-042"]);
+/** 우편 제출 도달주의 안내 대상 — 관계인 등이 소방서 등에 내는 신고·제출·보고 */
+const ARRIVAL_RE = /신고|결과 제출|결과 보고|이행완료 보고/;
+export const ARRIVAL = "우편 제출은 도달주의 — 기한 안에 소방서 등 접수기관에 도달해야 함";
+export const needsArrival = (item) => ARRIVAL_RE.test(item.dispName || item.name || "") && item.id !== "SB-043";
+
+/** 묶음의 안내 문구 — 같은 문구는 한 번, 묶음 안 일부 구분에만 해당하면 앞에 구분 이름 */
+export function guideLines(cases) {
+  const out = [];
+  const seen = new Set();
+  const multi = cases.length > 1;
+  for (const c of cases)
+    for (const g of GUIDE[c.id] || []) {
+      if (seen.has(g)) continue;
+      seen.add(g);
+      const all = cases.every((x) => (GUIDE[x.id] || []).includes(g));
+      out.push(multi && !all ? `${caseName(c)}: ${g}` : g);
+    }
+  if (cases.some((c) => needsArrival(c.item))) out.push(ARRIVAL);
+  return out;
+}
+
+/** 달의 말일 — 「2027-06-15」 → 「2027-06-30」 */
+export function monthEnd(ds) {
+  const [y, m] = ds.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${ds.slice(0, 8)}${String(last).padStart(2, "0")}`;
+}
