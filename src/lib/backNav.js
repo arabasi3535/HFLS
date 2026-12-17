@@ -4,6 +4,7 @@
 //  · 버튼으로 닫아 되돌릴 것이 없어지면 넣어 둔 칸을 조용히 지움 → 뒤로가기를 두 번 누르는 일 없음
 //  · 첫 화면(신축 건축물)에서 되돌릴 것이 없을 때만 기존처럼 앱을 나감
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePanelActive } from "./panel";
 
 const MARK = "hflsBack";
 const stack = []; // 등록 순서 = 화면이 열린 순서, 맨 뒤가 맨 위
@@ -68,10 +69,13 @@ function register(fn) {
 export function useBack(active, onBack) {
   const ref = useRef(onBack);
   ref.current = onBack;
+  // (v2.38.25) 감춰 둔 탭(다른 탭을 보는 중)은 뒤로가기를 가로채지 않음 — 다시 보이면 다시 등록
+  const vis = usePanelActive();
+  const on = !!active && vis;
   useEffect(() => {
-    if (!active) return undefined;
+    if (!on) return undefined;
     return register(() => ref.current && ref.current());
-  }, [active]);
+  }, [on]);
 }
 
 /**

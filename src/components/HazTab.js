@@ -336,11 +336,8 @@ export default function HazTab() {
               }}
               aria-label="위험물시설 선택"
             >
-              {!no && (
-                <option value="" disabled>
-                  위험물시설 선택
-                </option>
-              )}
+              {/* (v2.38.25) 고른 뒤에도 다시 빈 칸으로 돌아갈 수 있게 항상 둠 */}
+              <option value="">위험물시설 선택</option>
               {HAZ_GROUPS.map(([g, list]) => (
                 <optgroup key={g} label={g}>
                   {list.map(([k, l]) => (

@@ -2475,3 +2475,24 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 .dl-ask .fd-send-h .dl-ask-name { white-space: normal; word-break: break-all; font-size: 13px; color: var(--ink); }
 .dl-ask-info { font-size: 12.5px; color: var(--muted); }
 .dl-ask-note { font-size: 12.5px; color: var(--muted); background: var(--bg); border-radius: 8px; padding: 6px 8px; }
+
+/* (v2.38.25) 탭을 옮겨도 입력 유지 — 감춰 둔 탭(하위 탭)은 화면에서만 숨김. 보이는 탭은 감싼 틀이 배치에 끼지 않게 */
+.tab-pane { display: contents; }
+.tab-pane.tab-pane-off { display: none !important; }
+.etc > .tab-pane > .tl-tabs { margin: 0; }
+/* 탭 이름 아래 작은 「초기화」 — 입력한 탭에만 보이고, 자리는 늘 비워 둬 탭 줄 높이가 바뀌지 않음 */
+.tabs .tab-cell { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
+.tabs .tab-cell > button:first-child { padding-bottom: 6px; }
+.tabs button.tab-rst { margin: 1px 0 5px; padding: 0 8px; height: 18px; line-height: 16px; font-size: 11px; font-weight: 600; color: #fff; background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 9px; }
+.tabs button.tab-rst:hover, .tabs button.tab-rst:focus-visible { background: rgba(255, 255, 255, 0.28); }
+.tabs .tab-rst-gap { display: block; height: 24px; }
+/* 제목 → 처음 화면으로: 「새로고침」·「전체 초기화」 고르기 */
+.rs-opts { display: flex; flex-direction: column; gap: 8px; }
+.rs-opt { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); font: inherit; cursor: pointer; }
+.rs-opt b { font-size: 14.5px; }
+.rs-opt span { font-size: 12.5px; color: var(--muted); }
+.rs-opt:hover, .rs-opt:focus-visible { border-color: var(--brand); }
+.rs-opt.rs-all b { color: var(--brand); }
+.rs-ask-bg { z-index: 1200; }
+.rs-info { font-size: 12.5px; color: var(--muted); }
+.rs-note { font-size: 12.5px; color: var(--muted); background: var(--bg); border-radius: 8px; padding: 6px 8px; }

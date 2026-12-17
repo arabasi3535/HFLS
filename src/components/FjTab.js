@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { FJ_INTRO, FJ_APPS } from "../law/fjApps";
 import { loadDownloads, countDownload } from "../lib/remote";
 import { useBack } from "../lib/backNav";
+import { useCloseWhenHidden } from "../lib/panel";
 import { askLink } from "../lib/download";
 
 // ============================================================
@@ -11,6 +12,7 @@ export default function FjTab() {
   const [dl, setDl] = useState(null); // 내려받기 횟수 — 저장소 미설정이면 표시 안 함
   const [big, setBig] = useState(null); // 미리보기 크게 보기
   useBack(!!big, () => setBig(null)); // (v2.74.0) 휴대폰 뒤로가기 → 크게 보기 닫기
+  useCloseWhenHidden(() => setBig(null)); // (v2.38.25) 다른 탭으로 가면 크게 보기 닫음
   useEffect(() => {
     let on = true;
     loadDownloads().then((c) => on && setDl(c));

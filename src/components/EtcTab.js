@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Pane, useGo } from "../lib/panel";
 import VideoTab from "./VideoTab";
 import PaperTab from "./PaperTab";
 import LawTab from "./LawTab";
@@ -41,6 +42,11 @@ export default function EtcTab({ onGo }) {
     }
   });
   const goSub = useBackHistory(sub, setSub); // (v2.74.0) 휴대폰 뒤로가기 → 직전 하위 탭
+  // (v2.38.25) 한 번 연 하위 탭은 감춰 둘 뿐 지우지 않음 — 다른 하위 탭·다른 탭에 다녀와도 입력·검색 결과 그대로(초기화 전까지)
+  const [seen, setSeen] = useState(() => ({ [sub]: true }));
+  useEffect(() => setSeen((p) => (p[sub] ? p : { ...p, [sub]: true })), [sub]);
+  // 검토 결과의 「관련 질의회신 찾기」 등 — 이미 열려 있는 이 탭에도 하위 탭 이동을 전달
+  useGo("etc", (d) => d.sub && SUBS.some((x) => x[0] === d.sub) && goSub(d.sub));
   useEffect(() => {
     try {
       localStorage.setItem(KEY, sub);
@@ -57,22 +63,28 @@ export default function EtcTab({ onGo }) {
           </button>
         ))}
       </nav>
-      {sub === "video" && <VideoTab onGo={onGo} />}
-      {sub === "law" && <LawTab />}
-      {sub === "terms" && <DefsTab />}
-      {sub === "lawhist" && (
-        <div className="lt-merge">
-          <LawHistTab />
-          <LawTimelineTab />
-        </div>
+      {SUBS.map(([k]) =>
+        seen[k] || sub === k ? (
+          <Pane key={k} show={sub === k}>
+            {k === "video" && <VideoTab onGo={onGo} />}
+            {k === "law" && <LawTab />}
+            {k === "terms" && <DefsTab />}
+            {k === "lawhist" && (
+              <div className="lt-merge">
+                <LawHistTab />
+                <LawTimelineTab />
+              </div>
+            )}
+            {k === "qa" && <QaTab />}
+            {k === "guide" && <GuideTab />}
+            {k === "haz" && <HazTab />}
+            {k === "paper" && <PaperTab />}
+            {k === "site" && <SiteTab />}
+            {k === "practice" && <PracticeTab />}
+            {k === "fj" && <FjTab />}
+          </Pane>
+        ) : null
       )}
-      {sub === "qa" && <QaTab />}
-      {sub === "guide" && <GuideTab />}
-      {sub === "haz" && <HazTab />}
-      {sub === "paper" && <PaperTab />}
-      {sub === "site" && <SiteTab />}
-      {sub === "practice" && <PracticeTab />}
-      {sub === "fj" && <FjTab />}
     </div>
   );
 }

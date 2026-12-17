@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import FieldTab from "./FieldTab";
 import KfiCheckTab from "./KfiCheckTab";
 import { useBackHistory } from "../lib/backNav";
+import { Pane } from "../lib/panel";
 
 const KEY = "hfls_site_sub";
 const SUBS = [
@@ -20,6 +21,9 @@ export default function SiteCheckTab() {
     }
   });
   const goSub = useBackHistory(sub, setSub); // (v2.74.0) 휴대폰 뒤로가기 → 직전 하위 탭
+  // (v2.38.25) 한 번 연 하위 탭은 감춰 둘 뿐 지우지 않음(입력·조회 결과 유지)
+  const [seen, setSeen] = useState(() => ({ [sub]: true }));
+  useEffect(() => setSeen((p) => (p[sub] ? p : { ...p, [sub]: true })), [sub]);
   useEffect(() => {
     try {
       localStorage.setItem(KEY, sub);
@@ -36,8 +40,16 @@ export default function SiteCheckTab() {
           </button>
         ))}
       </nav>
-      {sub === "record" && <FieldTab />}
-      {sub === "kfi" && <KfiCheckTab />}
+      {(seen.record || sub === "record") && (
+        <Pane show={sub === "record"}>
+          <FieldTab />
+        </Pane>
+      )}
+      {(seen.kfi || sub === "kfi") && (
+        <Pane show={sub === "kfi"}>
+          <KfiCheckTab />
+        </Pane>
+      )}
     </div>
   );
 }

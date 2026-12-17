@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useGo } from "../lib/panel";
 import { createPortal } from "react-dom";
 
 // ============================================================
@@ -245,6 +246,15 @@ export default function QaTab() {
     started.current = true;
     if (q) run(q, "2", 1, src);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // (v2.38.25) 이미 열려 있는 질의회신에 검토 결과의 「관련 질의회신 찾기」 검색어가 오면 바로 검색
+  useGo("qa", (d) => {
+    const k = String(d.q || "").trim();
+    if (!k) return;
+    setQ(k);
+    setSec("2");
+    run(k, "2", 1, src);
+  });
 
   const more = res && res.items.length < res.total;
   return (

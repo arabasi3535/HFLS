@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { usePanelActive } from "../lib/panel";
 import { CHANNEL, VIDEOS, THUMB_REV } from "../law/videos";
 import { VIDEO_DESC } from "../law/videoDesc";
 import LiveVideos from "./LiveVideos";
@@ -38,6 +39,11 @@ function Desc({ text }) {
 export default function VideoTab({ onGo }) {
   // play: { id, title, own(재후준 영상), go, ch(외부 채널) }
   const [play, setPlay] = useState(null);
+  // (v2.38.25) 다른 탭·하위 탭으로 가면(감춰지면) 재생 중인 영상은 닫음 — 소리가 계속 나지 않게
+  const active = usePanelActive();
+  useEffect(() => {
+    if (!active) setPlay(null);
+  }, [active]);
   const top = () => window.scrollTo({ top: 0, behavior: "smooth" });
   const playOwn = (v) => {
     setPlay({ id: v.id, title: v.title, own: true, go: v.go });

@@ -92,7 +92,11 @@ test("앱으로 돌아오면 서비스워커 새 판 확인", async () => {
 });
 
 // ── 서비스워커(public/sw.js): 네트워크가 빠르면 새 화면, 늦으면 보관본 ──
-function loadSw({ netDelay, netHtml = "<html>new</html>" }) {
+// (v2.38.25) 서비스워커는 앱 화면(id="root"와 main.js가 있는 화면)만 쓰므로 시험용 화면도 그렇게 만듦
+const OLD = '<html><script src="/static/js/main.old.js"></script><div id="root"></div></html>';
+const NEW = '<html><script src="/static/js/main.new.js"></script><div id="root"></div></html>';
+
+function loadSw({ netDelay, netHtml = NEW }) {
   const listeners = {};
   const store = new Map();
   const mkRes = (body, type = "text/html") => {
@@ -106,7 +110,7 @@ function loadSw({ netDelay, netHtml = "<html>new</html>" }) {
     };
     return r;
   };
-  store.set("/index.html", mkRes("<html>old</html>"));
+  store.set("/index.html", mkRes(OLD));
   const cache = {
     match: async (k) => store.get(typeof k === "string" ? k : k.url) || null,
     put: async (k, v) => store.set(typeof k === "string" ? k : k.url, v),
@@ -145,10 +149,10 @@ async function navigate(listeners) {
 
 test("서비스워커: 네트워크가 빨리 답하면 보관본 대신 새 화면으로 엶", async () => {
   const { listeners } = loadSw({ netDelay: 20 });
-  expect(await navigate(listeners)).toBe("<html>new</html>");
+  expect(await navigate(listeners)).toBe(NEW);
 });
 
 test("서비스워커: 네트워크가 늦으면(행정망 등) 보관본으로 먼저 엶", async () => {
   const { listeners } = loadSw({ netDelay: 3000 });
-  expect(await navigate(listeners)).toBe("<html>old</html>");
+  expect(await navigate(listeners)).toBe(OLD);
 }, 8000);

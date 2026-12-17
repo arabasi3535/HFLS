@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { useGo } from "../lib/panel";
 import PumpCalc from "./PumpCalc";
 import HazmatCalc from "./HazmatCalc";
 import CombustibleCalc from "./CombustibleCalc";
@@ -432,6 +433,8 @@ export default function Tools({ link, onApply, adminMode }) {
     setSub(link.kind);
   }, [link]);
   useEffect(() => save({ ...all, sub }), [all, sub]);
+  // (v2.38.25) 영상 자료 「앱에서 해 보기」 — 이미 열려 있는 보조 계산기에도 하위 탭 이동 전달
+  useGo("tools", (d) => d.sub && subs.some(([k]) => k === d.sub) && goSub(d.sub));
   const part = (k) => [all[k] || {}, (v) => setAll((p) => ({ ...p, [k]: v }))];
   const [pumpSeen, setPumpSeen] = useState(sub === "pump");
   useEffect(() => {

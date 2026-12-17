@@ -23,6 +23,9 @@ import GovGate from "./components/GovGate";
 import AdminLogin from "./components/AdminLogin";
 import { lineTag } from "./lib/versionTags";
 import { useBackHistory } from "./lib/backNav";
+import { Pane, sendGo } from "./lib/panel";
+import { RESET_TABS, clearTab, clearAll, hasInput, loadDirty, saveDirty, isEdit } from "./lib/tabReset";
+import { ResetAsk, HomeAsk } from "./components/ResetAsk";
 import UpdateNotice, { openNotice } from "./components/UpdateNotice";
 import NOTICE from "./notice.json";
 
@@ -128,6 +131,15 @@ function provisionalReasons(rv, input) {
   return out;
 }
 
+/** (v2.38.25) 저장소 꺼내기 — 막힌 환경이면 null */
+function safeStore(name) {
+  try {
+    return window[name] || null;
+  } catch (e) {
+    return null;
+  }
+}
+
 export default function App() {
   const [inputs, setInputs] = useState(() => ({ new: restore(K.new), existing: restore(K.existing) }));
   const [overrides, setOverrides] = useState(() => load(K.ov, {}));
@@ -143,6 +155,14 @@ export default function App() {
   const [profile, setProfile] = useState(false);
   const [reportSeed, setReportSeed] = useState(null);
   const [inspSub, setInspSub] = useState(loadInspSub); // 점검 탭 하위 탭
+  // (v2.38.25) 탭을 옮겨도 입력 유지 — 한 번 연 탭은 감춰 둘 뿐 지우지 않음(lib/tabReset.js KEEP_ALIVE), 탭별 초기화·전체 초기화
+  const [seen, setSeen] = useState(() => ({ [tab]: true }));
+  useEffect(() => setSeen((p) => (p[tab] ? p : { ...p, [tab]: true })), [tab]);
+  const [rk, setRk] = useState({}); // 탭별 초기화 횟수 — 바뀌면 그 탭 화면을 새로 그림
+  const [dirty, setDirty] = useState(() => loadDirty(safeStore("localStorage"), safeStore("sessionStorage")));
+  useEffect(() => saveDirty(dirty, safeStore("localStorage"), safeStore("sessionStorage")), [dirty]);
+  const [askReset, setAskReset] = useState(null); // 초기화 물을 탭
+  const [askHome, setAskHome] = useState(false); // 제목 눌렀을 때 — 전체 초기화 / 새로고침
   // 입력 화면 → 보조 계산기(무창층·수용인원) 연결: 보낸 층 정보, 계산 결과는 onToolApply로 되돌려 반영
   const [toolLink, setToolLink] = useState(null);
   const today = useMemo(todayKST, []);
@@ -216,6 +236,9 @@ export default function App() {
         /* 저장 불가 환경 */
       }
       goTab("etc");
+      // (v2.38.25) 기타 자료가 이미 열려(감춰져) 있으면 저장값을 다시 읽지 않으므로 직접 알림
+      sendGo({ to: "etc", sub: "qa" });
+      if (q) sendGo({ to: "qa", q });
       window.scrollTo(0, 0);
     };
     go();
@@ -280,6 +303,43 @@ export default function App() {
   const reset = () => {
     setInputs((p) => ({ ...p, [mode]: EMPTY }));
     setSels((p) => ({ ...p, [mode]: {} }));
+  };
+
+  // (v2.38.25) 탭별 초기화 — 그 탭 저장값을 지우고 화면을 새로 그림(다른 탭은 그대로)
+  const tabDirty = (k) =>
+    k === "new" || k === "existing" ? hasInput(inputs[k], EMPTY) || Object.values(sels[k] || {}).some((v) => v !== undefined && v !== null && v !== "" && v !== false) : !!dirty[k];
+  const markDirty = (k) => setDirty((p) => (p[k] ? p : { ...p, [k]: true }));
+  const watch = (k) => {
+    const on = (e) => isEdit(e) && markDirty(k);
+    return { onInputCapture: on, onChangeCapture: on, onClickCapture: on };
+  };
+  const resetTab = (k) => {
+    if (k === "new" || k === "existing") {
+      setInputs((p) => ({ ...p, [k]: EMPTY }));
+      setSels((p) => ({ ...p, [k]: {} }));
+      if (toolLink && toolLink.mode === k) setToolLink(null);
+    } else {
+      clearTab(k, safeStore("localStorage"), safeStore("sessionStorage"));
+      if (k === "inspect") {
+        setReportSeed(null);
+        setInspSub(loadInspSub());
+      }
+      if (k === "tools") setToolLink(null);
+      setDirty((p) => ({ ...p, [k]: false }));
+      setRk((p) => ({ ...p, [k]: (p[k] || 0) + 1 }));
+    }
+    goTab(k);
+    window.scrollTo(0, 0);
+  };
+  const RESET_NOTE = {
+    field: "저장한 지적사항 기록은 지우지 않습니다(기록 목록에서 따로 삭제).",
+    inspect: "자체점검 보고서·위험물 정기점검·다중이용업 세부점검에 작성 중인 내용이 모두 지워집니다.",
+    etc: "질의회신에서 고른 자료 목록도 함께 지워집니다.",
+  };
+  // 제목 → 처음 화면으로(새로고침: 입력 유지 / 전체 초기화: 모든 탭 입력 지움)
+  const goHome = (all) => {
+    if (all) clearAll(safeStore("localStorage"), safeStore("sessionStorage"));
+    window.location.href = window.location.pathname;
   };
 
   const tabRef = useRef(tab);
@@ -394,14 +454,14 @@ export default function App() {
             </div>
             <div className="title-row">
               <h1>
-                {/* 제목 클릭: 새로고침해 처음 화면(신축 건축물)으로 — 입력 내용은 localStorage에 있어 그대로 유지 */}
+                {/* 제목 클릭: (v2.38.25) 「새로고침」(입력 유지) 또는 「전체 초기화」(모든 탭 입력 지움) 고르는 창 */}
                 <a
                   href={typeof window !== "undefined" ? window.location.pathname : "/"}
                   className="home-link"
-                  title="처음 화면(신축 건축물)으로 새로고침 — 입력한 내용은 그대로 유지"
+                  title="처음 화면(신축 건축물)으로 — 새로고침(입력 유지) 또는 전체 초기화"
                   onClick={(e) => {
                     e.preventDefault();
-                    window.location.href = window.location.pathname;
+                    setAskHome(true); // (v2.38.25) 전체 초기화 / 새로고침 중 고르기
                   }}
                 >
                   소방시설 적용·안전관리 검토 시스템
@@ -419,9 +479,19 @@ export default function App() {
         </div>
         <nav className="tabs">
           {tabs.map(([k, l]) => (
-            <button key={k} className={`${tab === k ? "on" : ""} ${ADMIN_TABS.includes(k) ? "adm" : ""}`} onClick={() => goTab(k)}>
-              {l}
-            </button>
+            <span key={k} className="tab-cell">
+              <button className={`${tab === k ? "on" : ""} ${ADMIN_TABS.includes(k) ? "adm" : ""}`} onClick={() => goTab(k)}>
+                {l}
+              </button>
+              {/* (v2.38.25) 입력한 탭만 이름 아래 작은 「초기화」 — 누르면 확인 창 */}
+              {RESET_TABS.includes(k) && tabDirty(k) ? (
+                <button type="button" className="tab-rst" onClick={() => setAskReset(k)} title={`「${l}」 탭에 입력한 내용 지우기`}>
+                  초기화
+                </button>
+              ) : (
+                <span className="tab-rst-gap" aria-hidden="true" />
+              )}
+            </span>
           ))}
         </nav>
       </header>
@@ -532,7 +602,8 @@ export default function App() {
             </section>
           </div>
         )}
-        {!IS_PUBLIC && tab === "bldreg" && (
+        {!IS_PUBLIC && (seen.bldreg || tab === "bldreg") && (
+          <Pane key={`bldreg-${rk.bldreg || 0}`} show={tab === "bldreg"} {...watch("bldreg")}>
           <Suspense fallback={<div className="empty">불러오는 중…</div>}>
             <BldRegTab
               hasExisting={!!inputs.existing.use}
@@ -544,13 +615,17 @@ export default function App() {
               }}
             />
           </Suspense>
+          </Pane>
         )}
-        {tab === "tools" && (
+        {(seen.tools || tab === "tools") && (
+          <Pane key={`tools-${rk.tools || 0}`} show={tab === "tools"} {...watch("tools")}>
           <Suspense fallback={<div className="empty">불러오는 중…</div>}>
             <Tools link={toolLink} onApply={onToolApply} adminMode={adminMode} />
           </Suspense>
+          </Pane>
         )}
         {tab === "inspect" && (
+          <Pane key={`inspect-${rk.inspect || 0}`} show {...watch("inspect")}>
           <Suspense fallback={<div className="empty">불러오는 중…</div>}>
             <InspectTab
               sub={inspSub}
@@ -562,8 +637,10 @@ export default function App() {
               }}
             />
           </Suspense>
+          </Pane>
         )}
-        {!IS_PUBLIC && tab === "etc" && (
+        {!IS_PUBLIC && (seen.etc || tab === "etc") && (
+          <Pane key={`etc-${rk.etc || 0}`} show={tab === "etc"} {...watch("etc")}>
           <Suspense fallback={<div className="empty">불러오는 중…</div>}>
             <EtcTab
               onGo={(t, sub) => {
@@ -577,10 +654,19 @@ export default function App() {
                   }
                 }
                 goTab(t);
+                if (t === "tools" && sub) sendGo({ to: "tools", sub }); // (v2.38.25) 이미 열린 보조 계산기에도 전달
                 window.scrollTo(0, 0);
               }}
             />
           </Suspense>
+          </Pane>
+        )}
+        {(seen.field || tab === "field") && (
+          <Pane key={`field-${rk.field || 0}`} show={tab === "field"} {...watch("field")}>
+            <Suspense fallback={<div className="empty">불러오는 중…</div>}>
+              <SiteCheckTab />
+            </Suspense>
+          </Pane>
         )}
         {tab === "game" && (
           <Suspense fallback={<div className="empty">불러오는 중…</div>}>
@@ -589,7 +675,6 @@ export default function App() {
         )}
         <Suspense fallback={<div className="empty">불러오는 중…</div>}>
           {tab === "guide" && <GuideTab adminMode={adminMode} />}
-          {tab === "field" && <SiteCheckTab />}
           {adminMode && tab === "laws" && <KeyLawsTab />}
           {RULES_TAB && adminMode && tab === "rules" && <RulesTab adminMode={adminMode} overrides={overrides} setOverrides={setOverrides} />}
           {adminMode && tab === "govadm" && <GovAdminTab adminPw={adminPw} />}
@@ -638,6 +723,10 @@ export default function App() {
       <Suspense fallback={null}>
         {profile && !IS_PUBLIC && <ProfileModal onClose={() => setProfile(false)} />}
         {askPw && <AdminLogin onSubmit={checkAdmin} onClose={() => setAskPw(false)} />}
+        {askReset && (
+          <ResetAsk name={(tabs.find((t) => t[0] === askReset) || [])[1] || askReset} note={RESET_NOTE[askReset]} onYes={() => resetTab(askReset)} onClose={() => setAskReset(null)} />
+        )}
+        {askHome && <HomeAsk onRefresh={() => goHome(false)} onAll={() => goHome(true)} onClose={() => setAskHome(false)} />}
         {bug && (
           <BugReportModal
             version={BUILD.version}

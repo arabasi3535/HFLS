@@ -11,8 +11,12 @@
  *  → 따로 보관(hfls-files)하고, 보관본으로 바로 보여 주되 뒤에서 새로 받아 바뀌었으면 다음 번부터 새 파일(재검증은 ETag로 가볍게)
  * (v2.38.21) 「배포했는데 옛 화면」 대응 — 네트워크가 1.2초 안에 답하면 새 화면으로 바로 열고, 늦을 때만 보관본으로 먼저 엶
  *  · 보관본으로 열린 뒤 새 화면을 받으면 앱(src/lib/swUpdate.js)이 알아서 적용(아직 손대지 않았으면 바로, 아니면 다음에 앱으로 돌아올 때)
+ * (v2.38.25) 「설치한 앱이 행정망에서 잘 안 열림」 대응
+ *  · 망 중간(보안 장비 등)이 돌려준 안내·차단 화면이나 글자가 조금 덧붙은 화면을 앱 화면으로 보관하거나 「새 버전」으로 여기지 않음
+ *    → 앱 화면인지(id="root"와 /static/js/main.*.js가 있는지)로 가리고, 새 버전인지는 화면 전체 글자가 아니라 main 파일 이름으로만 판단
+ *  · 설치 때 받은 화면이 앱 화면이 아니면 설치를 그만두고 지금 쓰던 판을 그대로 씀
  */
-const VER = "hfls-v2.38.24";
+const VER = "hfls-v2.38.25";
 const PAGE = `${VER}-page`;
 const STATIC = "hfls-static";
 const FILES = "hfls-files"; // (v2.38.22) 이름이 고정된 파일(/icons·/kfi·/ocr) — 보관본을 쓰고 뒤에서 새로 받아 둠
@@ -20,6 +24,13 @@ const FIXED = ["/icons/", "/kfi/", "/ocr/"];
 const isFixed = (path) => FIXED.some((p) => path.startsWith(p));
 const KEEP = 160; // 정적 보관함 최대 개수(오래된 것부터 지움)
 const QUICK_MS = 1200; // (v2.38.21) 화면(HTML)을 네트워크에서 기다리는 최대 시간 — 넘으면 보관본으로 먼저 엶
+
+const SIG_RE = /(?:src|href)="(\/static\/(?:js|css)\/main\.[^"]+)"/g;
+/** (v2.38.25) 화면의 판 표시 — 화면이 쓰는 main.js·main.css 이름(빌드마다 바뀜). 앱 화면이 아니면 "" */
+const sigOf = (html) => [...new Set([...String(html).matchAll(SIG_RE)].map((m) => m[1]))].sort().join("|");
+/** (v2.38.25) 이 앱의 화면인지 — 망 중간의 안내·차단 화면은 제외 */
+const isApp = (html) => /id="root"/.test(String(html)) && /\/static\/js\/main\./.test(sigOf(html));
+const isHtml = (res) => !!res && res.ok && (res.headers.get("content-type") || "").includes("text/html");
 
 const assetsOf = (html) => [...new Set([...String(html).matchAll(/(?:src|href)="(\/static\/[^"]+)"/g)].map((m) => m[1]))];
 
@@ -35,6 +46,8 @@ self.addEventListener("install", (e) => {
       const page = await caches.open(PAGE);
       const res = await fetch("/", { cache: "no-store" });
       const html = await res.clone().text();
+      // (v2.38.25) 앱 화면을 못 받았으면(망 중간 안내 화면 등) 설치를 그만둠 — 지금 쓰던 판이 그대로 열림
+      if (!isHtml(res) || !isApp(html)) throw new Error("not app page");
       await page.put("/index.html", res);
       await page.addAll(["/manifest.json"]).catch(() => {});
       const files = await caches.open(FILES);
@@ -78,15 +91,18 @@ self.addEventListener("message", (e) => {
 
 /** 받은 새 화면을 보관하고, 그 화면이 쓰는 정적 파일도 미리 받아 둠 */
 async function keepPage(res, servedOld) {
-  if (!res.ok || !(res.headers.get("content-type") || "").includes("text/html")) return;
+  if (!isHtml(res)) return;
   const html = await res.clone().text();
+  if (!isApp(html)) return; // (v2.38.25) 앱 화면이 아니면 보관하지 않음
   const page = await caches.open(PAGE);
   const old = await page.match("/index.html");
-  const oldHtml = old ? await old.text() : "";
+  const oldSig = old ? sigOf(await old.text()) : "";
+  const sig = sigOf(html);
+  if (oldSig === sig) return; // (v2.38.25) 같은 판 — 그대로 둠(글자가 조금 달라도 새 버전 아님)
   await page.put("/index.html", res);
   const st = await caches.open(STATIC);
   await Promise.all(assetsOf(html).map((u) => st.match(u).then((hit) => hit || st.add(u)).catch(() => {})));
-  if (servedOld && oldHtml && oldHtml !== html) {
+  if (servedOld && oldSig && oldSig !== sig) {
     pendingNew = true;
     await tell();
   }
@@ -115,9 +131,14 @@ self.addEventListener("fetch", (e) => {
         pendingNew = false; // 지금 여는 보관본이 가장 최근에 받은 화면
         // (v2.38.21) 네트워크가 짧은 시간(QUICK_MS) 안에 답하면 새 화면으로 바로 열기 — 배포 직후에도 옛 화면에 머물지 않음
         const quick = await Promise.race([net.catch(() => null), new Promise((r) => setTimeout(() => r(null), QUICK_MS))]);
-        if (quick && quick.ok && (quick.headers.get("content-type") || "").includes("text/html")) {
+        // (v2.38.25) 받은 것이 앱 화면일 때만 그것으로 엶 — 망 중간 안내·차단 화면이면 보관본으로 엶
+        if (isHtml(quick) && isApp(await quick.clone().text().catch(() => ""))) {
           e.waitUntil(keepPage(quick.clone(), false).catch(() => {}));
           return quick;
+        }
+        if (quick) {
+          e.waitUntil(keepPage(quick.clone(), true).catch(() => {}));
+          return cached;
         }
         // 늦으면(행정망 등) 보관본으로 바로 열고, 새 화면은 뒤에서 받아 보관(바뀌었으면 「새 버전」 알림 → 앱이 자동 적용)
         e.waitUntil(

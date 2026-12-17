@@ -6,6 +6,7 @@
 //  · 영상·사진은 이 화면 안에서만 쓰고 저장하거나 보내지 않음
 import { useEffect, useRef, useState } from "react";
 import { useBack } from "../lib/backNav";
+import { useCloseWhenHidden } from "../lib/panel";
 
 const camError = (e) => {
   const n = (e && e.name) || "";
@@ -31,6 +32,7 @@ function cut(src, sx, sy, sw, sh) {
 
 export function MarkCam({ onShot, onFile, onClose }) {
   useBack(true, onClose); // (v2.74.0) 휴대폰 뒤로가기 → 창 닫기
+  useCloseWhenHidden(onClose); // (v2.38.25) 다른 탭으로 가면 카메라 끄고 닫음
   const video = useRef(null);
   const box = useRef(null);
   const trackRef = useRef(null);

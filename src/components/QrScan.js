@@ -5,6 +5,7 @@
 //    확대(카메라가 지원하면), 「사진 찍기」(휴대폰 카메라 앱으로 찍은 선명한 사진을 읽음)
 import { useEffect, useRef, useState } from "react";
 import { useBack } from "../lib/backNav";
+import { useCloseWhenHidden } from "../lib/panel";
 
 let jsqr = null;
 const loadJsQR = async () => (jsqr = jsqr || (await import("jsqr")).default);
@@ -51,6 +52,7 @@ const camError = (e) => {
 
 export default function QrScan({ onText, onClose }) {
   useBack(true, onClose); // (v2.74.0) 휴대폰 뒤로가기 → 창 닫기
+  useCloseWhenHidden(onClose); // (v2.38.25) 다른 탭으로 가면 카메라 끄고 닫음
   const video = useRef(null);
   const canvas = useRef(null);
   const fileRef = useRef(null);
