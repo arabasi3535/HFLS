@@ -132,7 +132,7 @@ function Row({ i, row, res, set, remove }) {
 
 export default function CombustibleCalc({ st, setSt, onApply }) {
   const rows = st.rows && st.rows.length ? st.rows : [newRow({}, "r0")];
-  const use = st.use || "factory";
+  const use = st.use || ""; // (v2.86.2) 처음엔 용도를 고르지 않은 채 시작 — 고른 뒤 품명 입력·결과 표시
   const roofNC = !!st.roofNC;
   const spray = !!st.spray;
   const setRows = (r) => setSt({ ...st, rows: r });
@@ -153,18 +153,25 @@ export default function CombustibleCalc({ st, setSt, onApply }) {
         <label className="w-field">
           <span className="w-label">용도</span>
           <select value={use} onChange={(e) => setSt({ ...st, use: e.target.value })}>
+            <option value="">용도 선택</option>
             <option value="factory">공장</option>
             <option value="warehouse">창고시설</option>
             <option value="other">그 밖의 용도</option>
           </select>
         </label>
-        {use !== "other" && (
+        {(use === "factory" || use === "warehouse") && (
           <label className="cx-chk">
             <input type="checkbox" checked={roofNC} onChange={(e) => setSt({ ...st, roofNC: e.target.checked })} /> 지붕 또는 외벽이 불연재료가 아니거나 내화구조가 아님
           </label>
         )}
       </div>
 
+      {!use ? (
+        <div className="dcx-wait" role="status">
+          <b>용도</b> 선택 시 다음 단계 표시
+        </div>
+      ) : (
+        <>
       {rows.map((r, i) => (
         <Row
           key={r.key}
@@ -182,7 +189,7 @@ export default function CombustibleCalc({ st, setSt, onApply }) {
         </button>
         <button type="button" className="w-reset" onClick={() => {
             const seen = st.link ? st.link.at : st.seenAt; // 같은 입력에서 다시 연결되지 않게(무창층·수용인원과 같음)
-            setSt({ use, rows: [newRow()], ...(seen !== undefined ? { seenAt: seen } : {}) });
+            setSt({ rows: [newRow()], ...(seen !== undefined ? { seenAt: seen } : {}) }); // (v2.86.2) 용도까지 비움
           }}>
           초기화
         </button>
@@ -260,6 +267,9 @@ export default function CombustibleCalc({ st, setSt, onApply }) {
             <li>표지: 품명·최대저장수량(배수)·단위부피당 질량·관리책임자·연락처·화기엄금 — 0.3m × 0.6m 이상, 흰 바탕 검은 글씨(화기엄금은 붉은 바탕 흰 글씨)</li>
           </ul>
         </div>
+      )}
+
+        </>
       )}
 
       <details className="tl-ref">

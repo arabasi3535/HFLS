@@ -133,7 +133,7 @@ export function floorsFromLink(link) {
 export function linkedPart(prev, link) {
   if (prev && ((prev.link && prev.link.at === link.at) || prev.seenAt === link.at)) return prev;
   // (v2.55.0) 특수가연물 — 입력한 품명은 그대로 두고 연결·용도만 맞춤
-  if (link.kind === "cb") return { ...(prev || {}), seenAt: undefined, link: { mode: link.mode, at: link.at }, use: link.use === "factory" ? "factory" : ["warehouse", "logistics"].includes(link.use) ? "warehouse" : (prev && prev.use) || "factory" };
+  if (link.kind === "cb") return { ...(prev || {}), seenAt: undefined, link: { mode: link.mode, at: link.at }, use: link.use === "factory" ? "factory" : ["warehouse", "logistics"].includes(link.use) ? "warehouse" : (prev && prev.use) || "" }; // (v2.86.2) 공장·창고가 아니면 고르지 않은 채
   if (link.kind === "windowless") return { floors: floorsFromLink(link), link: { mode: link.mode, at: link.at, floors: (link.floors || []).filter((f) => f && f.level).map((f) => ({ level: f.level, area: f.area ?? "" })) } };
   return { link: { mode: link.mode, at: link.at } };
 }
@@ -267,10 +267,10 @@ function Windowless({ st, setSt, onApply }) {
 }
 
 function Occupancy({ st, setSt, onToAcademy, onApply }) {
-  const v = { type: "etc", area: "", excl: "", staff: "", beds1: "", beds2: "", nobedArea: "", seatArea: "", fixedSeats: "", benchWidth: "", ...st };
+  const v = { type: "", area: "", excl: "", staff: "", beds1: "", beds2: "", nobedArea: "", seatArea: "", fixedSeats: "", benchWidth: "", ...st };
   const set = (k, x) => setSt({ ...v, [k]: x });
   const r = occupancy(v);
-  const t = OCC_TYPES.find((x) => x.id === v.type);
+  const t = OCC_TYPES.find((x) => x.id === v.type); // (v2.86.2) 처음엔 산정 구분을 고르지 않은 채 시작
   const F = ({ label, k, hint }) => (
     <label className="w-field">
       <span className="w-label">{label}</span>
@@ -284,6 +284,7 @@ function Occupancy({ st, setSt, onToAcademy, onApply }) {
       <label className="w-field">
         <span className="w-label">산정 구분(용도)</span>
         <select value={v.type} onChange={(e) => set("type", e.target.value)}>
+          <option value="">산정 구분 선택</option>
           {OCC_TYPES.map((o) => (
             <option key={o.id} value={o.id}>
               {o.no} {o.label} — 예: {o.ex}
@@ -291,34 +292,42 @@ function Occupancy({ st, setSt, onToAcademy, onApply }) {
           ))}
         </select>
       </label>
-      <div className="w-grid2">
-        {(t.id === "bed" || t.id === "nobed") && F({ label: "종사자 수(명)", k: "staff" })}
-        {t.id === "bed" && F({ label: "1인용 침대(개)", k: "beds1" })}
-        {t.id === "bed" && F({ label: "2인용 침대(개)", k: "beds2", hint: "2개로 산정" })}
-        {t.id === "bed" && F({ label: "온돌(침대 없는) 객실 바닥면적(㎡)", k: "nobedArea", hint: "침대 객실과 함께 있을 때 — ÷ 3㎡ 가산(복도·계단·화장실 제외)" })}
-        {t.id !== "bed" && F({ label: "해당 용도 바닥면적 합계(㎡)", k: "area" })}
-        {t.id !== "bed" && F({ label: "제외 면적(㎡)", k: "excl", hint: "복도(준불연재료 이상, 바닥~천장 벽 구획)·계단·화장실" })}
-        {t.id === "hall" && F({ label: "관람석(의자 설치) 부분 면적(㎡)", k: "seatArea", hint: "의자 수로 산정하는 부분 — 면적 산정에서 제외" })}
-        {t.id === "hall" && F({ label: "고정식 의자(석)", k: "fixedSeats" })}
-        {t.id === "hall" && F({ label: "긴 의자 정면너비 합계(m)", k: "benchWidth", hint: "÷ 0.45m — 의자마다 나누어 소수점 이하를 버려 합산하는 방식과 다를 수 있음" })}
-      </div>
-      <div className="tl-result">
-        {r.ok ? (
-          <>
-            <div className="tl-big">
-              수용인원 <b>{r.result.toLocaleString("ko-KR")}</b>명
-            </div>
-            <ol className="tl-steps">
-              {r.steps.map((s, i) => (
-                <li key={i}>{s}</li>
-              ))}
-              <li>소수점 이하 반올림 → {r.result.toLocaleString("ko-KR")}명</li>
-            </ol>
-          </>
-        ) : (
-          <div className="w-err">{r.msg}</div>
-        )}
-      </div>
+      {!t ? (
+        <div className="dcx-wait" role="status">
+          <b>산정 구분</b> 선택 시 다음 단계 표시
+        </div>
+      ) : (
+        <>
+        <div className="w-grid2">
+          {(t.id === "bed" || t.id === "nobed") && F({ label: "종사자 수(명)", k: "staff" })}
+          {t.id === "bed" && F({ label: "1인용 침대(개)", k: "beds1" })}
+          {t.id === "bed" && F({ label: "2인용 침대(개)", k: "beds2", hint: "2개로 산정" })}
+          {t.id === "bed" && F({ label: "온돌(침대 없는) 객실 바닥면적(㎡)", k: "nobedArea", hint: "침대 객실과 함께 있을 때 — ÷ 3㎡ 가산(복도·계단·화장실 제외)" })}
+          {t.id !== "bed" && F({ label: "해당 용도 바닥면적 합계(㎡)", k: "area" })}
+          {t.id !== "bed" && F({ label: "제외 면적(㎡)", k: "excl", hint: "복도(준불연재료 이상, 바닥~천장 벽 구획)·계단·화장실" })}
+          {t.id === "hall" && F({ label: "관람석(의자 설치) 부분 면적(㎡)", k: "seatArea", hint: "의자 수로 산정하는 부분 — 면적 산정에서 제외" })}
+          {t.id === "hall" && F({ label: "고정식 의자(석)", k: "fixedSeats" })}
+          {t.id === "hall" && F({ label: "긴 의자 정면너비 합계(m)", k: "benchWidth", hint: "÷ 0.45m — 의자마다 나누어 소수점 이하를 버려 합산하는 방식과 다를 수 있음" })}
+        </div>
+        <div className="tl-result">
+          {r.ok ? (
+            <>
+              <div className="tl-big">
+                수용인원 <b>{r.result.toLocaleString("ko-KR")}</b>명
+              </div>
+              <ol className="tl-steps">
+                {r.steps.map((s, i) => (
+                  <li key={i}>{s}</li>
+                ))}
+                <li>소수점 이하 반올림 → {r.result.toLocaleString("ko-KR")}명</li>
+              </ol>
+            </>
+          ) : (
+            <div className="w-err">{r.msg}</div>
+          )}
+        </div>
+        </>
+      )}
       <div className="tl-actions">
         <button type="button" className="w-reset" title="산정 구분까지 모든 입력을 지웁니다" onClick={() => setSt(resetPart("occ", st))}>
           초기화
@@ -371,8 +380,8 @@ const SUBS = [
   ["cb", "특수가연물 배수 판정"],
   ["haz", "위험물 지정수량 배수 판정"],
   ["academy", "학원 다중이용업소 판단"],
+  ["dates", "민원 날짜계산기", true], // (v2.76.0) 검증 전 — 관리자 모드에서만 보임 / (v2.86.2) 소화펌프 앞으로
   ["pump", "소화펌프 용량 산정"],
-  ["dates", "민원 날짜계산기", true], // (v2.76.0) 검증 전 — 관리자 모드에서만 보임
 ];
 
 export default function Tools({ link, onApply, adminMode }) {

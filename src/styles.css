@@ -2360,7 +2360,21 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 .dcx-mtable td.y { color: var(--v); background: var(--v-bg); font-weight: 600; }
 .dcx-mtable td.n { color: var(--req); background: var(--req-bg); font-weight: 600; }
 .dcx-link-btn { display: block; border: 0; background: transparent; color: var(--accent); padding: 2px 0; font-size: 12.5px; font-weight: 600; text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-.dcx-cmp-in { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+.dcx-cmp-in { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 8px 12px; align-items: end; max-width: 460px; }
+/* (v2.86.2) 기준일·기간 — 제목은 칸 위, 두 입력칸은 같은 줄·같은 높이 */
+.dcx-cmp-f { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 13.5px; }
+.dcx-cmp-f > span:first-child { font-weight: 700; color: var(--ink); }
+.dcx-cmp-f input { box-sizing: border-box; width: 100%; height: 42px; font: inherit; font-size: 15px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); min-width: 0; margin: 0; }
+.dcx-cmp-f input::placeholder { color: var(--muted); opacity: 0.75; }
+.dcx-ph-wrap { position: relative; display: block; }
+.dcx-ph-wrap.empty input { color: transparent; }
+.dcx-ph-wrap.empty input:focus { color: var(--ink); }
+.dcx-ph-wrap.empty input::-webkit-datetime-edit { color: transparent; }
+.dcx-ph-wrap.empty input:focus::-webkit-datetime-edit { color: var(--ink); }
+.dcx-ph { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); opacity: 0.75; font-size: 15px; pointer-events: none; }
+.dcx-ph-wrap.empty input:focus + .dcx-ph { display: none; }
+.dcx-ex-note { font-size: 12px; color: var(--muted); }
+.dcx-cmp-card.ex .dcx-strips, .dcx-cmp-card.ex .dcx-cmp { opacity: 0.5; }
 .dcx-strips { display: flex; flex-direction: column; gap: 3px; overflow-x: auto; padding-bottom: 4px; }
 .dcx-strip { display: flex; align-items: center; gap: 6px; }
 .dcx-strip-n { position: sticky; left: 0; z-index: 1; flex: 0 0 78px; display: flex; flex-direction: column; background: var(--panel); font-size: 12px; line-height: 1.25; }

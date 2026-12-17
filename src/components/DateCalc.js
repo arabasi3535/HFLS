@@ -1022,9 +1022,15 @@ const CMP = [
 ];
 
 /** 같은 날·같은 기간을 방식별로 — 만료일이 어떻게 달라지는지 띠로 */
+// (v2.86.2) 기준일·기간 칸은 비워 두고 예시 값은 회색 글씨로 — 비어 있는 동안은 예시 값으로 띠·표를 흐리게 보여 줌
+const CMP_EX = { base: "2027-01-29", n: "10", label: "2027. 1. 29." };
+
 function CompareTool() {
-  const [base, setBase] = useState("2027-01-29");
-  const [n, setN] = useState("10");
+  const [baseIn, setBase] = useState("");
+  const [nIn, setN] = useState("");
+  const example = !baseIn || !(parseInt(nIn, 10) > 0);
+  const base = baseIn || CMP_EX.base;
+  const n = parseInt(nIn, 10) > 0 ? nIn : CMP_EX.n;
   const N = Math.max(1, Math.min(60, parseInt(n, 10) || 0));
   const rows = CMP.map(([code, name, note]) => {
     let res;
@@ -1041,19 +1047,27 @@ function CompareTool() {
   for (let d = toD(base); fmt(d) <= end; d = addDays(d, 1)) days.push(fmt(d));
   const first = rows[0].res.ok ? rows[0].res.deadline : null;
   return (
-    <section className="dcx-card">
+    <section className={`dcx-card dcx-cmp-card${example ? " ex" : ""}`}>
       <div className="dcx-ct">방식 비교 도구</div>
       <div className="dcx-mini">같은 기준일·같은 기간이라도 방식에 따라 만료일이 달라짐</div>
       <div className="dcx-cmp-in">
-        <label className="dcx-date">
+        <label className="dcx-cmp-f">
           <span>기준일</span>
-          <input type="date" value={base} onChange={(e) => e.target.value && setBase(e.target.value)} />
+          <span className={`dcx-ph-wrap${baseIn ? "" : " empty"}`}>
+            <input type="date" value={baseIn} aria-label="기준일" onChange={(e) => setBase(e.target.value)} />
+            {!baseIn && <span className="dcx-ph" aria-hidden="true">{CMP_EX.label}</span>}
+          </span>
         </label>
-        <label className="dcx-date">
+        <label className="dcx-cmp-f">
           <span>기간(일)</span>
-          <input type="number" inputMode="numeric" min="1" max="60" value={n} onChange={(e) => setN(e.target.value)} />
+          <input type="number" inputMode="numeric" min="1" max="60" value={nIn} placeholder={CMP_EX.n} aria-label="기간(일)" onChange={(e) => setN(e.target.value)} />
         </label>
       </div>
+      {example && (
+        <div className="dcx-ex-note" role="status">
+          예시 {CMP_EX.label} · {CMP_EX.n}일로 본 결과 — 기준일과 기간을 넣으면 바뀜
+        </div>
+      )}
       <div className="dcx-strips">
         <div className="dcx-strip head">
           <span className="dcx-strip-n" />
