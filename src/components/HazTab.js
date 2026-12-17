@@ -178,7 +178,7 @@ function Node({ n, depth, hi, inBox }) {
   const tp = { cur, open, onToggle: toggle };
   const boxes = open.map((k) => ({ k, x: segOf(k[0] === "h" ? n.h : n.t, Number(k.slice(1))) })).filter((b) => b.x && b.x.r);
   return (
-    <div id={inBox ? undefined : `hz-${n.id}`} className={`hz-n d${Math.min(depth, 5)}${hi === n.id ? " hi" : ""}${sec ? " sec" : ""}${n.m === "비고" ? " note" : ""}`}>
+    <div id={inBox ? undefined : `hz-${n.id}`} className={`hz-n d${Math.min(depth, 5)}${hi === n.id ? " hi" : ""}${sec ? " sec" : ""}${n.m === "비고" ? " hz-note" : ""}`}>
       <div className="hz-l">
         {n.m && <span className="hz-m">{n.m}</span>}
         {head && (

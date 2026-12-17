@@ -39,7 +39,7 @@ function Row({ i, row, res, set, remove }) {
           onChange={(e) => set({ query: e.target.value })}
         />
         {row.query && (
-          <div className="hz-hits">
+          <div className="hzc-hits">
             {found.map((f) =>
               f.type === "sub" ? (
                 <button key={f.s.id} type="button" onClick={() => pick(f.s)}>
@@ -54,7 +54,7 @@ function Row({ i, row, res, set, remove }) {
               ),
             )}
             {!found.length && (
-              <div className="hz-miss">
+              <div className="hzc-miss">
                 {casTyped && !casValid(row.query.trim()) ? "CAS 번호 형식(검사숫자)이 맞지 않습니다. " : ""}
                 목록에 없는 물질입니다 — MSDS 15번 항목(법적 규제현황)의 위험물안전관리법 분류를 확인해 아래에서 품명을 직접 선택하거나, 제4류는 인화점으로 판정하세요.
               </div>
@@ -64,7 +64,7 @@ function Row({ i, row, res, set, remove }) {
       </div>
 
       {sub && (
-        <div className="hz-sub">
+        <div className="hzc-sub">
           <b>{sub.name}</b> {sub.cas && <span>CAS {sub.cas}</span>} → {itemLabel(hzItem(sub.item))}
           {sub.note && <em> · {sub.note}</em>}
         </div>

@@ -7,12 +7,17 @@
  * (v2.74.1) 행정망에서 「한참 걸려 열림」 대응 — 화면(HTML)은 보관본이 있으면 기다리지 않고 바로 열고,
  *  새 화면은 뒤에서 받아 보관(다음 방문 반영) · 바뀌었으면 열린 창에 「새 버전」 알림(누르면 새로고침)
  *  · 보관본이 없을 때(첫 방문)만 네트워크를 기다림
+ * (v2.38.22) 아이콘·마크 그림·글자 인식(/icons·/kfi·/ocr)은 파일 이름이 버전마다 같아 한 번 보관하면 바뀌어도 옛것이 계속 쓰였음
+ *  → 따로 보관(hfls-files)하고, 보관본으로 바로 보여 주되 뒤에서 새로 받아 바뀌었으면 다음 번부터 새 파일(재검증은 ETag로 가볍게)
  * (v2.38.21) 「배포했는데 옛 화면」 대응 — 네트워크가 1.2초 안에 답하면 새 화면으로 바로 열고, 늦을 때만 보관본으로 먼저 엶
  *  · 보관본으로 열린 뒤 새 화면을 받으면 앱(src/lib/swUpdate.js)이 알아서 적용(아직 손대지 않았으면 바로, 아니면 다음에 앱으로 돌아올 때)
  */
-const VER = "hfls-v2.38.21";
+const VER = "hfls-v2.38.22";
 const PAGE = `${VER}-page`;
 const STATIC = "hfls-static";
+const FILES = "hfls-files"; // (v2.38.22) 이름이 고정된 파일(/icons·/kfi·/ocr) — 보관본을 쓰고 뒤에서 새로 받아 둠
+const FIXED = ["/icons/", "/kfi/", "/ocr/"];
+const isFixed = (path) => FIXED.some((p) => path.startsWith(p));
 const KEEP = 160; // 정적 보관함 최대 개수(오래된 것부터 지움)
 const QUICK_MS = 1200; // (v2.38.21) 화면(HTML)을 네트워크에서 기다리는 최대 시간 — 넘으면 보관본으로 먼저 엶
 
@@ -31,7 +36,9 @@ self.addEventListener("install", (e) => {
       const res = await fetch("/", { cache: "no-store" });
       const html = await res.clone().text();
       await page.put("/index.html", res);
-      await page.addAll(["/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"]).catch(() => {});
+      await page.addAll(["/manifest.json"]).catch(() => {});
+      const files = await caches.open(FILES);
+      await files.addAll(["/icons/icon-192.png", "/icons/icon-512.png"]).catch(() => {});
       const st = await caches.open(STATIC);
       await Promise.all(assetsOf(html).map((u) => st.match(u).then((hit) => hit || st.add(u)).catch(() => {})));
       await self.skipWaiting();
@@ -43,8 +50,12 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(
     (async () => {
       const keys = await caches.keys();
-      // 예전 버전의 화면 보관함만 지움(정적 보관함 hfls-static은 남김)
-      await Promise.all(keys.filter((k) => k !== PAGE && k !== STATIC).map((k) => caches.delete(k)));
+      // 예전 버전의 화면 보관함만 지움(정적 보관함 hfls-static·고정 이름 보관함 hfls-files는 남김)
+      await Promise.all(keys.filter((k) => k !== PAGE && k !== STATIC && k !== FILES).map((k) => caches.delete(k)));
+      // (v2.38.22) 예전 판이 정적 보관함에 넣어 둔 고정 이름 파일은 비움(다음에 hfls-files로 새로 받음)
+      const st = await caches.open(STATIC);
+      const old = (await st.keys()).filter((r) => isFixed(new URL(r.url).pathname));
+      await Promise.all(old.map((r) => st.delete(r)));
       await trim();
       await self.clients.claim();
     })()
@@ -120,7 +131,24 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
-  if (url.pathname.startsWith("/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/kfi/") || url.pathname.startsWith("/ocr/")) {
+  if (isFixed(url.pathname)) {
+    // (v2.38.22) 보관본이 있으면 바로 쓰고, 뒤에서 새로 받아 바뀐 파일로 바꿔 둠(다음 번 반영)
+    e.respondWith(
+      (async () => {
+        const fc = await caches.open(FILES);
+        const hit = await fc.match(req);
+        const fresh = fetch(req, { cache: "no-cache" }).then((res) => (res.ok ? fc.put(req, res.clone()).then(() => res) : res));
+        if (hit) {
+          e.waitUntil(fresh.catch(() => {}));
+          return hit;
+        }
+        return fresh;
+      })()
+    );
+    return;
+  }
+
+  if (url.pathname.startsWith("/static/")) {
     e.respondWith(
       (async () => {
         const st = await caches.open(STATIC);
