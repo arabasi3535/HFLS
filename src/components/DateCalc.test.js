@@ -27,25 +27,46 @@ const setVal = (el, v) => {
 const btn = (root, text) => [...root.querySelectorAll("button")].find((x) => x.textContent.includes(text));
 // (v2.86.0) 선택지 5개 이상은 펼치는 목록(select), 4개 이하는 칩 — 어느 쪽이든 글자로 고름
 const sel = (st) => st.querySelector("select");
-const pick = (st, text) => {
+const choose = (st, text) => {
   const s = sel(st);
   if (!s) return click(btn(st, text));
-  const o = [...s.options].find((x) => x.textContent.includes(text));
+  const o = [...s.options].find((x) => x.value && x.textContent.includes(text));
   Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, o.value);
   act(() => s.dispatchEvent(new Event("change", { bubbles: true })));
 };
 const chosen = (st) => (sel(st) ? sel(st).selectedOptions[0].textContent : st.querySelector("button.on").textContent);
-const choices = (st) => (sel(st) ? [...sel(st).options] : [...st.querySelectorAll("button")]).map((x) => x.textContent);
+const choices = (st) => (sel(st) ? [...sel(st).options].filter((x) => x.value) : [...st.querySelectorAll("button")]).map((x) => x.textContent);
 const step = (div, k) => [...div.querySelectorAll(".dcx-step")].find((x) => x.querySelector(".dcx-step-k").textContent === k);
+// (v2.86.1) 처음엔 아무것도 고르지 않은 채 시작 — 아래 시험들은 고른 뒤 비어 있는 단계(업무·대상·기준일·구분)를 첫 항목으로 채워 이어 감
+const empty = (st) => (sel(st) ? !sel(st).value : !st.querySelector("button.on"));
+const fillFirst = (div) => {
+  for (let i = 0; i < 6; i++) {
+    const st = ["업무", "유형", "대상", "기준일", "구분"].map((k) => step(div, k)).find((x) => x && empty(x));
+    if (!st) return;
+    if (sel(st)) choose(st, choices(st)[0]);
+    else click(st.querySelector("button"));
+  }
+};
+const pick = (st, text) => {
+  const root = st.closest(".dcx");
+  choose(st, text);
+  fillFirst(root);
+};
 const baseInput = (div) => step(div, "날짜").querySelector('input[type="date"]');
 const resDate = (div) => div.querySelector(".dcx-res-date b").textContent;
 const setWide = (on) => {
   window.matchMedia = on ? () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) : undefined;
 };
 afterEach(() => setWide(false));
+/** 소방안전관리자 › 선임·재선임 › 소방안전관리자 › 첫 기준일까지 고른 화면 */
+const mountCalc = () => {
+  const r = mount(<DateCalc />);
+  pick(step(r.div, "분야"), "소방안전관리자");
+  return r;
+};
 
 test("첫 화면 — 경고 · 달력이 맨 위 · 분야 칩 줄바꿈 · 같은 30일은 기준일 칸 하나 + 안내", () => {
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   expect(div.querySelector(".dc-top-warn").textContent).toContain("법적 근거로 절대 사용하지 마세요");
   // (v2.84.0) 기준일은 비운 채 시작 — 넣기 전에는 달력·결과를 숨기고 한 줄 안내만
   expect(baseInput(div).value).toBe("");
@@ -114,7 +135,7 @@ test("묶음 — 같은 묶음의 기한은 모두 같은 날(일수·셈법·�
 
 test("선임신고 — 달력 산입·말일 연장·만료일, 결과 한 줄, 상세는 눌러서", () => {
   setWide(true);
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   pick(step(div, "업무"), "선임신고");
   expect(step(div, "날짜").textContent).toContain("선임일");
   expect(step(div, "구분").querySelectorAll(".dcx-opt").length).toBe(2); // 과태료가 달라 따로
@@ -138,7 +159,7 @@ test("선임신고 — 달력 산입·말일 연장·만료일, 결과 한 줄, 
 
 test("과태료 지연기간 — 결과 바로 아래 이행일 → 지연일수·구간·금액, 달력에 지연 표시", () => {
   setWide(true);
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   pick(step(div, "분야"), "자체점검");
   pick(step(div, "업무"), "점검 결과 보고");
   expect(step(div, "구분").querySelector(".dcx-opt.on b").textContent).toBe("관계인 → 소방서");
@@ -165,7 +186,7 @@ test("과태료 지연기간 — 결과 바로 아래 이행일 → 지연일수
 });
 
 test("벌금 대상 — 기한 경과 시 벌금 한 줄", () => {
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   setVal(baseInput(div), "2027-01-15");
   const pen = div.querySelector(".dcx-pen");
   expect(pen.querySelector(".dcx-b.pen").textContent).toBe("벌금");
@@ -175,7 +196,7 @@ test("벌금 대상 — 기한 경과 시 벌금 한 줄", () => {
 });
 
 test("휴대폰 폭 — 달력 한 달씩, 월 전환 버튼", () => {
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   pick(step(div, "업무"), "선임신고");
   setVal(baseInput(div), "2026-12-18");
   expect(div.querySelectorAll(".dcx-month").length).toBe(1);
@@ -188,7 +209,7 @@ test("휴대폰 폭 — 달력 한 달씩, 월 전환 버튼", () => {
 });
 
 test("계산 원칙 — 비교표·비교 도구·지연기간 원칙(산정은 「기한 산정」의 분야에서)", () => {
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   const tabs = () => [...div.querySelectorAll(".dc-tabs button")].map((x) => `${x.textContent}${x.className === "on" ? "*" : ""}`);
   expect(tabs()).toEqual(["기한 산정*", "계산 원칙"]);
   click(btn(div.querySelector(".dc-tabs"), "계산 원칙"));
@@ -215,7 +236,7 @@ test("계산 원칙 — 비교표·비교 도구·지연기간 원칙(산정은 
 });
 
 test("34건 모두 — 분야·업무·대상·구분으로 고를 수 있고, 결과·상세에 계산 기호 없음", () => {
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   let visits = 0;
   const topics = choices(step(div, "분야")).filter((t) => t !== "과태료 지연기간");
   expect(topics.length).toBe(6);
@@ -249,7 +270,7 @@ test("34건 모두 — 분야·업무·대상·구분으로 고를 수 있고, �
 
 test("선임 → 선임신고 — 30일 만료일(또는 실제 선임일)부터 14일 이어서", () => {
   setWide(true);
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   setVal(baseInput(div), "2026-12-01");
   expect(resDate(div)).toBe("2026. 12. 31.(목)");
   const ch = () => div.querySelector(".dcx-chain");
@@ -283,7 +304,7 @@ test("선임 → 선임신고 — 30일 만료일(또는 실제 선임일)부터
 
 test("과태료 지연기간 분야 — 만료일·이행일만 넣으면 바로 계산", () => {
   setWide(true);
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   pick(step(div, "분야"), "과태료 지연기간");
   const types = choices(step(div, "유형"));
   expect(types.length).toBe(12);
@@ -310,7 +331,7 @@ test("과태료 지연기간 분야 — 만료일·이행일만 넣으면 바로
 });
 
 test("공휴일 10년치 — 2028년 이후는 예정일 안내, 바닥글에 범위", () => {
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   expect(div.querySelector(".dc-foot").textContent).toContain("공휴일: 2026·2027년 확정, 2028~2035년 예정(법정 규칙 산정·임시공휴일 미반영)");
   setVal(baseInput(div), "2026-12-01");
   expect(div.querySelector(".dcx-res-note")).toBeNull();
@@ -323,24 +344,25 @@ test("공휴일 10년치 — 2028년 이후는 예정일 안내, 바닥글에 �
 });
 
 test("초기화 — 분야·업무·날짜·이행일을 처음으로(기준일 비움)", () => {
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   pick(step(div, "분야"), "자체점검");
   pick(step(div, "업무"), "점검 결과 보고");
   setVal(baseInput(div), "2027-01-15");
   setVal(div.querySelector('.dcx-pen input[type="date"]'), "2027-02-20");
   expect(div.querySelector(".dcx-kpi.amt")).not.toBeNull();
   click(div.querySelector(".dcx-reset"));
-  expect(chosen(step(div, "분야"))).toBe("소방안전관리자");
-  expect(chosen(step(div, "업무"))).toBe("선임·재선임");
-  expect(baseInput(div).value).toBe(""); // (v2.84.0) 기준일도 비움 → 달력·결과 숨김
+  // (v2.86.1) 처음 열 때와 같은 빈 상태 — 분야만 보이고 아무것도 고르지 않음
+  expect(sel(step(div, "분야")).value).toBe("");
+  expect(step(div, "업무")).toBeUndefined();
+  expect(step(div, "날짜")).toBeUndefined(); // (v2.84.0) 기준일도 비움 → 달력·결과 숨김
   expect(div.querySelector(".dcx-kpi")).toBeNull();
   expect(div.querySelector(".dcx-cal")).toBeNull();
-  expect(div.querySelector(".dcx-wait")).not.toBeNull();
+  expect(div.querySelector(".dcx-wait").textContent).toBe("분야 선택 시 다음 단계 표시");
   act(() => root.unmount());
 });
 
 test("관련 해석례·판례 — 산정 과정·근거 안에서 강조 표시", () => {
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   pick(step(div, "업무"), "선임신고");
   setVal(baseInput(div), "2027-01-15");
   click(div.querySelector(".dcx-more"));
@@ -362,7 +384,7 @@ test("보조 계산기 — 관리자 모드에서만 민원 날짜계산기 하�
 
 // (v2.85.0) 주인 검토의견 반영 화면
 test("(v2.85.0) 실무교육 — 법정 기한 + 처분 기준일(달의 말일), 안내 문구", () => {
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   pick(step(div, "업무"), "실무교육·감독자 교육");
   expect([...step(div, "구분").querySelectorAll(".dcx-opt b")].map((x) => x.textContent)).toEqual(["소방안전관리자", "소방안전관리보조자", "업무대행 감독자"]);
   setVal(baseInput(div), "2026-12-15");
@@ -378,7 +400,7 @@ test("(v2.85.0) 실무교육 — 법정 기한 + 처분 기준일(달의 말일)
 });
 
 test("(v2.85.0) 양수·경매 등 — 선임 안내 수령일도 넣으면 따로 산정, 서면 안내 문구", () => {
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   expect(step(div, "안내")).toBeUndefined(); // 기준일 넣기 전에는 없음
   setVal(baseInput(div), "2026-12-01");
   const alt = step(div, "안내").querySelector('input[type="date"]');
@@ -392,7 +414,7 @@ test("(v2.85.0) 양수·경매 등 — 선임 안내 수령일도 넣으면 따�
 });
 
 test("(v2.85.0) 선임 연기 — 연기기한 3일(확인필요) → 이어서 선임신고 14일", () => {
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   pick(step(div, "업무"), "선임 연기");
   setVal(baseInput(div), "2027-05-31");
   expect(resDate(div)).toBe("2027. 6. 3.(목)");
@@ -404,7 +426,7 @@ test("(v2.85.0) 선임 연기 — 연기기한 3일(확인필요) → 이어서 
 });
 
 test("(v2.86.0) 선택지 5개 이상만 펼치는 목록 — 분야 7개·과태료 지연 유형은 목록, 업무·기준일·구분은 칩·카드", () => {
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   expect(sel(step(div, "분야"))).not.toBeNull();
   pick(step(div, "분야"), "과태료 지연기간");
   const types = choices(step(div, "유형"));
@@ -417,7 +439,7 @@ test("(v2.86.0) 선택지 5개 이상만 펼치는 목록 — 분야 7개·과�
 });
 
 test("(v2.85.2) 선임 연기 — 연기기한 말일이 일요일이어도 연장 없음(운영기준 예시2), 선임신고는 민법 방식", () => {
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   pick(step(div, "업무"), "선임 연기");
   setVal(baseInput(div), "2026-04-16");
   expect(resDate(div)).toBe("2026. 4. 19.(일)");
@@ -427,7 +449,7 @@ test("(v2.85.2) 선임 연기 — 연기기한 말일이 일요일이어도 연�
 });
 
 test("(v2.85.0) 선임신고 — 지연 과태료 + 성명 등 게시 과태료 별도 한 줄 · 도달주의", () => {
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   pick(step(div, "업무"), "선임신고");
   setVal(baseInput(div), "2026-12-18");
   const pen = div.querySelector(".dcx-pen");
@@ -439,7 +461,7 @@ test("(v2.85.0) 선임신고 — 지연 과태료 + 성명 등 게시 과태료 
 });
 
 test("(v2.85.0) 하자보수 — 관련 행정처분 접기, 지급보증 과태료 연결 없음 · 점검인력 배치통보 과태료 미표시", () => {
-  const { div, root } = mount(<DateCalc />);
+  const { div, root } = mountCalc();
   pick(step(div, "분야"), "공사업·관리업");
   pick(step(div, "업무"), "공사·감리");
   click([...step(div, "구분").querySelectorAll(".dcx-opt")].find((x) => x.textContent.includes("하자보수")));
@@ -454,5 +476,55 @@ test("(v2.85.0) 하자보수 — 관련 행정처분 접기, 지급보증 과태
   click([...step(div, "구분").querySelectorAll(".dcx-opt")].find((x) => x.textContent.includes("배치상황")));
   expect(div.querySelector(".dcx-pen").textContent).toContain("예고안 미공포");
   expect(div.querySelector(".dcx-pen").textContent).not.toContain("300만원");
+  act(() => root.unmount());
+});
+
+test("(v2.86.1) 처음엔 아무것도 고르지 않은 채 시작 — 고른 만큼만 다음 단계", () => {
+  const { div, root } = mount(<DateCalc />);
+  const wait = () => div.querySelector(".dcx-wait").textContent;
+  // 분야: 펼치는 목록, 빈 값 + 「분야 선택」 안내 항목(고를 수 없음)
+  const f = sel(step(div, "분야"));
+  expect(f.value).toBe("");
+  expect(f.options[0].textContent).toBe("분야 선택");
+  expect(f.options[0].disabled).toBe(true);
+  expect(choices(step(div, "분야")).length).toBe(7);
+  expect(step(div, "업무")).toBeUndefined();
+  expect(step(div, "날짜")).toBeUndefined();
+  expect(div.querySelector(".dcx-cal")).toBeNull();
+  expect(wait()).toBe("분야 선택 시 다음 단계 표시");
+  // 분야 → 업무 칩(아무것도 안 눌림)
+  choose(step(div, "분야"), "소방안전관리자");
+  expect(step(div, "업무").querySelector("button.on")).toBeNull();
+  expect(step(div, "대상")).toBeUndefined();
+  expect(wait()).toBe("업무 선택 시 다음 단계 표시");
+  // 업무 → 대상(아무것도 안 눌림)
+  choose(step(div, "업무"), "선임·재선임");
+  expect(step(div, "대상").querySelector("button.on")).toBeNull();
+  expect(step(div, "기준일")).toBeUndefined();
+  expect(step(div, "날짜")).toBeUndefined();
+  expect(wait()).toBe("대상 선택 시 다음 단계 표시");
+  // 대상 → 기준일 카드(아무것도 안 눌림)
+  click(btn(step(div, "대상"), "소방안전관리자"));
+  expect(step(div, "기준일").querySelector(".dcx-opt.on")).toBeNull();
+  expect(step(div, "날짜")).toBeUndefined();
+  expect(wait()).toBe("기준일 선택 시 다음 단계 표시");
+  // 기준일 카드 → 날짜 칸(비어 있음)
+  click(step(div, "기준일").querySelectorAll(".dcx-opt")[2]);
+  expect(baseInput(div).value).toBe("");
+  expect(wait()).toBe("해임일 입력 시 달력·만료일 산정 결과 표시");
+  setVal(baseInput(div), "2027-01-15");
+  expect(div.querySelector(".dcx-cal")).not.toBeNull();
+  // 대상·구분이 없는 업무 — 업무만 고르면 바로 날짜 칸
+  choose(step(div, "분야"), "공사업·관리업");
+  expect(step(div, "업무").querySelector("button.on")).toBeNull();
+  expect(step(div, "날짜")).toBeUndefined();
+  click(step(div, "업무").querySelector("button")); // 공사업 신고 3건 — 30일·같은 과태료라 한 묶음
+  expect(step(div, "구분")).toBeUndefined();
+  expect(step(div, "날짜")).not.toBeUndefined();
+  // 과태료 지연 유형 — 펼치는 목록, 빈 값으로 시작
+  choose(step(div, "분야"), "과태료 지연기간");
+  expect(sel(step(div, "유형")).value).toBe("");
+  expect(step(div, "날짜")).toBeUndefined();
+  expect(wait()).toBe("유형 선택 시 다음 단계 표시");
   act(() => root.unmount());
 });

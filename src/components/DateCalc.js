@@ -52,6 +52,7 @@ import { useBack } from "../lib/backNav";
 //  선임 → 선임신고 이어서 계산, 과태료 지연기간은 「기한 계산」의 분야 칩 하나로(원칙은 「계산 원칙」에)
 // (v2.85.0) 주인 검토의견 반영 — 선임 기준일·선임 연기·교육 추가, 실무교육 처분 기준일(달의 말일),
 //  양수·경매 등은 선임 안내 수령일도 입력, 결과 아래 안내 문구, 성명 등 게시 과태료 별도 한 줄, 관련 행정처분 접기
+// (v2.86.1) 처음 열 때·초기화 때 분야·업무·대상·기준일(구분)·지연 유형 모두 비움 — 고른 만큼만 다음 단계 표시
 // ============================================================
 
 const cal = makeCalendar(HOL);
@@ -285,7 +286,12 @@ export const MANY = 5;
 function Choose({ label, value, onPick, items }) {
   if (items.length >= MANY)
     return (
-      <select className="w-big dcx-select" aria-label={label} value={value} onChange={(e) => onPick(e.target.value)}>
+      <select className="w-big dcx-select" aria-label={label} value={value || ""} onChange={(e) => e.target.value && onPick(e.target.value)}>
+        {!value && (
+          <option value="" disabled>
+            {label} 선택
+          </option>
+        )}
         {items.map((x) => (
           <option key={x.key} value={x.key}>
             {x.label}
@@ -305,7 +311,7 @@ function Choose({ label, value, onPick, items }) {
 }
 
 function Picker({ topic, setTopic, task, setTask, onReset, children }) {
-  const tasks = ALL_TASKS.filter((t) => t.topic === topic);
+  const tasks = topic ? ALL_TASKS.filter((t) => t.topic === topic) : [];
   return (
     <section className="dcx-pickers">
       <div className="dcx-pick-top">
@@ -321,7 +327,7 @@ function Picker({ topic, setTopic, task, setTask, onReset, children }) {
       {tasks.length > 0 && (
         <div className="dcx-step">
           <span className="dcx-step-k">{topic === DELAY_TOPIC ? "유형" : "업무"}</span>
-          <Choose label={topic === DELAY_TOPIC ? "유형" : "업무"} value={task.key} onPick={setTask} items={tasks.map((t) => ({ key: t.key, label: t.name }))} />
+          <Choose label={topic === DELAY_TOPIC ? "유형" : "업무"} value={task ? task.key : ""} onPick={setTask} items={tasks.map((t) => ({ key: t.key, label: t.name }))} />
         </div>
       )}
       {children}
@@ -330,10 +336,10 @@ function Picker({ topic, setTopic, task, setTask, onReset, children }) {
 }
 
 /** (v2.84.0) 기준일을 넣기 전 — 달력·결과 대신 한 줄 안내 */
-function Waiting({ label, what }) {
+function Waiting({ label, what, verb = "입력" }) {
   return (
     <div className="dcx-wait" role="status">
-      <b>{label}</b> 입력 시 {what} 표시
+      <b>{label}</b> {verb} 시 {what} 표시
     </div>
   );
 }
@@ -709,9 +715,13 @@ function Chain({ nextItem, mainDeadline, sel, setSel, chain, openCase }) {
 }
 
 function DeadlineCalc({ task, st, set, wide, openCase, pick }) {
-  const who = task.who ? (task.who.includes(st.who) ? st.who : task.who[0]) : null;
+  // (v2.86.1) 대상·기준일(구분)도 고르기 전에는 비움 — 고른 만큼만 다음 단계
+  const who = task.who ? (task.who.includes(st.who) ? st.who : null) : null;
+  const needWho = !!task.who && !who;
   const groups = useMemo(() => groupCases(task.cases.filter((c) => !who || c.who === who), sanctionKey), [task, who]);
-  const gi = Math.min(st.ci, groups.length - 1);
+  const needCi = !needWho && groups.length > 1 && st.ci == null;
+  const ready = !needWho && !needCi;
+  const gi = st.ci == null ? 0 : Math.min(st.ci, groups.length - 1);
   const g = groups[gi];
   const item = g.item;
   const multi = g.cases.length > 1;
@@ -723,7 +733,7 @@ function DeadlineCalc({ task, st, set, wide, openCase, pick }) {
   const alt = st.alt || "";
   const hasAlt = g.cases.some((c) => c.id === "HW-060"); // (v2.85.0) 양수·경매 등 — 선임 안내 수령일도 입력
   const grace = g.cases.every((c) => MONTH_END.has(c.id)); // (v2.85.0) 실무교육 — 처분 기준일(달의 말일)
-  const has = !!st.base; // (v2.84.0) 기준일을 넣기 전에는 달력·결과를 숨김
+  const has = ready && !!st.base; // (v2.84.0) 기준일을 넣기 전에는 달력·결과를 숨김
   const base = st.base || todayKST();
   const eff = effective(item, null);
 
@@ -821,19 +831,19 @@ function DeadlineCalc({ task, st, set, wide, openCase, pick }) {
             <span className="dcx-step-k">대상</span>
             <div className="dcx-seg" role="radiogroup" aria-label="대상">
               {task.who.map((w) => (
-                <button key={w} type="button" role="radio" aria-checked={w === who} className={w === who ? "on" : ""} onClick={() => set({ who: w, ci: 0 })}>
+                <button key={w} type="button" role="radio" aria-checked={w === who} className={w === who ? "on" : ""} onClick={() => set({ who: w, ci: null })}>
                   {w}
                 </button>
               ))}
             </div>
           </div>
         )}
-        {groups.length > 1 && (
+        {!needWho && groups.length > 1 && (
           <div className="dcx-step">
             <span className="dcx-step-k">{task.ask}</span>
             <div className="dcx-opts" role="radiogroup" aria-label={task.ask}>
               {groups.map((x, k) => (
-                <button key={x.id} type="button" role="radio" aria-checked={k === gi} className={`dcx-opt${k === gi ? " on" : ""}`} onClick={() => set({ ci: k })}>
+                <button key={x.id} type="button" role="radio" aria-checked={k === st.ci} className={`dcx-opt${k === st.ci ? " on" : ""}`} onClick={() => set({ ci: k })}>
                   <b>{optName(x.cases)}</b>
                   {x.cases.length === 1 && x.cases[0].sub && <small>{x.cases[0].sub}</small>}
                   <em>{spanText(x.item)}</em>
@@ -842,7 +852,7 @@ function DeadlineCalc({ task, st, set, wide, openCase, pick }) {
             </div>
           </div>
         )}
-        <DateStep k="날짜" label={baseLabel} value={st.base} set={(b) => set({ base: b })} hint={multi ? `${groupHint(task, g)} (모두 ${spanText(item)})` : null} />
+        {ready && <DateStep k="날짜" label={baseLabel} value={st.base} set={(b) => set({ base: b })} hint={multi ? `${groupHint(task, g)} (모두 ${spanText(item)})` : null} />}
         {hasAlt && has && <DateStep k="안내" label="선임 안내 수령일(양수·경매 등, 선택)" value={alt} set={(a) => set({ alt: a })} today={false} clear hint="두 기산점(권리 취득일·선임 안내 수령일) 중 적용 기준은 확인필요 — 각각 산정" />}
       </Picker>
       {has ? (
@@ -854,6 +864,10 @@ function DeadlineCalc({ task, st, set, wide, openCase, pick }) {
             {nextItem && res.ok && <Chain nextItem={nextItem} mainDeadline={res.deadline} sel={sel} setSel={(v) => set({ sel: v })} chain={chain} openCase={openCase} />}
           </div>
         </>
+      ) : needWho ? (
+        <Waiting label="대상" verb="선택" what="다음 단계" />
+      ) : needCi ? (
+        <Waiting label={task.ask} verb="선택" what="다음 단계" />
       ) : (
         <Waiting label={baseLabel} what="달력·만료일 산정 결과" />
       )}
@@ -925,14 +939,23 @@ function DelayCalc({ task, st, set, wide, openCase, pick }) {
 }
 
 function Calculator({ st, set, wide, openCase, onReset }) {
-  const task = ALL_TASKS.find((t) => t.key === st.task) || TASKS[0];
+  const task = ALL_TASKS.find((t) => t.key === st.task) || null;
+  const topic = task ? task.topic : st.topic;
   const pick = {
-    topic: task.topic,
-    setTopic: (t) => set({ task: ALL_TASKS.find((x) => x.topic === t).key, ci: 0, who: null }),
+    topic,
+    setTopic: (t) => set({ topic: t, task: "", ci: null, who: null }),
     task,
-    setTask: (k) => set({ task: k, ci: 0, who: null }),
+    setTask: (k) => set({ task: k, ci: null, who: null }),
     onReset,
   };
+  // (v2.86.1) 아무것도 고르지 않은 채 시작 — 분야·업무를 고르기 전에는 선택 칸만
+  if (!task)
+    return (
+      <div className={`dcx-main${wide ? " wide" : ""}`}>
+        <Picker {...pick} />
+        <Waiting label={topic ? (topic === DELAY_TOPIC ? "유형" : "업무") : "분야"} verb="선택" what="다음 단계" />
+      </div>
+    );
   return task.delay ? <DelayCalc key={task.key} task={task} st={st} set={set} wide={wide} openCase={openCase} pick={pick} /> : <DeadlineCalc task={task} st={st} set={set} wide={wide} openCase={openCase} pick={pick} />;
 }
 
@@ -1148,7 +1171,8 @@ function holText() {
 
 export default function DateCalc() {
   const [view, setView] = useState("calc");
-  const init = () => ({ task: TASKS[0].key, who: null, ci: 0, base: "", actual: "", sel: "", alt: "", open: false }); // (v2.84.0) 기준일은 비운 채 시작
+  // (v2.84.0) 기준일은 비운 채 시작 · (v2.86.1) 분야·업무·대상·기준일(구분)도 고르지 않은 채 시작
+  const init = () => ({ topic: "", task: "", who: null, ci: null, base: "", actual: "", sel: "", alt: "", open: false });
   const [st, setSt] = useState(init);
   const [rk, setRk] = useState(0); // 초기화 때 달력 선택 방식 등도 처음으로
   const reset = () => {
@@ -1161,7 +1185,7 @@ export default function DateCalc() {
     setSt((s) => {
       const n = { ...s, ...p };
       // 업무·구분이 바뀌면 이행일·선임일은 비움(만료일이 달라짐), 상세는 접음
-      if (p.task !== undefined || p.ci !== undefined || p.who !== undefined) {
+      if (p.topic !== undefined || p.task !== undefined || p.ci !== undefined || p.who !== undefined) {
         n.actual = "";
         n.sel = "";
         n.alt = "";
@@ -1189,14 +1213,14 @@ export default function DateCalc() {
       sanctionKey
     );
     const ci = Math.max(0, groups.findIndex((g) => g.cases.some((x) => x.id === id)));
-    setSt((s) => ({ ...s, task: f.task.key, who: c.who || null, ci, base: base || s.base, actual: "", sel: "", alt: "", open: false }));
+    setSt((s) => ({ ...s, topic: f.task.topic, task: f.task.key, who: c.who || null, ci, base: base || s.base, actual: "", sel: "", alt: "", open: false }));
     setView("calc");
     window.scrollTo(0, 0);
     if (toFine) toPen();
   };
   /** 과태료 지연기간 유형 열기 */
   const openDelay = (fid) => {
-    setSt((s) => ({ ...s, task: `delay:${fid}`, who: null, ci: 0, actual: "", sel: "", open: false }));
+    setSt((s) => ({ ...s, topic: DELAY_TOPIC, task: `delay:${fid}`, who: null, ci: 0, actual: "", sel: "", open: false }));
     setView("calc");
     window.scrollTo(0, 0);
   };
