@@ -389,6 +389,16 @@ test("(v2.85.0) 선임 연기 — 연기기한 3일(확인필요) → 이어서 
   act(() => root.unmount());
 });
 
+test("(v2.85.2) 선임 연기 — 연기기한 말일이 일요일이어도 연장 없음(운영기준 예시2), 선임신고는 민법 방식", () => {
+  const { div, root } = mount(<DateCalc />);
+  click(btn(step(div, "업무"), "선임 연기"));
+  setVal(baseInput(div), "2026-04-16");
+  expect(resDate(div)).toBe("2026. 4. 19.(일)");
+  expect(div.querySelector(".dcx-guide").textContent).toContain("연장하지 않음");
+  expect(div.querySelector(".dcx-chain .dcx-res-date b").textContent).toBe("2026. 5. 4.(월)");
+  act(() => root.unmount());
+});
+
 test("(v2.85.0) 선임신고 — 지연 과태료 + 성명 등 게시 과태료 별도 한 줄 · 도달주의", () => {
   const { div, root } = mount(<DateCalc />);
   click(btn(step(div, "업무"), "선임신고"));

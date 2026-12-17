@@ -146,6 +146,12 @@ export function calcByCode(code, input, cal, hint) {
       steps.push(`초일 불산입: ${fmtK(start)}이 1일째(민법 §157)`);
       const end = civilEnd(start, n, u);
       steps.push(`${n}${UNIT_K[u]}째 ${fmtK(end)}(민법 §160)`);
+      if (input.noHolidayExt) {
+        // (v2.85.2) 운영기준이 휴일 연장 없이 기한을 정한 항목(선임 연기기한) — 말일이 토·공휴일이어도 그날 만료
+        deadline = end;
+        if (cal.isOff(end)) steps.push(`${fmtK(end)}은 ${cal.offName(end)} — 운영기준에 따라 연장하지 않고 그날 만료`);
+        break;
+      }
       deadline = rollForward(end, cal, steps);
       if (+deadline !== +end) steps.push(`말일 토·공휴일 → ${fmtK(deadline)} 만료(민법 §161)`);
       break;
@@ -301,7 +307,7 @@ export function calcItem(item, input, cal) {
       return { ok: false, code, reason: "실제검사기간(일) 입력 필요", steps: [], warnings: [] };
     amount = extra + opt.amount;
   }
-  const r = calcByCode(code, { ...input, amount, unit, direction: item.b9Direction, mbrMode: item.mbrMode }, cal, item.hint);
+  const r = calcByCode(code, { ...input, amount, unit, direction: item.b9Direction, mbrMode: item.mbrMode, noHolidayExt: item.noHolidayExt }, cal, item.hint);
   if (opt && opt.addInput === "actualInspectDays" && r.steps) r.steps.unshift(`${opt.label}: 실제검사기간 ${input.actualInspectDays}일 + ${opt.amount}일 = ${amount}일`);
   if (item.status === "확인필요" && r.warnings) r.warnings.unshift("이 항목은 판정상태 「확인필요」 — 산정 결과를 확정 기한으로 사용 금지");
   return r;

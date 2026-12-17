@@ -21,10 +21,13 @@ describe("H. 시험 T-01~T-05", () => {
     expect(r.deadline).toBe("2027-06-03");
     expect(calcItem(item("HW-071"), { base: r.deadline }, cal).deadline).toBe("2027-06-17");
   });
-  test("T-03 선임 연기기한 — 2026-05-31 → 06-03 지방선거 → 2026-06-04", () => {
+  // (v2.85.2) 주인 결정(2026.12.17.) — 연기기한은 운영기준 예시대로 휴일 미연장 → 요청서 기대값(06-04)에서 06-03으로 변경
+  test("T-03 선임 연기기한 — 2026-05-31 → 06-03 지방선거여도 연장 없이 2026-06-03 → 선임신고 06-17", () => {
     const r = calcItem(item("HW-065D"), { base: "2026-05-31" }, cal);
-    expect(r.deadline).toBe("2026-06-04");
+    expect(r.deadline).toBe("2026-06-03");
     expect(r.steps.join(" ")).toContain("전국동시지방선거");
+    expect(r.steps.join(" ")).toContain("연장하지 않고");
+    expect(calcItem(item("HW-071"), { base: r.deadline }, cal).deadline).toBe("2026-06-17");
   });
   test("T-04 이행계획 완료 — 2025-11-30 + 20일 → 12-20(토) → 2025-12-22(월), 확인필요 표시", () => {
     const r = calcByCode("MB", { base: "2025-11-30", amount: 20, unit: "D" }, cal);

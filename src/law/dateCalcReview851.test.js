@@ -22,15 +22,20 @@ test("원문에 문구가 없거나 서로 다른 항목은 확인필요 유지 
   expect(item("HW-075R").status).toBe("확인필요");
   expect(item("HW-075R").issues[0].detail).toContain("문구는 없음");
   expect(item("HW-065D").status).toBe("확인필요");
-  expect(item("HW-065D").issues[0].detail).toContain("2026.4.19.(일)");
+  expect(item("HW-065D").issues[0].detail).toContain("민법 §161");
   expect([item("HW-066").status, item("HW-066").code]).toEqual(["확인필요", "MW_H"]);
   expect(item("HW-066").issues[0].detail).toContain("처리기간 3일");
 });
 
-test("계산 결과는 그대로 — 사용개시 30일, 감독자 교육 종료 30일, 연기기한 3일(선거일 연장)", () => {
+test("계산 결과 — 사용개시 30일, 감독자 교육 종료 30일, 연기기한 3일(v2.85.2 휴일 미연장)", () => {
   expect(calcItem(item("HW-062Y"), { base: "2027-03-02" }, cal).deadline).toBe("2027-04-01");
   expect(calcItem(item("HW-073D"), { base: "2027-03-15" }, cal).deadline).toBe("2027-04-14");
-  expect(calcItem(item("HW-065D"), { base: "2026-05-31" }, cal).deadline).toBe("2026-06-04");
+  expect(calcItem(item("HW-065D"), { base: "2026-05-31" }, cal).deadline).toBe("2026-06-03");
+  // 운영기준 <예시2>: 2026.4.16. 수료 → 2026.4.19.(일) 그대로
+  expect(calcItem(item("HW-065D"), { base: "2026-04-16" }, cal).deadline).toBe("2026-04-19");
+  // 휴일 미연장은 연기기한만 — 다른 민법 방식 항목은 그대로 연장
+  expect(item("HW-071").noHolidayExt).toBeUndefined();
+  expect(DATA.items.filter((i) => i.noHolidayExt).map((i) => i.id)).toEqual(["HW-065D"]);
 });
 
 test("근거 문서명 — 주인 제공 검토의견 표기 대신 문서명, 진단 결과 제출 의무자는 안전원 또는 진단기관", () => {

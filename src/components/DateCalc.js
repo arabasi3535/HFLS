@@ -478,7 +478,7 @@ function Detail({ item, cases, res }) {
         <div className="dcx-dsec">
           <div className="dcx-dh">계산 방식 — {m.title}</div>
           <ul className="dcx-rules">
-            {m.rules.map((r) => (
+            {m.rules.map((r) => (item.noHolidayExt && r.startsWith("말일이 토요일") ? "말일이 토요일·공휴일이어도 연장하지 않음(운영기준 — 민법 방식과 다름)" : r)).map((r) => (
               <li key={r}>{r}</li>
             ))}
           </ul>
