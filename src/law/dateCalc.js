@@ -170,7 +170,7 @@ export function calcByCode(code, input, cal, hint) {
         // P11 ②: 행정청·위탁기관의 통지·공고 의무 — 단일 기한 기준일−(N+1)일, 그날까지 도달(행정절차법 §15①)
         const n0 = deadline;
         deadline = addDays(n0, -1);
-        steps.push(`기준일 ${fmtK(base)} 불산입, 전날이 1일째로 거꾸로 ${n}${UNIT_K[u]}째 ${fmtK(n0)} 오전 0시에 기간 끝 → 통지·공고 기한 ${fmtK(deadline)}(그날까지 도달, 행정절차법 §15①)`);
+        steps.push(`기준일 ${fmtK(base)} 불산입, 전날을 1일째로 역산하여 ${n}${UNIT_K[u]}째 ${fmtK(n0)} 오전 0시에 기간 만료 → 통지·공고 기한 ${fmtK(deadline)}(그날까지 도달, 행정절차법 §15①)`);
         if (cal.isOff(deadline)) {
           guidance = prevWorkday(deadline, cal);
           steps.push(`${fmtK(deadline)}은 ${cal.offName(deadline)} → 앞당겨 ${fmtK(guidance)}까지 도달하게 안내(해석)`);
@@ -178,7 +178,7 @@ export function calcByCode(code, input, cal, hint) {
       } else if (mode === "dual") {
         // P11(2026.12.15. 통일): 기준일 전날이 1일째, N일째 날 오전 0시에 기간 끝
         recommend = addDays(deadline, -1);
-        steps.push(`기준일 ${fmtK(base)} 불산입, 전날이 1일째로 거꾸로 ${n}${UNIT_K[u]}째 ${fmtK(deadline)} 오전 0시에 기간 끝(민법 §157 역산, 토·공휴일 포함 — 법제처 21-0074)`);
+        steps.push(`기준일 ${fmtK(base)} 불산입, 전날을 1일째로 역산하여 ${n}${UNIT_K[u]}째 ${fmtK(deadline)} 오전 0시에 기간 만료(민법 §157 역산, 토·공휴일 포함 — 법제처 21-0074)`);
         steps.push(`안내(권장) 기한 ${fmtK(recommend)} · 불이익(과태료·불승인) 판단 기한 ${fmtK(deadline)}(국민에게 유리한 쪽, 확인필요)`);
         warnings.push("안내 기한과 불이익 판단 기한이 하루 다름 — 날짜를 정한 해석례 없음(P11 확인필요)");
         if (cal.isOff(recommend)) {
@@ -186,7 +186,7 @@ export function calcByCode(code, input, cal, hint) {
           steps.push(`안내 기한 ${fmtK(recommend)}은 ${cal.offName(recommend)} → 직전 근무일 ${fmtK(guidance)}까지 내도록 안내(해석)`);
         }
       } else {
-        steps.push(`기준일 ${fmtK(base)} 불산입, 전날부터 거꾸로 ${n}${UNIT_K[u]} → ${fmtK(deadline)}(토·공휴일 포함, 법제처 21-0074)`);
+        steps.push(`기준일 ${fmtK(base)} 불산입, 전날부터 역산 ${n}${UNIT_K[u]} → ${fmtK(deadline)}(토·공휴일 포함, 법제처 21-0074)`);
         if (cal.isOff(deadline)) {
           guidance = prevWorkday(deadline, cal);
           steps.push(`${fmtK(deadline)}은 ${cal.offName(deadline)} — 앞당기는 규정 없음 → 직전 근무일 ${fmtK(guidance)}까지 내도록 안내(해석)`);
@@ -197,7 +197,7 @@ export function calcByCode(code, input, cal, hint) {
     case "MW_D": {
       let d = base;
       if (cal.isOff(d)) {
-        warnings.push(`접수일 ${fmtK(d)}이 근무일이 아님 — 다음 근무일부터 셈`);
+        warnings.push(`접수일 ${fmtK(d)}이 근무일이 아님 — 다음 근무일부터 기산`);
         while (cal.isOff(d)) d = addDays(d, 1);
       }
       let k = 0;
@@ -230,7 +230,7 @@ export function calcByCode(code, input, cal, hint) {
         d = addDays(d, 1);
         if (!cal.isOff(d)) k += 1;
       }
-      steps.push(`끝난 날 불산입, 토·공휴일 세지 않음(소방시설법 시행규칙 §23③) — 근무일 ${n}일째`);
+      steps.push(`점검 종료일(초일) 불산입, 토·공휴일 불산입(소방시설법 시행규칙 §23③) — 근무일 ${n}일째`);
       deadline = d;
       break;
     }
@@ -268,7 +268,7 @@ export function calcByCode(code, input, cal, hint) {
     case "CYC": {
       deadline = addDays(civilEnd(base, n, u), 1);
       steps.push(`주기 ${n}${UNIT_K[u]}: 다음 주기 기준일(참고) ${fmtK(deadline)}`);
-      warnings.push("주기 규정은 조문마다 셈 방법이 다름 — 참고용 날짜, 근거 조문 확인");
+      warnings.push("주기 규정은 조문마다 산정 방법이 다름 — 참고용 날짜, 근거 조문 확인");
       break;
     }
     default:
@@ -298,12 +298,12 @@ export function calcItem(item, input, cal) {
   if (opt && opt.addInput === "actualInspectDays" && input.amount == null) {
     const extra = input.actualInspectDays;
     if (!Number.isInteger(extra) || extra < 0)
-      return { ok: false, code, reason: "실제검사기간(일)을 입력해야 계산할 수 있음", steps: [], warnings: [] };
+      return { ok: false, code, reason: "실제검사기간(일) 입력 필요", steps: [], warnings: [] };
     amount = extra + opt.amount;
   }
   const r = calcByCode(code, { ...input, amount, unit, direction: item.b9Direction, mbrMode: item.mbrMode }, cal, item.hint);
   if (opt && opt.addInput === "actualInspectDays" && r.steps) r.steps.unshift(`${opt.label}: 실제검사기간 ${input.actualInspectDays}일 + ${opt.amount}일 = ${amount}일`);
-  if (item.status === "확인필요" && r.warnings) r.warnings.unshift("이 항목은 판정상태 「확인필요」 — 결과를 확정 기한으로 쓰지 말 것");
+  if (item.status === "확인필요" && r.warnings) r.warnings.unshift("이 항목은 판정상태 「확인필요」 — 산정 결과를 확정 기한으로 사용 금지");
   return r;
 }
 /** 지연 n개월 도달 여부 — 지연기간은 기한 다음 날부터 역일로 셈(P14) */
@@ -342,7 +342,7 @@ export function calcFine(fine, input) {
       const from = toD(fine.measure === "elapsedFromStart" ? input.start : input.deadline);
       const act = toD(input.actual);
       const days = diffDays(from, act);
-      if (days <= 0) return { ok: true, amount: 0, label: "기한 안 이행(지연 없음)", delayDays: days, warnings: w };
+      if (days <= 0) return { ok: true, amount: 0, label: "기한 내 이행(지연 없음)", delayDays: days, warnings: w };
       for (const t of fine.tiers) {
         const okMin = (!t.gte || (t.gte.unit === "D" ? days >= t.gte.n : monthsReached(from, act, t.gte.n))) && (!t.gt || days > t.gt.n);
         const okMax = (!t.lt || (t.lt.unit === "D" ? days < t.lt.n : !monthsReached(from, act, t.lt.n))) && (!t.lte || days <= t.lte.n);

@@ -2314,6 +2314,8 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 .dcx-chain .dcx-dday.past { background: var(--req-bg); color: var(--req); }
 .dcx-chain .dcx-res-line { color: var(--ink2); }
 .dcx-chain .dcx-hint { grid-column: auto; }
+.dcx-wait { margin: 10px 0; padding: 18px 14px; border: 1.5px dashed var(--line, #cbd5e1); border-radius: 12px; text-align: center; font-size: 14.5px; line-height: 1.6; color: var(--muted); }
+.dcx-wait b { color: var(--ink, inherit); }
 .dcx-pen .dcx-res-k { color: var(--ink); font-weight: 800; }
 /* 원칙 화면 — 지연기간 유형 바로가기 */
 .dcx-dlist { display: flex; flex-wrap: wrap; gap: 6px; }

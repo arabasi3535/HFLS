@@ -217,7 +217,7 @@ function CalendarBox({ vm, setVm, side, setSide, wide, marks, ring, onPick, pick
         ))}
       </div>
       <div className="dcx-pick">
-        <span>날짜를 누르면</span>
+        <span>날짜 선택 시</span>
         {modes.length > 1 ? (
           <div className="dcx-seg sm" role="radiogroup" aria-label="달력에서 고를 날짜">
             {modes.map(([k, t]) => (
@@ -229,7 +229,7 @@ function CalendarBox({ vm, setVm, side, setSide, wide, marks, ring, onPick, pick
         ) : (
           <b>{modes[0][1]}</b>
         )}
-        <span>로 정함</span>
+        <span>로 지정</span>
       </div>
     </section>
   );
@@ -267,7 +267,7 @@ function monthInfo(list) {
 /** 예정 공휴일(월력요항 발표 전) 연도가 계산에 걸리면 한 줄 안내 */
 function planNote(dates) {
   const ys = [...new Set(dates.filter(Boolean).map((s) => +s.slice(0, 4)))].filter((y) => HOL.coveredYears.includes(y) && !(HOL.confirmedYears || []).includes(y));
-  return ys.length ? `${ys.join("·")}년 공휴일은 법정 규칙으로 산정한 예정일 — 월력요항 발표 전이라 임시공휴일은 반영 안 됨` : null;
+  return ys.length ? `${ys.join("·")}년 공휴일은 법정 규칙으로 산정한 예정일 — 월력요항 발표 전으로 임시공휴일 미반영` : null;
 }
 
 // ------------------------------------------------------------
@@ -278,7 +278,7 @@ function Picker({ topic, setTopic, task, setTask, onReset, children }) {
   return (
     <section className="dcx-pickers">
       <div className="dcx-pick-top">
-        <b>고르기</b>
+        <b>조건 선택</b>
         <button type="button" className="dcx-reset" onClick={onReset}>
           ↺ 초기화
         </button>
@@ -310,6 +310,15 @@ function Picker({ topic, setTopic, task, setTask, onReset, children }) {
   );
 }
 
+/** (v2.84.0) 기준일을 넣기 전 — 달력·결과 대신 한 줄 안내 */
+function Waiting({ label, what }) {
+  return (
+    <div className="dcx-wait" role="status">
+      <b>{label}</b> 입력 시 {what} 표시
+    </div>
+  );
+}
+
 function DateStep({ k, label, value, set, hint, today = true, clear }) {
   return (
     <div className="dcx-step">
@@ -338,7 +347,7 @@ function DateStep({ k, label, value, set, hint, today = true, clear }) {
 // ------------------------------------------------------------
 function dday(deadline) {
   const n = diffDays(toD(todayKST()), toD(deadline));
-  return n > 0 ? `D-${n}` : n === 0 ? "D-day" : `${-n}일 지남`;
+  return n > 0 ? `D-${n}` : n === 0 ? "D-day" : `${-n}일 경과`;
 }
 
 function Result({ title, item, cases, baseLabel, base, res, marks, open, setOpen, note }) {
@@ -376,11 +385,11 @@ function Result({ title, item, cases, baseLabel, base, res, marks, open, setOpen
             </div>
           ))
         ) : (
-          <div className="dcx-warn sm">확인필요 항목 — 확정 기한으로 쓰지 말 것</div>
+          <div className="dcx-warn sm">확인필요 항목 — 확정 기한으로 사용 금지</div>
         ))}
       {note && <div className="dcx-res-note">{note}</div>}
       <button type="button" className="dcx-more" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? "계산 과정·근거 접기 ▴" : "계산 과정·근거 보기 ▾"}
+        {open ? "산정 과정·근거 접기 ▴" : "산정 과정·근거 보기 ▾"}
       </button>
       {open && <Detail item={item} cases={cases} res={res} />}
     </section>
@@ -400,7 +409,7 @@ function Detail({ item, cases, res }) {
   return (
     <div className="dcx-detail">
       <div className="dcx-dsec">
-        <div className="dcx-dh">계산 과정</div>
+        <div className="dcx-dh">산정 과정</div>
         <ol className="dcx-steps">
           {res.steps.map((x, i) => (
             <li key={i}>{tidy(x, item.lawKey)}</li>
@@ -523,7 +532,7 @@ function TierTable({ fine, hit }) {
   );
 }
 
-/** 기한을 넘기면 — 지연기간 과태료는 이행일로 바로 계산, 그 밖의 제재는 한 줄 */
+/** 기한 경과 시 — 지연기간 과태료는 이행일로 바로 계산, 그 밖의 제재는 한 줄 */
 function Penalty({ item, base, deadline, actual, setActual }) {
   const s = SANCTION[item.id];
   if (!s || !s.kind) return null;
@@ -532,7 +541,7 @@ function Penalty({ item, base, deadline, actual, setActual }) {
   return (
     <section className="dcx-pen" id="dcx-pen">
       <div className="dcx-pen-h">
-        기한을 넘기면 <span className={`dcx-b ${s.kind === "벌금" ? "pen" : "fine"}`}>{s.kind}</span>
+        기한 경과 시 <span className={`dcx-b ${s.kind === "벌금" ? "pen" : "fine"}`}>{s.kind}</span>
       </div>
       {s.kind === "벌금" && <div className="dcx-pen-big">{s.headline || "벌금"}</div>}
       {delay.length > 0 && (
@@ -590,8 +599,8 @@ function DelayFine({ fine, base, deadline, actual }) {
         </div>
       )}
       {r && !r.ok && <div className="dcx-warn sm">{r.reason}</div>}
-      {!r && <div className="dcx-mini">이행일을 넣거나 달력에서 고르면 지연일수·과태료가 바로 나옴</div>}
-      {r && r.ok && r.delayDays > 0 && <div className="dcx-mini">{fromStart ? `${md(from)} 다음 날부터 ${r.delayDays}일 경과` : `만료일 ${md(from)} 다음 날이 지연 1일째 · 휴일 포함`}</div>}
+      {!r && <div className="dcx-mini">이행일 입력(또는 달력에서 선택) 시 지연일수·과태료 자동 산정</div>}
+      {r && r.ok && r.delayDays > 0 && <div className="dcx-mini">{fromStart ? `${md(from)} 다음 날부터 ${r.delayDays}일 경과` : `만료일 ${md(from)} 다음 날부터 지연 1일째 기산 · 토·일·공휴일 산입`}</div>}
       <TierTable fine={fine} hit={r && r.ok ? r.label : null} />
       {fine.status === "확인필요" && <div className="dcx-warn sm">{tidy(fine.statusNote || "과태료 산정 방법 확인필요", fine.lawKey)}</div>}
     </div>
@@ -620,8 +629,8 @@ function Chain({ nextItem, mainDeadline, sel, setSel, chain, openCase }) {
           </button>
         )}
       </label>
-      {!sel && mainDeadline && <div className="dcx-hint">{nextItem.baseLabel}을 넣지 않으면 만료일 {md(mainDeadline)}에 선임한 것으로 셈</div>}
-      {late && <div className="dcx-warn sm">{nextItem.baseLabel}이 선임 기한 {dot(mainDeadline)}보다 늦음 — 선임 지연은 위 제재 대상</div>}
+      {!sel && mainDeadline && <div className="dcx-hint">{nextItem.baseLabel} 미입력 시 만료일 {md(mainDeadline)}에 선임한 것으로 보아 산정</div>}
+      {late && <div className="dcx-warn sm">{nextItem.baseLabel}이 선임 기한 {dot(mainDeadline)} 경과 — 선임 지연은 위 제재 대상</div>}
       {chain && chain.res.ok && (
         <>
           <div className="dcx-res-date sm">
@@ -633,7 +642,7 @@ function Chain({ nextItem, mainDeadline, sel, setSel, chain, openCase }) {
       )}
       {chain && !chain.res.ok && <div className="dcx-warn sm">{chain.res.reason}</div>}
       <button type="button" className="dcx-link-btn" onClick={() => openCase(nextItem.id, true, chain ? chain.from : null)}>
-        {nextItem.dispName} 계산·{s && s.kind ? s.kind : "제재"} 보기 →
+        {nextItem.dispName} 기한 산정·{s && s.kind ? s.kind : "제재"} 보기 →
       </button>
     </section>
   );
@@ -650,7 +659,9 @@ function DeadlineCalc({ task, st, set, wide, openCase, pick }) {
   const title = groupTitle(task, g, who, groups.length);
   const nextId = g.next || task.next || null;
   const nextItem = nextId ? LIST.find((i) => i.id === nextId) : null;
-  const { base, actual, sel } = st;
+  const { actual, sel } = st;
+  const has = !!st.base; // (v2.84.0) 기준일을 넣기 전에는 달력·결과를 숨김
+  const base = st.base || todayKST();
   const eff = effective(item, null);
 
   const { res, marks } = useMemo(() => {
@@ -752,14 +763,20 @@ function DeadlineCalc({ task, st, set, wide, openCase, pick }) {
             </div>
           </div>
         )}
-        <DateStep k="날짜" label={baseLabel} value={base} set={(b) => set({ base: b })} hint={multi ? `${groupHint(task, g)} (모두 ${spanText(item)})` : null} />
+        <DateStep k="날짜" label={baseLabel} value={st.base} set={(b) => set({ base: b })} hint={multi ? `${groupHint(task, g)} (모두 ${spanText(item)})` : null} />
       </Picker>
-      <CalendarBox {...view} wide={wide} marks={allMarks} ring={ring} onPick={onPick} pickMode={pickMode} setPickMode={setPickMode} modes={modes} info={info} legend={legend} />
-      <div className="dcx-panel">
-        <Result title={title} item={item} cases={g.cases} baseLabel={baseLabel} base={base} res={res} marks={marks} open={st.open} setOpen={(o) => set({ open: o })} note={note} />
-        <Penalty item={item} base={base} deadline={res.ok ? res.deadline : null} actual={act} setActual={(a) => set({ actual: a })} />
-        {nextItem && res.ok && <Chain nextItem={nextItem} mainDeadline={res.deadline} sel={sel} setSel={(v) => set({ sel: v })} chain={chain} openCase={openCase} />}
-      </div>
+      {has ? (
+        <>
+          <CalendarBox {...view} wide={wide} marks={allMarks} ring={ring} onPick={onPick} pickMode={pickMode} setPickMode={setPickMode} modes={modes} info={info} legend={legend} />
+          <div className="dcx-panel">
+            <Result title={title} item={item} cases={g.cases} baseLabel={baseLabel} base={base} res={res} marks={marks} open={st.open} setOpen={(o) => set({ open: o })} note={note} />
+            <Penalty item={item} base={base} deadline={res.ok ? res.deadline : null} actual={act} setActual={(a) => set({ actual: a })} />
+            {nextItem && res.ok && <Chain nextItem={nextItem} mainDeadline={res.deadline} sel={sel} setSel={(v) => set({ sel: v })} chain={chain} openCase={openCase} />}
+          </div>
+        </>
+      ) : (
+        <Waiting label={baseLabel} what="달력·만료일 산정 결과" />
+      )}
     </div>
   );
 }
@@ -769,7 +786,8 @@ function DelayCalc({ task, st, set, wide, openCase, pick }) {
   const d = task.delay;
   const fine = d.fine;
   const fromStart = fine.measure === "elapsedFromStart";
-  const from = st.base;
+  const has = !!st.base;
+  const from = st.base || todayKST();
   const act = st.actual;
   const fromLabel = fromStart ? d.items[0].baseLabel : "만료일";
   const { marks, ring } = useMemo(() => {
@@ -801,11 +819,12 @@ function DelayCalc({ task, st, set, wide, openCase, pick }) {
   return (
     <div className={`dcx-main${wide ? " wide" : ""}`}>
       <Picker {...pick}>
-        <DateStep k="날짜" label={fromStart ? fromLabel : "만료일(기한 마지막 날)"} value={from} set={(b) => set({ base: b })} hint={fromStart ? null : "만료일을 모르면 아래 「기한부터 계산」에서 먼저 셈"} />
-        <DateStep k="이행" label={fromStart ? "실제 보수일" : "실제 이행일"} value={act} set={(a) => set({ actual: a })} clear today />
+        <DateStep k="날짜" label={fromStart ? fromLabel : "만료일(기한 마지막 날)"} value={st.base} set={(b) => set({ base: b })} hint={fromStart ? null : "만료일 미확인 시 아래 「기한부터 산정」에서 먼저 산정"} />
+        {has && <DateStep k="이행" label={fromStart ? "실제 보수일" : "실제 이행일"} value={act} set={(a) => set({ actual: a })} clear today />}
       </Picker>
-      <CalendarBox {...view} wide={wide} marks={marks} ring={ring} onPick={onPick} pickMode={pickMode} setPickMode={setPickMode} modes={modes} info={info} legend={legend} />
-      <div className="dcx-panel">
+      {!has && <Waiting label={fromStart ? fromLabel : "만료일"} what="달력·지연일수·과태료" />}
+      {has && <CalendarBox {...view} wide={wide} marks={marks} ring={ring} onPick={onPick} pickMode={pickMode} setPickMode={setPickMode} modes={modes} info={info} legend={legend} />}
+      {has && <div className="dcx-panel">
         <section className="dcx-pen" id="dcx-pen">
           <div className="dcx-res-k">
             <span>{d.name}</span>
@@ -813,14 +832,14 @@ function DelayCalc({ task, st, set, wide, openCase, pick }) {
             {fine.status === "확인필요" && <span className="dcx-b need">확인필요</span>}
           </div>
           <DelayFine fine={fine} base={from} deadline={from} actual={act} />
-          <div className="dcx-dh">기한부터 계산</div>
+          <div className="dcx-dh">기한부터 산정</div>
           {d.items.map((i) => (
             <button key={i.id} type="button" className="dcx-link-btn" onClick={() => openCase(i.id, true)}>
-              {i.dispName} 기한 계산 →
+              {i.dispName} 기한 산정 →
             </button>
           ))}
         </section>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -888,7 +907,7 @@ function MethodTable({ open }) {
           </tbody>
         </table>
       </div>
-      <div className="dcx-mini">초록 = 세거나 늦춰 주는 쪽 · 빨강 = 빼거나 늦춰 주지 않는 쪽</div>
+      <div className="dcx-mini">초록 = 산입·연장 · 빨강 = 불산입·연장 없음</div>
     </section>
   );
 }
@@ -896,7 +915,7 @@ function MethodTable({ open }) {
 const CMP = [
   ["MB", "민법 방식", "초일 불산입 · 휴일 산입 · 말일 휴일 연장"],
   ["SP_23③", "근무일 계산", "초일 불산입 · 휴일 불산입"],
-  ["HJ", "초일 산입", "당일이 1일째 · 말일 휴일이어도 그날"],
+  ["HJ", "초일 산입", "당일 기산 · 말일 휴일 연장 없음"],
 ];
 
 /** 같은 날·같은 기간을 방식별로 — 만료일이 어떻게 달라지는지 띠로 */
@@ -971,7 +990,7 @@ function CompareTool() {
               <th>{r.name}</th>
               <td>
                 <b>{r.res.ok ? dot(r.res.deadline) : "—"}</b>
-                {r.res.ok && first && r.res.deadline !== first && <small> 민법보다 {Math.abs(diffDays(toD(first), toD(r.res.deadline)))}일 {r.res.deadline > first ? "늦음" : "빠름"}</small>}
+                {r.res.ok && first && r.res.deadline !== first && <small> 민법 방식 대비 {Math.abs(diffDays(toD(first), toD(r.res.deadline)))}일 {r.res.deadline > first ? "연장" : "단축"}</small>}
               </td>
               <td className="dcx-mini">{r.note}</td>
             </tr>
@@ -1005,7 +1024,7 @@ function DelayRules({ openDelay }) {
         </tbody>
       </table>
       <div className="dcx-warn sm">지연기간 산정 방법은 별표에 규정 없음(해석 기준) — 확인필요</div>
-      <div className="dcx-dh">유형 {DELAYS.length}개 — 누르면 「기한 계산」에서 바로 계산</div>
+      <div className="dcx-dh">유형 {DELAYS.length}개 — 선택 시 「기한 산정」에서 산정</div>
       <div className="dcx-dlist">
         {DELAYS.map((d) => (
           <button key={d.fine.id} type="button" className="dcx-dbtn" onClick={() => openDelay(d.fine.id)}>
@@ -1035,7 +1054,7 @@ function Principles({ open, openDelay }) {
 }
 
 const TABS = [
-  ["calc", "기한 계산"],
+  ["calc", "기한 산정"],
   ["rule", "계산 원칙"],
 ];
 
@@ -1044,12 +1063,12 @@ function holText() {
   const conf = HOL.confirmedYears || HOL.coveredYears;
   const plan = HOL.coveredYears.filter((y) => !conf.includes(y));
   const span = (ys) => (ys.length > 2 ? `${ys[0]}~${ys[ys.length - 1]}` : ys.join("·"));
-  return `공휴일: ${span(conf)}년 확정${plan.length ? `, ${span(plan)}년 예정(법정 규칙 산정·임시공휴일 미반영)` : ""} · 그 밖의 연도는 토·일만`;
+  return `공휴일: ${span(conf)}년 확정${plan.length ? `, ${span(plan)}년 예정(법정 규칙 산정·임시공휴일 미반영)` : ""} · 그 밖의 연도는 토·일만 반영`;
 }
 
 export default function DateCalc() {
   const [view, setView] = useState("calc");
-  const init = () => ({ task: TASKS[0].key, who: null, ci: 0, base: todayKST(), actual: "", sel: "", open: false });
+  const init = () => ({ task: TASKS[0].key, who: null, ci: 0, base: "", actual: "", sel: "", open: false }); // (v2.84.0) 기준일은 비운 채 시작
   const [st, setSt] = useState(init);
   const [rk, setRk] = useState(0); // 초기화 때 달력 선택 방식 등도 처음으로
   const reset = () => {

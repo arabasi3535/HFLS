@@ -108,7 +108,7 @@ function Row({ i, row, res, set, remove }) {
           <label className="cx-chk">
             <input type="checkbox" checked={!!row.water} onChange={(e) => set({ water: e.target.checked })} /> 수용성 액체
           </label>
-          <label className="cx-chk" title="메탄올·에탄올·프로판올·IPA 등 — 인화점으로 판정하면 제1·2석유류로 잘못 나옴">
+          <label className="cx-chk" title="메탄올·에탄올·프로판올·IPA 등 — 인화점 기준 판정 시 제1·2석유류로 오분류됨">
             <input type="checkbox" checked={!!row.alcohol} onChange={(e) => set({ alcohol: e.target.checked })} /> 탄소수 1~3 포화1가 알코올(60wt% 이상)
           </label>
           <div className="hz-flash-r">

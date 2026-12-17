@@ -620,7 +620,7 @@ export default function Report({ rv, sv, onMakeReport, mode, adminMode, sel: sel
                     {s.partial ? " — 주차장 부분만 대체, 전기실 등 그 밖의 부분은 물분무등소화설비 유지" : ""}
                     {s.weakOnly ? " — 물분무등 중 물분무·미분무소화설비로 설치하는 경우만(포·이산화탄소·할론 등은 해당 없음), 설치 범위가 대상 전체를 덮는지 확인" : ""}
                   </small>
-                  {why && <em className="sub-blocked">적용 안 됨 — {why}</em>}
+                  {why && <em className="sub-blocked">적용 제외 — {why}</em>}
                 </span>
               </label>
             );
