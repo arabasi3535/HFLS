@@ -693,6 +693,14 @@ export function groupTitle(task, group, who, groupsCount) {
 
 /** 구분 이름 — 「이행계획 완료(수리·정비)」 */
 export const caseName = (c) => (c.sub ? `${c.label}(${c.sub})` : c.label);
+/** (v2.86.0) 기준일·구분 카드의 짧은 이름 — 한 건이면 그 이름, 여럿이면 이름 2개까지 + 「외 N」(전체 목록은 날짜 아래 안내에) */
+export function optName(cases) {
+  if (cases.length === 1) return cases[0].label;
+  const full = cases.map(caseName).join(" · ");
+  if (cases.length === 2 && full.length <= 30) return full; // 짧으면 구분 글자까지(예: 이행계획 완료(수리·정비) · 이행완료 보고)
+  const names = [...new Set(cases.map((c) => c.label))];
+  return names.length <= 2 ? names.join(" · ") : `${names.slice(0, 2).join(" · ")} 외 ${names.length - 2}`;
+}
 
 /** 묶음 기준일 안내 한 줄 — 기준일로 고르던 업무는 기준일 이름, 구분으로 고르던 업무는 「구분: 기준일」 */
 export function groupHint(task, group) {

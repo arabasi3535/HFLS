@@ -29,6 +29,7 @@ import {
   groupHint,
   groupTitle,
   caseName,
+  optName,
   DELAY_TOPIC,
   guideLines,
   MONTH_END,
@@ -279,6 +280,30 @@ function planNote(dates) {
 // ------------------------------------------------------------
 // 선택(분야 → 업무 → 대상 → 기준일·구분 → 날짜)
 // ------------------------------------------------------------
+/** (v2.86.0) 선택지 5개 이상 — 신축 건축물 탭처럼 눌러서 펼친 목록에서 스크롤해 고름(휴대폰은 기본 선택 창), 4개 이하는 칩 */
+export const MANY = 5;
+function Choose({ label, value, onPick, items }) {
+  if (items.length >= MANY)
+    return (
+      <select className="w-big dcx-select" aria-label={label} value={value} onChange={(e) => onPick(e.target.value)}>
+        {items.map((x) => (
+          <option key={x.key} value={x.key}>
+            {x.label}
+          </option>
+        ))}
+      </select>
+    );
+  return (
+    <div className="dcx-chips" role="radiogroup" aria-label={label}>
+      {items.map((x) => (
+        <button key={x.key} type="button" role="radio" aria-checked={x.key === value} className={`${x.key === value ? "on" : ""}${x.fine ? " fine" : ""}`} onClick={() => onPick(x.key)}>
+          {x.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Picker({ topic, setTopic, task, setTask, onReset, children }) {
   const tasks = ALL_TASKS.filter((t) => t.topic === topic);
   return (
@@ -291,24 +316,12 @@ function Picker({ topic, setTopic, task, setTask, onReset, children }) {
       </div>
       <div className="dcx-step">
         <span className="dcx-step-k">분야</span>
-        <div className="dcx-chips" role="radiogroup" aria-label="분야">
-          {TOPIC_LIST.map((t) => (
-            <button key={t} type="button" role="radio" aria-checked={t === topic} className={`${t === topic ? "on" : ""}${t === DELAY_TOPIC ? " fine" : ""}`} onClick={() => setTopic(t)}>
-              {t}
-            </button>
-          ))}
-        </div>
+        <Choose label="분야" value={topic} onPick={setTopic} items={TOPIC_LIST.map((t) => ({ key: t, label: t, fine: t === DELAY_TOPIC }))} />
       </div>
       {tasks.length > 0 && (
         <div className="dcx-step">
           <span className="dcx-step-k">{topic === DELAY_TOPIC ? "유형" : "업무"}</span>
-          <div className="dcx-chips" role="radiogroup" aria-label={topic === DELAY_TOPIC ? "유형" : "업무"}>
-            {tasks.map((t) => (
-              <button key={t.key} type="button" role="radio" aria-checked={t.key === task.key} className={t.key === task.key ? "on" : ""} onClick={() => setTask(t.key)}>
-                {t.name}
-              </button>
-            ))}
-          </div>
+          <Choose label={topic === DELAY_TOPIC ? "유형" : "업무"} value={task.key} onPick={setTask} items={tasks.map((t) => ({ key: t.key, label: t.name }))} />
         </div>
       )}
       {children}
@@ -821,7 +834,7 @@ function DeadlineCalc({ task, st, set, wide, openCase, pick }) {
             <div className="dcx-opts" role="radiogroup" aria-label={task.ask}>
               {groups.map((x, k) => (
                 <button key={x.id} type="button" role="radio" aria-checked={k === gi} className={`dcx-opt${k === gi ? " on" : ""}`} onClick={() => set({ ci: k })}>
-                  <b>{x.cases.length > 1 ? x.cases.map(caseName).join(" · ") : x.cases[0].label}</b>
+                  <b>{optName(x.cases)}</b>
                   {x.cases.length === 1 && x.cases[0].sub && <small>{x.cases[0].sub}</small>}
                   <em>{spanText(x.item)}</em>
                 </button>
