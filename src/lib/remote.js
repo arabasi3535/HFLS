@@ -81,6 +81,18 @@ export async function adminAuth(pw) {
     if (!r.body || r.status === 404) return { unreachable: true };
     if (r.status === 429) return { error: r.body.error };
     if (r.body.unset) return { unset: true };
+    return r.body.ok ? { ok: true, token: r.body.token || "", exp: Number(r.body.exp) || 0 } : { ok: false };
+  } catch (e) {
+    return { unreachable: true };
+  }
+}
+
+/** (v2.38.21) 로그인 유지 표 확인: {ok:true} | {ok:false}(비밀번호가 바뀌는 등 무효) | {unreachable} */
+export async function adminTokenCheck(tok) {
+  try {
+    const r = await json(await fetchWithin("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tok }) }, 8000));
+    if (!r.body || r.status === 404 || r.status === 429 || r.status >= 500) return { unreachable: true };
+    if (r.body.unset) return { ok: false };
     return { ok: !!r.body.ok };
   } catch (e) {
     return { unreachable: true };

@@ -48,8 +48,26 @@ function bodyOf(req) {
 
 /** 관리자 비밀번호(서버 전용) — Vercel 환경변수 ADMIN_PW. 미설정이면 신고함 열람 불가 */
 const adminSet = () => !!process.env.ADMIN_PW;
+// (v2.38.21) 관리자 로그인 유지 표 — 서버 확인에 성공한 기기에 30일짜리 표를 줌
+//  · 표 = "at1.<만료 ms>.<서명>", 서명은 ADMIN_PW로 만든 HMAC → 비밀번호를 바꾸면 모든 표가 무효
+//  · 비밀번호 자체는 기기에 남기지 않음. 관리자 API는 헤더 x-admin-pw에 비밀번호 대신 이 표를 받아도 됨
+const ADMIN_TOKEN_DAYS = 30;
+const tokenSig = (exp) => crypto.createHmac("sha256", String(process.env.ADMIN_PW || "")).update(`hfls-admin:${exp}`).digest("base64url");
+function adminToken(now = Date.now()) {
+  const exp = now + ADMIN_TOKEN_DAYS * 86400000;
+  return { token: `at1.${exp}.${tokenSig(exp)}`, exp };
+}
+function adminTokenOk(t, now = Date.now()) {
+  if (!adminSet()) return false;
+  const m = /^at1\.(\d{10,16})\.([A-Za-z0-9_-]{20,})$/.exec(String(t || ""));
+  if (!m) return false;
+  const exp = Number(m[1]);
+  if (!(exp > now) || exp > now + (ADMIN_TOKEN_DAYS + 1) * 86400000) return false;
+  return sameText(m[2], tokenSig(exp));
+}
 function adminOk(req) {
-  return adminSet() && sameText(req.headers["x-admin-pw"] || "", process.env.ADMIN_PW);
+  const h = req.headers["x-admin-pw"] || "";
+  return adminSet() && (sameText(h, process.env.ADMIN_PW) || adminTokenOk(h));
 }
 
-module.exports = { configured, pipeline, todayKST, clientIp, adminOk, adminSet, sameText, bodyOf };
+module.exports = { configured, pipeline, todayKST, clientIp, adminOk, adminSet, adminToken, adminTokenOk, ADMIN_TOKEN_DAYS, sameText, bodyOf };

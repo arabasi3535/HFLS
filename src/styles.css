@@ -487,6 +487,9 @@ select.w-big { font-size: 15px; padding: 11px 12px; font-weight: 600; }
 .ver-tag { font-size: 11px; font-weight: 600; color: #fff; background: rgba(255, 255, 255, 0.16); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
 .usage { font-size: 11px; color: rgba(255, 255, 255, 0.75); font-variant-numeric: tabular-nums; cursor: help; }
 .fb-btn { margin-top: 8px; font: inherit; font-size: 12px; font-weight: 600; background: var(--panel); color: var(--ink2); border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px; cursor: pointer; }
+.adm-forget { font: inherit; font-size: 11px; background: none; border: 0; color: var(--ink2); text-decoration: underline; cursor: pointer; padding: 2px 4px; }
+.al-keep { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--ink2); line-height: 1.4; }
+.al-keep input { width: 16px; height: 16px; margin: 0; flex: none; }
 .fb-btn:hover { color: var(--brand); border-color: var(--brand); }
 .rep-report { text-align: center; font-size: 12px; color: var(--muted); }
 .modal-bg { position: fixed; inset: 0; background: rgba(10, 18, 30, 0.5); z-index: 100; display: flex; align-items: center; justify-content: center; padding: 16px; }

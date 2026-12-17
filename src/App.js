@@ -3,7 +3,8 @@ import { makeShareUrl, readShareHash, copyText } from "./lib/share";
 import Wizard, { EMPTY } from "./components/Wizard";
 import Report from "./components/Report";
 import FileBar from "./components/FileBar";
-import { loadStats, adminAuth } from "./lib/remote";
+import { loadStats, adminAuth, adminTokenCheck } from "./lib/remote";
+import { loadKeep, saveKeep, clearKeep } from "./lib/adminKeep";
 import { later } from "./lib/later";
 import KeyLawsTab from "./components/KeyLawsTab";
 import LawWatchBar from "./components/LawWatch";
@@ -44,12 +45,17 @@ const GovAdminTab = lazy(() => import("./components/GovAdminTab")); // (v2.61.0)
 // 관리자 비밀번호
 //  - 배포 사이트·앱: 서버 환경변수 ADMIN_PW로만 확인(화면 코드에 비밀번호가 들어가지 않음)
 //  - (v2.38.21) 서버 확인이 안 되면(연결 안 됨·ADMIN_PW 미설정) 관리자 모드를 열지 않음
+//  - (v2.38.21) 서버 확인에 성공하면 이 기기에 30일 로그인 유지 표를 보관(비밀번호는 저장 안 함, lib/adminKeep.js)
+//    → 다음부터 「관리자」를 누르면 바로 열림(인터넷이 잠깐 끊겨도), 비밀번호를 바꾸면 모든 기기 표가 무효
 //  - 개발 실행(npm start)에서만 .env.development.local 의 REACT_APP_ADMIN_PW로 확인 가능(배포 빌드에는 들어가지 않음)
 const LOCAL_ADMIN_PW = process.env.NODE_ENV === "development" ? process.env.REACT_APP_ADMIN_PW || "" : "";
 // 제작자 표시 (머리말 오른쪽·바닥글·인쇄물)
 const AUTHOR = { org: "안동소방서 예방안전과", name: "이제현" };
 const K = { new: "hfls_new_v3", existing: "hfls_exist_v3", ov: "hfls_overrides_v2", sel: "hfls_sel_v3" };
-// (v2.38.21) 관리자 「규칙·검증」 설정(끈 기준·검증 등급)은 관리자 모드에서만 판정에 적용 — 모드를 나가면 기본 판정
+// (v2.38.21) 관리자 「규칙·검증」 탭 숨김(주인 요청 — 쓰지 않음). 숨긴 동안 저장된 설정(끈 기준·검증 등급)은 판정에 전혀 쓰지 않음
+//  · 코드는 그대로 둠 → 되살리려면 RULES_TAB을 true로(그때도 설정은 관리자 모드에서만 적용)
+//  · 기기에 저장된 설정(hfls_overrides_v2)은 지우지 않음
+const RULES_TAB = false;
 const NO_OV = {};
 
 const load = (k, d) => {
@@ -241,7 +247,7 @@ export default function App() {
     window.scrollTo(0, 0);
   };
 
-  const activeOv = adminMode ? overrides : NO_OV;
+  const activeOv = RULES_TAB && adminMode ? overrides : NO_OV;
   const ovCount = useMemo(() => {
     const vals = Object.values(activeOv);
     return { all: vals.length, off: vals.filter((v) => v && v.disabled).length };
@@ -276,23 +282,56 @@ export default function App() {
     setSels((p) => ({ ...p, [mode]: {} }));
   };
 
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  const [kept, setKept] = useState(() => !!loadKeep());
+  const leaveAdmin = () => {
+    setAdminMode(false);
+    setAdminPw("");
+    if (ADMIN_TABS.includes(tabRef.current)) goTab("new");
+  };
   const login = async () => {
     if (adminMode) {
-      setAdminMode(false);
-      setAdminPw("");
-      if (ADMIN_TABS.includes(tab)) goTab("new");
+      leaveAdmin(); // 로그인 유지 표는 남겨 둠 — 다음에 누르면 바로 열림
       return;
     }
+    // (v2.38.21) 이 기기에 로그인 유지 표가 있으면 바로 열고, 인터넷이 되면 서버에 표를 다시 확인
+    const k = loadKeep();
+    if (k) {
+      setAdminMode(true);
+      setAdminPw(k.token);
+      adminTokenCheck(k.token).then((r) => {
+        if (r.unreachable || r.ok) return; // 연결 안 됨이면 그대로 유지(서버 기능만 안 됨)
+        clearKeep();
+        setKept(false);
+        leaveAdmin();
+        setAskPw(true); // 비밀번호가 바뀌었거나 표가 무효 → 비밀번호 다시 입력
+      });
+      return;
+    }
+    setKept(false);
     setAskPw(true); // (v2.72.3) window.prompt 대신 ●●●● 가림 입력 창
   };
+  const forgetAdmin = () => {
+    clearKeep();
+    setKept(false);
+    leaveAdmin();
+  };
   // 관리자 비밀번호 확인 — 성공이면 null, 실패면 창에 띄울 문구(확인 순서·조건은 전과 같음)
-  const checkAdmin = async (pw) => {
+  const checkAdmin = async (pw, remember = true) => {
     const r = await adminAuth(pw);
     if (r.error) return r.error;
     if (r.ok) {
       setAdminMode(true);
       setAdminPw(pw);
       setAskPw(false);
+      if (remember && r.token) {
+        saveKeep(r); // (v2.38.21) 서버가 준 30일 표만 보관 — 비밀번호는 저장하지 않음
+        setKept(true);
+      } else {
+        clearKeep();
+        setKept(false);
+      }
       return null;
     }
     if (r.unset || r.unreachable) {
@@ -324,7 +363,7 @@ export default function App() {
   if (adminMode)
     tabs.push(
       ["laws", "주요법령"],
-      ["rules", "규칙·검증"],
+      ...(RULES_TAB ? [["rules", "규칙·검증"]] : []),
       ["reports", "오류 신고함"],
       ["govadm", "사용 신청"],
       ["stats", "방문 통계"]
@@ -552,7 +591,7 @@ export default function App() {
           {tab === "guide" && <GuideTab adminMode={adminMode} />}
           {tab === "field" && <SiteCheckTab />}
           {adminMode && tab === "laws" && <KeyLawsTab />}
-          {adminMode && tab === "rules" && <RulesTab adminMode={adminMode} overrides={overrides} setOverrides={setOverrides} />}
+          {RULES_TAB && adminMode && tab === "rules" && <RulesTab adminMode={adminMode} overrides={overrides} setOverrides={setOverrides} />}
           {adminMode && tab === "govadm" && <GovAdminTab adminPw={adminPw} />}
           {adminMode && tab === "stats" && <StatsAdminTab adminPw={adminPw} />}
           {adminMode && tab === "reports" && (
@@ -582,6 +621,11 @@ export default function App() {
         <span className="ver-line">
           v{BUILD.version} · 빌드 {BUILD.builtAt} KST{adminMode ? ` · ${BUILD.commit} · 판정규칙 ${RULES_REV.date}` : ""}
         </span>
+        {adminMode && kept && (
+          <button type="button" className="adm-forget" onClick={forgetAdmin} title="이 기기의 관리자 로그인 유지를 지우고 관리자 모드를 나갑니다">
+            이 기기 관리자 로그인 유지 해제
+          </button>
+        )}
         <span>현행 기준: 소방시설법 시행령 별표4(2025.11.25. 개정)·제30조, 화재예방법 시행령 별표4, 소방기본법 시행령 제7조의12 · 판정일 {today}</span>
         <span>업무 참고용(법적 효력 없음)</span>
         <button type="button" className="fb-btn" onClick={() => setBug(true)}>

@@ -1,12 +1,13 @@
 // 관리자 로그인 확인 — 비밀번호는 서버 환경변수 ADMIN_PW에만 있고 화면 코드에는 들어가지 않음
 // (v2.61.0) 공무원용 로그인·사용 신청·비밀번호 변경도 여기서(Vercel Hobby 함수 12개 제한)
-//  · POST {pw}                 관리자 확인 → {ok}
+//  · POST {pw}                 관리자 확인 → {ok, token, exp}  (v2.38.21 token = 30일 로그인 유지 표)
+//  · POST {tok}                (v2.38.21) 로그인 유지 표 확인 → {ok}
 //  · POST {gov}                공무원용 비밀번호 확인 → {ok, token}
 //  · POST {apply:{name,phone,msg,agree}}  공무원용 사용 신청(누구나, IP당 1시간 5건)
 //  · GET  ?op=gov              (관리자) 현재 비밀번호·사용 신청 목록·최근 공공데이터 호출 수
 //  · POST {setGov}             (관리자) 공무원용 비밀번호 변경 — 바꾸면 기존 로그인은 모두 다시 입력
 //  · DELETE ?id=               (관리자) 사용 신청 삭제(회신 후)
-const { configured, pipeline, clientIp, adminSet, adminOk, todayKST, sameText, bodyOf } = require("./_redis");
+const { configured, pipeline, clientIp, adminSet, adminOk, adminToken, adminTokenOk, todayKST, sameText, bodyOf } = require("./_redis");
 const { tokenOf, currentPw, setPw, pwOk } = require("./_gov");
 
 const REQ = "hfls:gov:req";
@@ -136,7 +137,16 @@ module.exports = async (req, res) => {
   // 무작위 대입 방지: IP당 1시간 10회 실패 시 차단 (저장소 연결 시)
   const key = `hfls:rl:auth:${ip}:${hour}`;
   if (await tooMany(key, 10)) return res.status(429).json({ ok: false, error: "시도 횟수 초과 — 1시간 뒤 다시 시도하십시오." });
+  // (v2.38.21) 로그인 유지 표 확인 — POST {tok} → {ok}
+  if (b.tok !== undefined) {
+    const ok = adminTokenOk(String(b.tok || "").slice(0, 200));
+    if (!ok) await bump(key);
+    return res.status(200).json({ ok });
+  }
   const ok = sameText(String(b.pw || ""), process.env.ADMIN_PW);
-  if (!ok) await bump(key);
-  return res.status(200).json({ ok });
+  if (!ok) {
+    await bump(key);
+    return res.status(200).json({ ok });
+  }
+  return res.status(200).json({ ok, ...adminToken() }); // (v2.38.21) 이 기기 로그인 유지용 표(30일)
 };
