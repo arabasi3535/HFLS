@@ -4,6 +4,8 @@ import "./fonts/pretendard/pretendard.css"; // (v2.74.1) 글꼴을 앱 안에서
 import "./styles.css";
 import App from "./App";
 import { installDiag } from "./lib/diag";
+import { installUpdateFlow } from "./lib/swUpdate";
+import BUILD from "./buildInfo.json";
 
 installDiag(); // (v2.61.0) 오류 신고에 붙일 최근 오류 기록
 
@@ -31,17 +33,9 @@ if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator && !wi
   window.addEventListener("load", () => {
     navigator.serviceWorker.register(`${process.env.PUBLIC_URL}/sw.js`).catch(() => {});
   });
-  // (v2.69.3) 느린 망에서 보관본으로 먼저 열렸고 새 버전을 받았으면 알림 — 누르면 새로고침
-  navigator.serviceWorker.addEventListener("message", (e) => {
-    if (!e.data || e.data.type !== "hfls-new" || document.getElementById("hfls-new")) return;
-    const b = document.createElement("button");
-    b.id = "hfls-new";
-    b.type = "button";
-    b.textContent = "새 버전이 있습니다 — 눌러서 새로고침";
-    b.style.cssText = "position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99999;padding:10px 16px;border-radius:999px;border:0;background:#1d4ed8;color:#fff;font:inherit;font-size:14px;box-shadow:0 2px 10px rgba(0,0,0,.25);cursor:pointer";
-    b.onclick = () => window.location.reload();
-    document.body.appendChild(b);
-  });
+  // (v2.69.3) 느린 망에서 보관본으로 먼저 열렸고 새 버전을 받았으면 알림
+  // (v2.38.21) 아직 손대지 않았으면 바로 적용, 쓰는 중이면 위쪽 띠 + 앱으로 돌아올 때 자동 적용(src/lib/swUpdate.js)
+  installUpdateFlow({ win: window, doc: document, sw: navigator.serviceWorker, version: BUILD.version });
   if (typeof navigator.serviceWorker.startMessages === "function") navigator.serviceWorker.startMessages();
   // (v2.74.1) 보관본으로 바로 열린 경우 — 새 화면을 이미 받아 두었는지 서비스워커에 물어봄(받았으면 위 알림)
   if (navigator.serviceWorker.controller) {

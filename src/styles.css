@@ -139,6 +139,8 @@ input.err, select.err { border-color: var(--brand); }
 
 /* results */
 .results { min-width: 0; }
+/* (v2.38.21) 관리자 「규칙·검증」 설정 적용 중 표시 — 관리자 모드에서만 */
+.adm-ov-note { margin-bottom: 10px; background: var(--rc-bg); color: var(--rc); border: 1px solid var(--rc); border-radius: 10px; padding: 8px 12px; font-size: 13px; line-height: 1.5; font-weight: 600; }
 .result .card { padding: 14px 16px; margin-bottom: 12px; }
 .card-t { font-weight: 700; font-size: 14px; margin-bottom: 8px; }
 .card-t.small { font-size: 12.5px; }

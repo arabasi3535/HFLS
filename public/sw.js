@@ -7,11 +7,14 @@
  * (v2.74.1) 행정망에서 「한참 걸려 열림」 대응 — 화면(HTML)은 보관본이 있으면 기다리지 않고 바로 열고,
  *  새 화면은 뒤에서 받아 보관(다음 방문 반영) · 바뀌었으면 열린 창에 「새 버전」 알림(누르면 새로고침)
  *  · 보관본이 없을 때(첫 방문)만 네트워크를 기다림
+ * (v2.38.21) 「배포했는데 옛 화면」 대응 — 네트워크가 1.2초 안에 답하면 새 화면으로 바로 열고, 늦을 때만 보관본으로 먼저 엶
+ *  · 보관본으로 열린 뒤 새 화면을 받으면 앱(src/lib/swUpdate.js)이 알아서 적용(아직 손대지 않았으면 바로, 아니면 다음에 앱으로 돌아올 때)
  */
-const VER = "hfls-v2.38.20";
+const VER = "hfls-v2.38.21";
 const PAGE = `${VER}-page`;
 const STATIC = "hfls-static";
 const KEEP = 160; // 정적 보관함 최대 개수(오래된 것부터 지움)
+const QUICK_MS = 1200; // (v2.38.21) 화면(HTML)을 네트워크에서 기다리는 최대 시간 — 넘으면 보관본으로 먼저 엶
 
 const assetsOf = (html) => [...new Set([...String(html).matchAll(/(?:src|href)="(\/static\/[^"]+)"/g)].map((m) => m[1]))];
 
@@ -58,6 +61,8 @@ async function tell() {
 // (v2.74.1) 창이 뜨자마자 「새 버전 있나요?」(hfls-hello)를 물으면 답함 — 새 화면을 창보다 먼저 받은 경우에도 알림이 뜨게
 self.addEventListener("message", (e) => {
   if (e.data && e.data.type === "hfls-hello" && pendingNew && e.source) e.source.postMessage({ type: "hfls-new" });
+  // (v2.38.21) 창이 이 서비스워커의 버전을 물으면 답함 — 창보다 새 버전이면 창이 새 화면을 적용
+  if (e.data && e.data.type === "hfls-ver" && e.source) e.source.postMessage({ type: "hfls-ver", ver: VER });
 });
 
 /** 받은 새 화면을 보관하고, 그 화면이 쓰는 정적 파일도 미리 받아 둠 */
@@ -97,7 +102,13 @@ self.addEventListener("fetch", (e) => {
           return res;
         }
         pendingNew = false; // 지금 여는 보관본이 가장 최근에 받은 화면
-        // 보관본으로 바로 열고, 새 화면은 뒤에서 받아 보관(바뀌었으면 「새 버전」 알림)
+        // (v2.38.21) 네트워크가 짧은 시간(QUICK_MS) 안에 답하면 새 화면으로 바로 열기 — 배포 직후에도 옛 화면에 머물지 않음
+        const quick = await Promise.race([net.catch(() => null), new Promise((r) => setTimeout(() => r(null), QUICK_MS))]);
+        if (quick && quick.ok && (quick.headers.get("content-type") || "").includes("text/html")) {
+          e.waitUntil(keepPage(quick.clone(), false).catch(() => {}));
+          return quick;
+        }
+        // 늦으면(행정망 등) 보관본으로 바로 열고, 새 화면은 뒤에서 받아 보관(바뀌었으면 「새 버전」 알림 → 앱이 자동 적용)
         e.waitUntil(
           net
             .then((res) => (res.status < 500 ? keepPage(res, true) : null))

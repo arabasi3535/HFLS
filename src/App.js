@@ -42,12 +42,15 @@ const SiteCheckTab = lazy(() => import("./components/SiteCheckTab")); // (v2.73.
 const GovAdminTab = lazy(() => import("./components/GovAdminTab")); // (v2.61.0) 공무원용 비밀번호·사용 신청
 
 // 관리자 비밀번호
-//  - 배포 사이트: 서버 환경변수 ADMIN_PW로 확인(화면 코드에 비밀번호가 들어가지 않음)
-//  - ADMIN_PW 미설정·로컬 실행: 아래 값으로 확인(법령 연혁·규칙 화면만 — 오류 신고함은 열리지 않음)
-const LOCAL_ADMIN_PW = process.env.REACT_APP_ADMIN_PW || "3535";
+//  - 배포 사이트·앱: 서버 환경변수 ADMIN_PW로만 확인(화면 코드에 비밀번호가 들어가지 않음)
+//  - (v2.38.21) 서버 확인이 안 되면(연결 안 됨·ADMIN_PW 미설정) 관리자 모드를 열지 않음
+//  - 개발 실행(npm start)에서만 .env.development.local 의 REACT_APP_ADMIN_PW로 확인 가능(배포 빌드에는 들어가지 않음)
+const LOCAL_ADMIN_PW = process.env.NODE_ENV === "development" ? process.env.REACT_APP_ADMIN_PW || "" : "";
 // 제작자 표시 (머리말 오른쪽·바닥글·인쇄물)
 const AUTHOR = { org: "안동소방서 예방안전과", name: "이제현" };
 const K = { new: "hfls_new_v3", existing: "hfls_exist_v3", ov: "hfls_overrides_v2", sel: "hfls_sel_v3" };
+// (v2.38.21) 관리자 「규칙·검증」 설정(끈 기준·검증 등급)은 관리자 모드에서만 판정에 적용 — 모드를 나가면 기본 판정
+const NO_OV = {};
 
 const load = (k, d) => {
   try {
@@ -238,6 +241,11 @@ export default function App() {
     window.scrollTo(0, 0);
   };
 
+  const activeOv = adminMode ? overrides : NO_OV;
+  const ovCount = useMemo(() => {
+    const vals = Object.values(activeOv);
+    return { all: vals.length, off: vals.filter((v) => v && v.disabled).length };
+  }, [activeOv]);
   const deb = useDebounced(inputs, 350);
   const live = deb[mode];
   const missing = useMemo(() => Object.values(validate(live, mode)), [live, mode]);
@@ -245,11 +253,11 @@ export default function App() {
     if (missing.length) return null;
     const inp = { ...live, action: "new", date: mode === "new" ? today : live.date };
     try {
-      return review(inp, today, overrides);
+      return review(inp, today, activeOv);
     } catch (e) {
       return null;
     }
-  }, [live, missing, mode, today, overrides]);
+  }, [live, missing, mode, today, activeOv]);
   const sv = useMemo(() => {
     if (!rv) return null;
     try {
@@ -287,12 +295,17 @@ export default function App() {
       setAskPw(false);
       return null;
     }
-    // 서버에 ADMIN_PW가 없거나 연결되지 않을 때만 로컬 비밀번호 사용(신고함 제외)
-    if ((r.unset || r.unreachable) && pw === LOCAL_ADMIN_PW) {
-      setAdminMode(true);
-      setAdminPw("");
-      setAskPw(false);
-      return null;
+    if (r.unset || r.unreachable) {
+      // 개발 실행에서만 로컬 비밀번호 사용(신고함 제외) — 배포 빌드에서는 LOCAL_ADMIN_PW가 빈 값
+      if (LOCAL_ADMIN_PW && pw === LOCAL_ADMIN_PW) {
+        setAdminMode(true);
+        setAdminPw("");
+        setAskPw(false);
+        return null;
+      }
+      return r.unreachable
+        ? "서버에 연결되지 않아 관리자 비밀번호를 확인할 수 없습니다. 인터넷 연결을 확인한 뒤 다시 시도하세요."
+        : "서버에 관리자 비밀번호가 설정되어 있지 않아 관리자 모드를 열 수 없습니다.";
     }
     return "비밀번호가 올바르지 않습니다.";
   };
@@ -437,6 +450,11 @@ export default function App() {
               <Wizard key={mode} mode={mode} input={inputs[mode]} setInput={setInput} onReset={reset} onTool={openTool} errors={dateErr ? { date: dateErr.replace(/^건축허가일\(|\)$/g, "") } : {}} />
             </aside>
             <section id="result-top" className="results">
+              {rv && ovCount.all > 0 && (
+                <div className="adm-ov-note" role="note">
+                  관리자 「규칙·검증」 설정 {ovCount.all}건 적용 중{ovCount.off ? ` (끈 기준 ${ovCount.off}건은 결과에서 빠짐)` : ""} — 관리자 모드를 나가면 기본 판정으로 돌아갑니다.
+                </div>
+              )}
               {rv ? (
                 <Report
                   key={mode}
