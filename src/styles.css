@@ -2366,13 +2366,16 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 .dcx-cmp-f > span:first-child { font-weight: 700; color: var(--ink); }
 .dcx-cmp-f input { box-sizing: border-box; width: 100%; height: 42px; font: inherit; font-size: 15px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); min-width: 0; margin: 0; }
 .dcx-cmp-f input::placeholder { color: var(--muted); opacity: 0.75; }
-.dcx-ph-wrap { position: relative; display: block; }
-.dcx-ph-wrap.empty input { color: transparent; }
-.dcx-ph-wrap.empty input:focus { color: var(--ink); }
-.dcx-ph-wrap.empty input::-webkit-datetime-edit { color: transparent; }
-.dcx-ph-wrap.empty input:focus::-webkit-datetime-edit { color: var(--ink); }
-.dcx-ph { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); opacity: 0.75; font-size: 15px; pointer-events: none; }
-.dcx-ph-wrap.empty input:focus + .dcx-ph { display: none; }
+.dcx-ph-wrap { position: relative; display: block; margin: 0; padding: 0; border: 0; background: none; }
+/* (v2.38.20) 빈 칸 표시는 is-blank — 앱 공통 .empty(점선 상자·큰 여백)와 겹치지 않게 */
+.dcx-cmp-f input[type="date"] { display: block; }
+.dcx-cmp-f input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+.dcx-ph-wrap.is-blank input { color: transparent; }
+.dcx-ph-wrap.is-blank input:focus { color: var(--ink); }
+.dcx-ph-wrap.is-blank input::-webkit-datetime-edit { color: transparent; }
+.dcx-ph-wrap.is-blank input:focus::-webkit-datetime-edit { color: var(--ink); }
+.dcx-ph { position: absolute; left: 11px; right: 40px; top: 50%; transform: translateY(-50%); color: var(--muted); opacity: 0.75; font-size: 15px; line-height: 1; white-space: nowrap; overflow: hidden; pointer-events: none; }
+.dcx-ph-wrap.is-blank input:focus + .dcx-ph { display: none; }
 .dcx-ex-note { font-size: 12px; color: var(--muted); }
 .dcx-cmp-card.ex .dcx-strips, .dcx-cmp-card.ex .dcx-cmp { opacity: 0.5; }
 .dcx-strips { display: flex; flex-direction: column; gap: 3px; overflow-x: auto; padding-bottom: 4px; }

@@ -91,3 +91,30 @@ test("방식 비교 도구 — 빈 칸 + 회색 예시, 예시 값으로 흐리�
   expect(card.querySelector(".dcx-cmp tr").textContent).toContain("2027. 3. 5.");
   act(() => root.unmount());
 });
+
+// (v2.38.20) 예전 판이 저장해 둔 「공장」·「그 밖의」 선택이 앱을 새로 열 때 다시 채워지지 않음
+test("앱을 새로 열면 저장된 특수가연물 용도·수용인원 산정 구분을 비우고 시작, 같은 창에서는 그대로", () => {
+  sessionStorage.clear();
+  localStorage.setItem("hfls_tools_v1", JSON.stringify({ sub: "cb", cb: { use: "factory" }, occ: { type: "etc" } }));
+  const a = mount(<Tools />);
+  expect(a.div.querySelector(".cb-opt select").value).toBe("");
+  act(() => a.root.unmount());
+  // 같은 창에서 다시 고르고 탭을 옮겼다 오면 고른 값 유지
+  localStorage.setItem("hfls_tools_v1", JSON.stringify({ sub: "cb", cb: { use: "warehouse" } }));
+  const b = mount(<Tools />);
+  expect(b.div.querySelector(".cb-opt select").value).toBe("warehouse");
+  act(() => b.root.unmount());
+});
+
+test("방식 비교 도구 — 기준일 칸이 앱 공통 점선 상자(.empty) 안에 들어가지 않음", async () => {
+  const { div, root } = mount(<DateCalc />);
+  const btns = [...div.querySelectorAll("button")];
+  const tab = btns.find((x) => x.textContent.trim() === "계산 원칙");
+  if (tab) click(tab);
+  const wrap = div.querySelector(".dcx-ph-wrap");
+  expect(wrap).not.toBeNull();
+  expect(wrap.classList.contains("empty")).toBe(false);
+  expect(wrap.classList.contains("is-blank")).toBe(true);
+  expect(div.querySelector(".dcx-cmp-in .empty")).toBeNull();
+  act(() => root.unmount());
+});

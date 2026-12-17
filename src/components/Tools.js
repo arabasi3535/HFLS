@@ -13,12 +13,37 @@ const DateCalc = lazy(() => import("./DateCalc")); // (v2.76.0) 민원 날짜계
 // ============================================================
 
 const KEY = "hfls_tools_v1";
+/** (v2.38.20) 앱을 새로 열면 수용인원 「산정 구분」·특수가연물 「용도」는 전에 고른 값을 다시 채우지 않고 빈 칸으로 시작
+ *  — 예전 판(용도 기본 공장)이 저장해 둔 값이 남아 「공장」이 골라진 채 보였음. 같은 창에서 탭을 옮겼다 돌아오면 그대로 둠 */
+const SESSION = "hfls_tools_session";
+export const freshStart = (v) => {
+  const out = { ...v };
+  if (out.cb) {
+    const { use, ...rest } = out.cb;
+    out.cb = rest;
+  }
+  if (out.occ) {
+    const { type, ...rest } = out.occ;
+    out.occ = rest;
+  }
+  return out;
+};
 const load = () => {
+  let v;
   try {
-    return JSON.parse(localStorage.getItem(KEY) || "null") || {};
+    v = JSON.parse(localStorage.getItem(KEY) || "null") || {};
   } catch (e) {
     return {};
   }
+  try {
+    if (!sessionStorage.getItem(SESSION)) {
+      sessionStorage.setItem(SESSION, "1");
+      return freshStart(v);
+    }
+  } catch (e) {
+    return freshStart(v);
+  }
+  return v;
 };
 const save = (v) => {
   try {

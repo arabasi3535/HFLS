@@ -1051,9 +1051,10 @@ function CompareTool() {
       <div className="dcx-ct">방식 비교 도구</div>
       <div className="dcx-mini">같은 기준일·같은 기간이라도 방식에 따라 만료일이 달라짐</div>
       <div className="dcx-cmp-in">
+        {/* (v2.38.20) 빈 칸 표시는 is-blank — 앱 공통 .empty(점선 상자·큰 여백)와 이름이 겹쳐 기준일 칸만 상자 안으로 밀렸음 */}
         <label className="dcx-cmp-f">
           <span>기준일</span>
-          <span className={`dcx-ph-wrap${baseIn ? "" : " empty"}`}>
+          <span className={`dcx-ph-wrap${baseIn ? "" : " is-blank"}`}>
             <input type="date" value={baseIn} aria-label="기준일" onChange={(e) => setBase(e.target.value)} />
             {!baseIn && <span className="dcx-ph" aria-hidden="true">{CMP_EX.label}</span>}
           </span>
