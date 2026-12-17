@@ -1,9 +1,8 @@
 // ============================================================
 // 소화펌프 용량 산정기 — 스프링클러 펌프 양정 계산기(sp-yangjeong) 원본 그대로 이식
-//  · 계산 로직·데이터 표·화면은 원본(App.jsx)과 동일, 최상위 요소만 .pump-root 로 감쌈
-//  · 스타일: ./pump.css (원본 Tailwind 빌드 결과를 .pump-root 안으로 한정)
+//  · 계산 로직·데이터 표·입력 항목·기본값·문구는 원본(App.jsx)과 동일
+//  · (v2.86.3) 화면 디자인만 다른 보조 계산기와 통일 — 원본 Tailwind(pump.css) 대신 앱 공통 색·카드(styles.css의 .pc-*)
 // ============================================================
-import "./pump.css";
 import { useState, useMemo } from "react";
 
 // ─── DATA TABLES ───────────────────────────────────────────────────────────────
@@ -125,63 +124,54 @@ const newSeg = (diam = 50) => ({
 });
 
 // ─── COMPONENTS ────────────────────────────────────────────────────────────────
+// (v2.86.3) 디자인만 다른 보조 계산기와 통일 — 계산식·입력 항목·기본값·문구는 그대로, 클래스만 앱 공통 색·카드(pc-*)로
 
 function Badge({ children, color = "orange" }) {
-  const cls = color === "orange"
-    ? "bg-orange-500 text-white"
-    : color === "blue"
-    ? "bg-blue-600 text-white"
-    : "bg-gray-600 text-white";
-  return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-bold ${cls}`}>
-      {children}
-    </span>
-  );
+  const cls = color === "orange" ? "b" : color === "blue" ? "a" : "g";
+  return <span className={`pc-badge ${cls}`}>{children}</span>;
 }
 
 function SectionCard({ step, title, sub, children }) {
   return (
-    <div className="rounded-xl border border-gray-700 bg-gray-900 overflow-hidden shadow-xl mb-6">
-      <div className="flex items-center gap-3 px-5 py-4 bg-gray-800 border-b border-gray-700">
-        <div className="w-8 h-8 rounded-full bg-orange-500 flex items-center justify-center text-white font-black text-sm">
-          {step}
-        </div>
+    <div className="pc-card">
+      <div className="pc-card-h">
+        <div className="pc-step">{step}</div>
         <div>
-          <div className="text-white font-bold text-base leading-tight">{title}</div>
-          {sub && <div className="text-gray-400 text-xs mt-0.5">{sub}</div>}
+          <div className="pc-card-t">{title}</div>
+          {sub && <div className="pc-card-s">{sub}</div>}
         </div>
       </div>
-      <div className="p-5">{children}</div>
+      <div className="pc-card-b">{children}</div>
     </div>
   );
 }
 
 function NumInput({ label, unit, value, onChange, hint }) {
   return (
-    <div className="flex flex-col gap-1">
-      <label className="text-gray-400 text-xs font-semibold tracking-wide uppercase">{label}</label>
-      <div className="flex items-center gap-2">
+    <div className="pc-field">
+      <label className="w-label">{label}</label>
+      <div className="pc-in">
         <input
           type="number"
           step="any"
           value={value}
           onChange={e => onChange(e.target.value)}
-          className="w-36 bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-white font-mono text-sm focus:outline-none focus:border-orange-500 transition-colors"
+          className="pc-num"
           placeholder="0"
         />
-        {unit && <span className="text-gray-400 text-sm font-mono">{unit}</span>}
+        {unit && <span className="pc-unit">{unit}</span>}
       </div>
-      {hint && <div className="text-gray-500 text-xs">{hint}</div>}
+      {hint && <div className="w-hint">{hint}</div>}
     </div>
   );
 }
 
 function ResultRow({ label, value, unit, highlight }) {
   return (
-    <div className={`flex items-center justify-between py-2 px-4 rounded-lg ${highlight ? "bg-orange-500/10 border border-orange-500/30" : "bg-gray-800"}`}>
-      <span className={`text-sm ${highlight ? "text-orange-300 font-semibold" : "text-gray-300"}`}>{label}</span>
-      <span className={`font-mono font-bold ${highlight ? "text-orange-400 text-lg" : "text-white text-base"}`}>
-        {value != null && !isNaN(value) ? Number(value).toFixed(3) : "—"} <span className="text-xs font-normal">{unit}</span>
+    <div className={`pc-row${highlight ? " hl" : ""}`}>
+      <span className="pc-row-k">{label}</span>
+      <span className="pc-row-v">
+        {value != null && !isNaN(value) ? Number(value).toFixed(3) : "—"} <span className="pc-u">{unit}</span>
       </span>
     </div>
   );
@@ -207,66 +197,58 @@ function PipeSegment({ seg, segNum, onChange, onRemove }) {
   const flowRate = hc * 80;
 
   return (
-    <div className="border border-gray-700 rounded-xl bg-gray-800/50 overflow-hidden mb-4">
+    <div className="pc-seg">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 bg-gray-800 border-b border-gray-700">
-        <div className="flex items-center gap-3">
-          <div className="w-6 h-6 rounded-full bg-orange-500/20 border border-orange-500/50 flex items-center justify-center text-orange-400 text-xs font-bold">
+      <div className="pc-seg-h">
+        <div className="pc-seg-hl">
+          <div className="pc-seg-n">
             {segNum}
           </div>
-          <span className="text-orange-400 font-bold font-mono text-sm">φ{diameter}mm</span>
-          <span className="text-gray-500 text-xs">배관 구간</span>
+          <span className="pc-seg-d">φ{diameter}mm</span>
+          <span className="pc-seg-k">배관 구간</span>
           {tableVal == null && hc > 0 && (
             <Badge color="gray">해당 관경 사용불가</Badge>
           )}
         </div>
         <button
           onClick={onRemove}
-          className="text-gray-500 hover:text-red-400 transition-colors text-lg leading-none"
+          className="tl-x"
         >✕</button>
       </div>
 
-      <div className="p-4 grid grid-cols-1 gap-4">
+      <div className="pc-seg-b">
 
         {/* ① 배관 종류 + 헤드 개수 — 구간별 설정 */}
-        <div className="flex flex-wrap gap-4 items-end p-3 bg-gray-900 rounded-xl border border-gray-700">
-          <div className="text-gray-400 text-xs font-semibold uppercase tracking-wide w-full mb-1">
+        <div className="pc-box pc-flow">
+          <div className="pc-cap pc-full">
             ① 이 구간 설정
           </div>
 
           {/* 배관 종류 */}
-          <div className="flex flex-col gap-1">
-            <label className="text-gray-400 text-xs font-semibold">배관 종류</label>
-            <div className="flex gap-2">
+          <div className="pc-field">
+            <label className="w-label">배관 종류</label>
+            <div className="pc-chips">
               <button
                 onClick={() => onChange({ ...seg, pipeType: "A" })}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  pipeType === "A"
-                    ? "bg-orange-500 text-white"
-                    : "bg-gray-700 text-gray-300 hover:bg-gray-600"
-                }`}
+                className={pipeType === "A" ? "on" : ""}
               >
                 일반강관
-                <div className="text-xs font-normal opacity-75">JIS G 3452</div>
+                <div className="pc-chip-s">JIS G 3452</div>
               </button>
               <button
                 onClick={() => onChange({ ...seg, pipeType: "B" })}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  pipeType === "B"
-                    ? "bg-orange-500 text-white"
-                    : "bg-gray-700 text-gray-300 hover:bg-gray-600"
-                }`}
+                className={pipeType === "B" ? "on" : ""}
               >
                 압력배관
-                <div className="text-xs font-normal opacity-75">Sch.40</div>
+                <div className="pc-chip-s">Sch.40</div>
               </button>
             </div>
           </div>
 
           {/* 헤드 개수 */}
-          <div className="flex flex-col gap-1">
-            <label className="text-gray-400 text-xs font-semibold">헤드 개수</label>
-            <div className="flex items-center gap-2">
+          <div className="pc-field">
+            <label className="w-label">헤드 개수</label>
+            <div className="pc-in">
               <input
                 type="number"
                 min="1"
@@ -276,25 +258,25 @@ function PipeSegment({ seg, segNum, onChange, onRemove }) {
                   const v = Math.max(1, Math.min(30, parseInt(e.target.value) || 1));
                   onChange({ ...seg, headCount: v });
                 }}
-                className="w-20 bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-white font-mono text-sm focus:outline-none focus:border-orange-500"
+                className="pc-num s"
               />
-              <div className="bg-gray-800 rounded-lg px-3 py-2 text-xs">
-                <span className="text-gray-500">토출량</span>
-                <span className="text-yellow-400 font-mono font-bold ml-1">{flowRate} Lpm</span>
+              <div className="pc-pill">
+                <span className="pc-pill-k">토출량</span>
+                <span className="pc-pill-v">{flowRate} Lpm</span>
               </div>
             </div>
-            <div className="text-gray-600 text-xs">1~30개 (1개당 80 Lpm)</div>
+            <div className="w-hint">1~30개 (1개당 80 Lpm)</div>
           </div>
         </div>
 
         {/* ② 관경 + 직관 길이 */}
-        <div className="flex flex-wrap gap-4 items-end">
-          <div className="flex flex-col gap-1">
-            <label className="text-gray-400 text-xs font-semibold uppercase tracking-wide">② 관경 선택</label>
+        <div className="pc-flow">
+          <div className="pc-field">
+            <label className="w-label">② 관경 선택</label>
             <select
               value={diameter}
               onChange={e => onChange({ ...seg, diameter: Number(e.target.value) })}
-              className="bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white text-sm font-mono focus:outline-none focus:border-orange-500"
+              className="pc-sel"
             >
               {PIPE_DIAMETERS.map(d => (
                 <option key={d} value={d}>{d}mm</option>
@@ -311,15 +293,15 @@ function PipeSegment({ seg, segNum, onChange, onRemove }) {
 
         {/* ③ 부속류 및 밸브류 */}
         <div>
-          <div className="text-gray-400 text-xs font-semibold uppercase tracking-wide mb-2">③ 부속류 및 밸브류 수량 (개)</div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="w-label">③ 부속류 및 밸브류 수량 (개)</div>
+          <div className="pc-fit">
             {FITTING_NAMES.map((name, i) => (
-              <div key={i} className="flex flex-col gap-1">
-                <label className="text-gray-500 text-xs font-semibold" title={name}>{name}</label>
+              <div key={i} className="pc-field">
+                <label className="pc-fit-k" title={name}>{name}</label>
                 {FITTING_ALIASES[i] && (
-                  <span className="text-yellow-600 text-xs leading-tight">= {FITTING_ALIASES[i]}</span>
+                  <span className="pc-alias">= {FITTING_ALIASES[i]}</span>
                 )}
-                <div className="flex items-center gap-1">
+                <div className="pc-in">
                   <input
                     type="number"
                     min="0"
@@ -330,10 +312,10 @@ function PipeSegment({ seg, segNum, onChange, onRemove }) {
                       newFit[i] = e.target.value;
                       onChange({ ...seg, fittings: newFit });
                     }}
-                    className="w-full bg-gray-700 border border-gray-600 rounded px-2 py-1.5 text-white font-mono text-xs focus:outline-none focus:border-orange-500"
+                    className="pc-num f"
                     placeholder="0"
                   />
-                  <span className="text-gray-500 text-xs whitespace-nowrap">
+                  <span className="pc-unit s">
                     ×{TABLE_9[diameter]?.[i]?.toFixed(2)}m
                   </span>
                 </div>
@@ -342,47 +324,47 @@ function PipeSegment({ seg, segNum, onChange, onRemove }) {
           </div>
 
           {/* 표 1-3-9 (주) 안내 박스 */}
-          <div className="mt-3 bg-gray-900 border border-gray-700 rounded-lg p-3">
-            <div className="text-gray-500 text-xs font-semibold mb-2">📋 표 1-3-9 (주) — 동일 적용 기준</div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-xs text-gray-400">
-              <div>• <span className="text-yellow-500 font-semibold">리듀서</span> → 45° 엘보와 같이 적용</div>
-              <div>• <span className="text-yellow-500 font-semibold">커플링</span> → 직류 티(T)와 같이 적용</div>
-              <div>• <span className="text-yellow-500 font-semibold">오토밸브 · 글로브밸브</span> → 볼밸브와 같이 적용</div>
-              <div>• <span className="text-yellow-500 font-semibold">알람밸브 · 풋밸브 · 스트레이너</span> → 앵글밸브와 같이 적용</div>
-              <div className="sm:col-span-2 text-gray-600 mt-1">※ 엘보·티는 나사접합 기준 / 유니온·플랜지·소켓은 손실 미소하여 생략</div>
+          <div className="pc-note">
+            <div className="pc-note-h">📋 표 1-3-9 (주) — 동일 적용 기준</div>
+            <div className="pc-note-g">
+              <div>• <span className="pc-em">리듀서</span> → 45° 엘보와 같이 적용</div>
+              <div>• <span className="pc-em">커플링</span> → 직류 티(T)와 같이 적용</div>
+              <div>• <span className="pc-em">오토밸브 · 글로브밸브</span> → 볼밸브와 같이 적용</div>
+              <div>• <span className="pc-em">알람밸브 · 풋밸브 · 스트레이너</span> → 앵글밸브와 같이 적용</div>
+              <div className="pc-full pc-mute">※ 엘보·티는 나사접합 기준 / 유니온·플랜지·소켓은 손실 미소하여 생략</div>
             </div>
           </div>
         </div>
 
         {/* 구간 계산 결과 */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-gray-700">
-          <div className="bg-gray-900 rounded-lg p-3">
-            <div className="text-gray-500 text-xs mb-1">직관 길이</div>
-            <div className="text-white font-mono font-bold">{pipeLen.toFixed(2)} m</div>
+        <div className="pc-kpis pc-sep">
+          <div className="pc-kpi">
+            <div className="pc-kpi-k">직관 길이</div>
+            <div className="pc-kpi-v">{pipeLen.toFixed(2)} m</div>
           </div>
-          <div className="bg-gray-900 rounded-lg p-3">
-            <div className="text-gray-500 text-xs mb-1">부속 등가길이</div>
-            <div className="text-blue-400 font-mono font-bold">{fittingEqLen.toFixed(2)} m</div>
+          <div className="pc-kpi">
+            <div className="pc-kpi-k">부속 등가길이</div>
+            <div className="pc-kpi-v a">{fittingEqLen.toFixed(2)} m</div>
           </div>
-          <div className="bg-gray-900 rounded-lg p-3">
-            <div className="text-gray-500 text-xs mb-1">총 등가길이</div>
-            <div className="text-yellow-400 font-mono font-bold">{totalEqLen.toFixed(2)} m</div>
+          <div className="pc-kpi">
+            <div className="pc-kpi-k">총 등가길이</div>
+            <div className="pc-kpi-v">{totalEqLen.toFixed(2)} m</div>
           </div>
-          <div className={`rounded-lg p-3 ${frictionLoss != null ? "bg-orange-500/10 border border-orange-500/20" : "bg-gray-900"}`}>
-            <div className="text-gray-500 text-xs mb-1">구간 마찰손실</div>
+          <div className={`pc-kpi${frictionLoss != null ? " hl" : ""}`}>
+            <div className="pc-kpi-k">구간 마찰손실</div>
             {frictionLoss != null ? (
-              <div className="text-orange-400 font-mono font-bold">{frictionLoss.toFixed(3)} m</div>
+              <div className="pc-kpi-v b">{frictionLoss.toFixed(3)} m</div>
             ) : (
-              <div className="text-gray-600 font-mono text-xs">—</div>
+              <div className="pc-kpi-v pc-mute">—</div>
             )}
           </div>
         </div>
 
         {/* 계산식 */}
         {tableVal != null && (
-          <div className="text-gray-500 text-xs font-mono bg-gray-900 rounded p-2">
+          <div className="pc-mono">
             표1-3-8({pipeType}) [{hc}개/{flowRate}Lpm, φ{diameter}mm] = {tableVal} m/100m
-            &nbsp;→&nbsp; {totalEqLen.toFixed(2)}m ÷ 100 × {tableVal} = <span className="text-orange-400">{frictionLoss?.toFixed(3)} m</span>
+            &nbsp;→&nbsp; {totalEqLen.toFixed(2)}m ÷ 100 × {tableVal} = <span className="pc-b">{frictionLoss?.toFixed(3)} m</span>
           </div>
         )}
       </div>
@@ -473,17 +455,17 @@ export default function PumpCalc() {
     setSegments(prev => prev.map(s => s.id === id ? updated : s));
 
   return (
-    <div className="pump-root"><div className="bg-gray-950 text-white rounded-xl overflow-hidden">
+    <div className="pc"><div className="pc-wrap">
       {/* ── Header ── */}
-      <header className="border-b border-gray-800 bg-gray-900">
-        <div className="max-w-4xl mx-auto px-4 py-5">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-orange-500 flex items-center justify-center text-white text-lg">🔥</div>
+      <header className="pc-head">
+        <div>
+          <div className="pc-head-r">
+            <div className="pc-head-i">🔥</div>
             <div>
-              <h1 className="text-xl font-black text-white tracking-tight">
+              <h1 className="pc-head-t">
                 스프링클러 펌프 양정 계산기
               </h1>
-              <p className="text-gray-500 text-xs mt-0.5">
+              <p className="pc-head-s">
                 NFPC 103 · NFTC 103 기준 &nbsp;|&nbsp; 표 1-3-8(A/B) · 표 1-3-9 내장
               </p>
             </div>
@@ -491,7 +473,7 @@ export default function PumpCalc() {
         </div>
       </header>
 
-      <div className="max-w-4xl mx-auto px-4 py-6">
+      <div className="pc-main">
 
         {/* ── STEP 1 : H1 ── */}
         <SectionCard
@@ -499,10 +481,10 @@ export default function PumpCalc() {
           title="H₁ · 건물높이의 실양정 (낙차 및 흡입수두)"
           sub="토출실양정 + 흡입실양정"
         >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+          <div className="pc-two">
             {/* 토출실양정 */}
-            <div className="space-y-3">
-              <div className="text-gray-300 text-sm font-semibold">① 토출 실양정</div>
+            <div className="pc-stack">
+              <div className="pc-sub">① 토출 실양정</div>
               <NumInput
                 label="펌프 중심 → 최상층 헤드 수직거리"
                 unit="m"
@@ -510,32 +492,24 @@ export default function PumpCalc() {
                 onChange={setDischargeHead}
                 hint="건물 높이 (실양정)"
               />
-              <div className="bg-gray-800 rounded-lg p-3 text-xs text-gray-400">
+              <div className="pc-tip">
                 최고위 말단 헤드 ~ 펌프축 중심까지의 수직거리
               </div>
             </div>
 
             {/* 흡입실양정 */}
-            <div className="space-y-3">
-              <div className="text-gray-300 text-sm font-semibold">② 흡입 실양정</div>
-              <div className="flex gap-2 mb-3">
+            <div className="pc-stack">
+              <div className="pc-sub">② 흡입 실양정</div>
+              <div className="pc-chips">
                 <button
                   onClick={() => setSuctionMode("direct")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                    suctionMode === "direct"
-                      ? "bg-orange-500 text-white"
-                      : "bg-gray-700 text-gray-300 hover:bg-gray-600"
-                  }`}
+                  className={suctionMode === "direct" ? "on" : ""}
                 >
                   직접 입력 (m)
                 </button>
                 <button
                   onClick={() => setSuctionMode("mmhg")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                    suctionMode === "mmhg"
-                      ? "bg-orange-500 text-white"
-                      : "bg-gray-700 text-gray-300 hover:bg-gray-600"
-                  }`}
+                  className={suctionMode === "mmhg" ? "on" : ""}
                 >
                   연성계 (mmHg)
                 </button>
@@ -550,39 +524,39 @@ export default function PumpCalc() {
                   hint="수조가 펌프보다 낮으면(흡입식) +, 수면이 펌프보다 높으면(압입식) − 로 입력"
                 />
               ) : (
-                <div className="space-y-2">
+                <div className="pc-stack">
                   <NumInput
                     label="연성계 게이지 읽음값"
                     unit="mmHg"
                     value={suctionMmhg}
                     onChange={setSuctionMmhg}
                   />
-                  <div className="bg-gray-800 rounded-lg p-2 text-xs font-mono text-gray-400">
+                  <div className="pc-mono">
                     환산: {(parseFloat(suctionMmhg) || 0).toFixed(1)} mmHg
                     &nbsp;×&nbsp;0.01360 =&nbsp;
-                    <span className="text-blue-400">{suctionHead.toFixed(4)} m</span>
+                    <span className="pc-a">{suctionHead.toFixed(4)} m</span>
                   </div>
                 </div>
               )}
-              <div className="bg-gray-800 rounded-lg p-3 text-xs text-gray-400">
+              <div className="pc-tip">
                 흡수면 ~ 펌프축 중심까지 수직거리 (연성계 사용 시 자동환산)
               </div>
             </div>
           </div>
 
           {/* H1 결과 */}
-          <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="bg-gray-800 rounded-lg p-3 text-center">
-              <div className="text-gray-500 text-xs mb-1">토출 실양정</div>
-              <div className="text-white font-mono font-bold">{(parseFloat(dischargeHead)||0).toFixed(3)} m</div>
+          <div className="pc-kpis c3">
+            <div className="pc-kpi">
+              <div className="pc-kpi-k">토출 실양정</div>
+              <div className="pc-kpi-v">{(parseFloat(dischargeHead)||0).toFixed(3)} m</div>
             </div>
-            <div className="bg-gray-800 rounded-lg p-3 text-center">
-              <div className="text-gray-500 text-xs mb-1">흡입 실양정</div>
-              <div className="text-blue-400 font-mono font-bold">{suctionHead.toFixed(3)} m</div>
+            <div className="pc-kpi">
+              <div className="pc-kpi-k">흡입 실양정</div>
+              <div className="pc-kpi-v a">{suctionHead.toFixed(3)} m</div>
             </div>
-            <div className="bg-orange-500/10 border border-orange-500/30 rounded-lg p-3 text-center">
-              <div className="text-orange-300 text-xs font-semibold mb-1">H₁ = 토출 + 흡입</div>
-              <div className="text-orange-400 font-mono font-bold text-lg">{H1.toFixed(3)} m</div>
+            <div className="pc-kpi hl">
+              <div className="pc-kpi-k">H₁ = 토출 + 흡입</div>
+              <div className="pc-kpi-v b lg">{H1.toFixed(3)} m</div>
             </div>
           </div>
         </SectionCard>
@@ -606,32 +580,32 @@ export default function PumpCalc() {
 
           <button
             onClick={addSegment}
-            className="w-full border-2 border-dashed border-gray-700 hover:border-orange-500 rounded-xl py-3 text-gray-500 hover:text-orange-400 text-sm font-semibold transition-colors"
+            className="pc-add"
           >
             + 배관 구간 추가
           </button>
 
           {/* H2 집계 */}
-          <div className="mt-5 pt-5 border-t border-gray-700">
-            <div className="text-gray-400 text-xs font-semibold uppercase tracking-wide mb-3">구간별 마찰손실 집계</div>
-            <div className="space-y-2 mb-4">
+          <div className="pc-sep">
+            <div className="w-label">구간별 마찰손실 집계</div>
+            <div className="pc-list">
               {segResults.map((r, i) => (
-                <div key={r.seg.id} className="flex items-center justify-between text-sm bg-gray-800 rounded-lg px-4 py-2">
-                  <span className="text-gray-400 font-mono">
+                <div key={r.seg.id} className="pc-row">
+                  <span className="pc-row-k">
                     구간{i+1} &nbsp;φ{r.seg.diameter}mm
-                    &nbsp;<span className="text-gray-600 text-xs">
+                    &nbsp;<span className="pc-mute pc-xs">
                       ({r.seg.pipeType === "A" ? "일반강관" : "압력배관"} / {r.seg.headCount}개 / 등가길이 {r.totalEqLen.toFixed(2)}m)
                     </span>
                   </span>
-                  <span className={`font-mono font-bold ${r.frictionLoss != null ? "text-white" : "text-gray-600"}`}>
+                  <span className={`pc-row-v${r.frictionLoss != null ? "" : " pc-mute"}`}>
                     {r.frictionLoss != null ? `${r.frictionLoss.toFixed(3)} m` : "계산불가"}
                   </span>
                 </div>
               ))}
             </div>
-            <div className="bg-orange-500/10 border border-orange-500/30 rounded-lg px-4 py-3 flex items-center justify-between">
-              <span className="text-orange-300 font-semibold">H₂ (마찰손실수두 합계)</span>
-              <span className="text-orange-400 font-mono font-bold text-lg">{H2.toFixed(3)} m</span>
+            <div className="pc-row hl">
+              <span className="pc-row-k">H₂ (마찰손실수두 합계)</span>
+              <span className="pc-row-v">{H2.toFixed(3)} m</span>
             </div>
           </div>
         </SectionCard>
@@ -642,67 +616,67 @@ export default function PumpCalc() {
           title="최종 양정 H = H₁ + H₂ + 10m"
           sub="펌프 선정을 위한 최소 양정"
         >
-          <div className="space-y-2">
+          <div className="pc-list">
             <ResultRow label="H₁ · 건물높이의 실양정" value={H1} unit="m" />
             <ResultRow label="H₂ · 배관의 마찰손실수두" value={H2} unit="m" />
-            <div className="flex items-center justify-between py-2 px-4 rounded-lg bg-gray-800">
-              <span className="text-sm text-gray-300">헤드 방사압력 (고정값)</span>
-              <span className="font-mono font-bold text-white text-base">10.000 <span className="text-xs font-normal">m</span></span>
+            <div className="pc-row">
+              <span className="pc-row-k">헤드 방사압력 (고정값)</span>
+              <span className="pc-row-v">10.000 <span className="pc-u">m</span></span>
             </div>
-            <div className="h-px bg-gray-700 my-2" />
-            <div className="flex items-center justify-between py-4 px-5 rounded-xl bg-gradient-to-r from-orange-500/20 to-red-500/10 border border-orange-500/50">
+            <div className="pc-hr" />
+            <div className="pc-total">
               <div>
-                <div className="text-orange-200 font-bold text-base">H = H₁ + H₂ + 10</div>
-                <div className="text-orange-300/70 font-mono text-sm mt-0.5">
+                <div className="pc-total-k">H = H₁ + H₂ + 10</div>
+                <div className="pc-total-f">
                   = {H1.toFixed(3)} + {H2.toFixed(3)} + 10.000
                 </div>
               </div>
-              <div className="text-right">
-                <div className="text-orange-300 text-xs mb-1 font-semibold">펌프 최소 양정</div>
-                <div className="text-orange-400 font-mono font-black text-3xl">
-                  {blocked ? "계산불가" : H_total.toFixed(2)}{!blocked && <span className="text-base font-normal ml-1">m</span>}
+              <div className="pc-total-r">
+                <div className="pc-total-l">펌프 최소 양정</div>
+                <div className="pc-total-v">
+                  {blocked ? "계산불가" : H_total.toFixed(2)}{!blocked && <span className="pc-u">m</span>}
                 </div>
               </div>
             </div>
           </div>
 
           {blocked && (
-            <div className="mt-3 rounded-lg border border-red-500/50 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+            <div className="pc-warn">
               사용 불가 관경(표에 값이 없는 헤드 수·관경 조합) 구간이 있어 양정과 전동기 출력을 계산하지 않습니다 — 해당 구간의 관경을 키우십시오.
             </div>
           )}
 
           {/* 계산식 요약 */}
-          <div className="mt-5 bg-gray-900 rounded-xl p-4 border border-gray-700">
-            <div className="text-gray-500 text-xs font-semibold uppercase tracking-wide mb-3">계산식 요약</div>
-            <div className="font-mono text-xs text-gray-400 space-y-1">
+          <div className="pc-note">
+            <div className="pc-note-h">계산식 요약</div>
+            <div className="pc-mono-t">
               <div>H(m) = H₁ + H₂ + 10 &nbsp;&nbsp;[식 1-3-3]</div>
-              <div className="text-gray-600">─────────────────────────────</div>
+              <div className="pc-mute">─────────────────────────────</div>
               <div>
                 H₁ = 토출실양정 + 흡입실양정
                 &nbsp;= {(parseFloat(dischargeHead)||0).toFixed(3)} + {suctionHead.toFixed(3)}
-                &nbsp;= <span className="text-blue-400">{H1.toFixed(3)} m</span>
+                &nbsp;= <span className="pc-a">{H1.toFixed(3)} m</span>
               </div>
               <div>
                 H₂ = Σ(등가길이 ÷ 100 × 100m당손실수두)
-                &nbsp;= <span className="text-yellow-400">{H2.toFixed(3)} m</span>
+                &nbsp;= <span className="pc-a">{H2.toFixed(3)} m</span>
               </div>
               <div>
                 H = {H1.toFixed(3)} + {H2.toFixed(3)} + 10
-                &nbsp;= <span className="text-orange-400 font-bold">{blocked ? "계산불가" : `${H_total.toFixed(2)} m`}</span>
+                &nbsp;= <span className="pc-b">{blocked ? "계산불가" : `${H_total.toFixed(2)} m`}</span>
               </div>
             </div>
           </div>
 
           {/* Info */}
-          <div className="mt-4 grid grid-cols-2 gap-3 text-center">
-            <div className="bg-gray-800 rounded-lg p-3">
-              <div className="text-gray-500 text-xs">최대 헤드 개수 (기준)</div>
-              <div className="text-white font-mono font-bold">{maxHeadCount} 개</div>
+          <div className="pc-kpis c2">
+            <div className="pc-kpi">
+              <div className="pc-kpi-k">최대 헤드 개수 (기준)</div>
+              <div className="pc-kpi-v">{maxHeadCount} 개</div>
             </div>
-            <div className="bg-gray-800 rounded-lg p-3">
-              <div className="text-gray-500 text-xs">펌프 토출량 (Q)</div>
-              <div className="text-white font-mono font-bold">{flowRate} Lpm</div>
+            <div className="pc-kpi">
+              <div className="pc-kpi-k">펌프 토출량 (Q)</div>
+              <div className="pc-kpi-v">{flowRate} Lpm</div>
             </div>
           </div>
         </SectionCard>
@@ -714,184 +688,178 @@ export default function PumpCalc() {
           sub="펌프 동력 산출 · 수원 및 옥상수조 용량 산정"
         >
           {/* ── 전동기 출력 ── */}
-          <div className="mb-6">
-            <div className="text-gray-300 text-sm font-semibold mb-3">① 전동기 출력 산출</div>
-            <div className="bg-gray-900 rounded-lg p-3 text-xs font-mono text-gray-400 mb-4">
+          <div className="pc-stack">
+            <div className="pc-sub">① 전동기 출력 산출</div>
+            <div className="pc-mono">
               P(kW) = 0.163 × Q(m³/min) × H(m) ÷ η × K
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-4">
+            <div className="pc-two">
               {/* 펌프 효율 */}
-              <div>
-                <label className="text-gray-400 text-xs font-semibold uppercase tracking-wide block mb-2">
+              <div className="pc-field">
+                <label className="w-label">
                   펌프 효율 η
                 </label>
-                <div className="flex flex-wrap gap-2 mb-2">
+                <div className="pc-chips">
                   {["0.45","0.50","0.55","0.60","0.65","0.70","0.75","0.80"].map(v => (
                     <button key={v} onClick={() => setPumpEff(v)}
-                      className={`px-3 py-1 rounded-lg text-xs font-mono font-semibold transition-colors ${
-                        pumpEff === v ? "bg-blue-600 text-white" : "bg-gray-700 text-gray-300 hover:bg-gray-600"
-                      }`}
+                      className={pumpEff === v ? "on" : ""}
                     >{v}</button>
                   ))}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="pc-in">
                   <input type="number" step="0.01" min="0.1" max="1.0"
                     value={pumpEff}
                     onChange={e => setPumpEff(e.target.value)}
-                    className="w-24 bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-white font-mono text-sm focus:outline-none focus:border-blue-500"
+                    className="pc-num s"
                   />
-                  <span className="text-gray-400 text-sm">직접 입력 가능</span>
+                  <span className="pc-unit">직접 입력 가능</span>
                 </div>
               </div>
 
               {/* 전달계수 */}
-              <div>
-                <label className="text-gray-400 text-xs font-semibold uppercase tracking-wide block mb-2">
+              <div className="pc-field">
+                <label className="w-label">
                   전달계수 K
                 </label>
-                <div className="flex flex-wrap gap-2 mb-2">
+                <div className="pc-chips">
                   {[
                     { label: "직결 1.1", val: "1.1" },
                     { label: "V벨트 1.2", val: "1.2" },
                     { label: "기어 1.15", val: "1.15" },
                   ].map(o => (
                     <button key={o.val} onClick={() => setTransCoef(o.val)}
-                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                        transCoef === o.val ? "bg-blue-600 text-white" : "bg-gray-700 text-gray-300 hover:bg-gray-600"
-                      }`}
+                      className={transCoef === o.val ? "on" : ""}
                     >{o.label}</button>
                   ))}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="pc-in">
                   <input type="number" step="0.01" min="1.0" max="2.0"
                     value={transCoef}
                     onChange={e => setTransCoef(e.target.value)}
-                    className="w-24 bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-white font-mono text-sm focus:outline-none focus:border-blue-500"
+                    className="pc-num s"
                   />
-                  <span className="text-gray-400 text-sm">직접 입력 가능</span>
+                  <span className="pc-unit">직접 입력 가능</span>
                 </div>
               </div>
             </div>
 
             {/* 전동기 출력 결과 */}
-            <div className="grid grid-cols-3 gap-3 mb-3">
-              <div className="bg-gray-800 rounded-lg p-3 text-center">
-                <div className="text-gray-500 text-xs mb-1">Q (m³/min)</div>
-                <div className="text-white font-mono font-bold">{Q_m3min.toFixed(4)}</div>
+            <div className="pc-kpis c3">
+              <div className="pc-kpi">
+                <div className="pc-kpi-k">Q (m³/min)</div>
+                <div className="pc-kpi-v">{Q_m3min.toFixed(4)}</div>
               </div>
-              <div className="bg-gray-800 rounded-lg p-3 text-center">
-                <div className="text-gray-500 text-xs mb-1">H (m)</div>
-                <div className="text-white font-mono font-bold">{blocked ? "계산불가" : H_total.toFixed(3)}</div>
+              <div className="pc-kpi">
+                <div className="pc-kpi-k">H (m)</div>
+                <div className="pc-kpi-v">{blocked ? "계산불가" : H_total.toFixed(3)}</div>
               </div>
-              <div className="bg-gray-800 rounded-lg p-3 text-center">
-                <div className="text-gray-500 text-xs mb-1">η × K</div>
-                <div className="text-white font-mono font-bold">{etaOk ? eta.toFixed(2) : "—"} × {kRaw > 0 ? K.toFixed(2) : "—"}</div>
+              <div className="pc-kpi">
+                <div className="pc-kpi-k">η × K</div>
+                <div className="pc-kpi-v">{etaOk ? eta.toFixed(2) : "—"} × {kRaw > 0 ? K.toFixed(2) : "—"}</div>
               </div>
             </div>
 
-            <div className="bg-blue-500/10 border border-blue-500/30 rounded-xl px-5 py-4 flex items-center justify-between">
+            <div className="pc-total a">
               <div>
-                <div className="text-blue-200 font-bold text-sm">전동기 출력 P</div>
-                <div className="text-blue-300/70 font-mono text-xs mt-1">
+                <div className="pc-total-k">전동기 출력 P</div>
+                <div className="pc-total-f">
                   {powerOk ? `= 0.163 × ${Q_m3min.toFixed(4)} × ${H_total.toFixed(2)} ÷ ${eta.toFixed(2)} × ${K.toFixed(2)}` : blocked ? "사용 불가 관경 구간이 있어 계산하지 않음" : "펌프 효율(0 초과 1 이하)·전달계수(0 초과)를 확인하십시오"}
                 </div>
               </div>
-              <div className="text-right">
-                <div className="text-blue-400 font-mono font-black text-3xl">
-                  {powerOk ? motorPower.toFixed(2) : "—"}{powerOk && <span className="text-base font-normal ml-1">kW</span>}
+              <div className="pc-total-r">
+                <div className="pc-total-v">
+                  {powerOk ? motorPower.toFixed(2) : "—"}{powerOk && <span className="pc-u">kW</span>}
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="h-px bg-gray-700 mb-6" />
+          <div className="pc-hr" />
 
           {/* ── 수원 용량 ── */}
-          <div>
-            <div className="text-gray-300 text-sm font-semibold mb-3">② 수원 용량 산정</div>
-            <div className="bg-gray-900 rounded-lg p-3 text-xs font-mono text-gray-400 mb-4">
+          <div className="pc-stack">
+            <div className="pc-sub">② 수원 용량 산정</div>
+            <div className="pc-mono">
               수원(L) = Q(Lpm) × {runMin}min &nbsp;|&nbsp; 옥상수조 = 수원 × 1/3 (유효수량 외 별도)
             </div>
 
             {/* 수원 기준값 */}
-            <div className="grid grid-cols-3 gap-3 mb-4">
-              <div className="bg-gray-800 rounded-lg p-3 text-center">
-                <div className="text-gray-500 text-xs mb-1">펌프 토출량 Q</div>
-                <div className="text-white font-mono font-bold">{flowRate} Lpm</div>
+            <div className="pc-kpis c3">
+              <div className="pc-kpi">
+                <div className="pc-kpi-k">펌프 토출량 Q</div>
+                <div className="pc-kpi-v">{flowRate} Lpm</div>
               </div>
-              <div className="bg-gray-800 rounded-lg p-3 text-center">
-                <div className="text-gray-500 text-xs mb-1">방사 시간</div>
-                <select value={runMin} onChange={(e) => setRunMin(Number(e.target.value))} className="bg-gray-700 text-white font-mono font-bold rounded px-2 py-1 text-sm">
+              <div className="pc-kpi">
+                <div className="pc-kpi-k">방사 시간</div>
+                <select value={runMin} onChange={(e) => setRunMin(Number(e.target.value))} className="pc-sel">
                   <option value={20}>20 min (29층 이하)</option>
                   <option value={40}>40 min (30~49층)</option>
                   <option value={60}>60 min (50층 이상)</option>
                 </select>
-                <div className="text-gray-500 text-[10px] mt-1">고층건축물 NFTC 604</div>
+                <div className="pc-kpi-k">고층건축물 NFTC 604</div>
               </div>
-              <div className="bg-gray-800 rounded-lg p-3 text-center">
-                <div className="text-gray-500 text-xs mb-1">수원 (L)</div>
-                <div className="text-yellow-400 font-mono font-bold">{waterVolL.toLocaleString()} L</div>
+              <div className="pc-kpi">
+                <div className="pc-kpi-k">수원 (L)</div>
+                <div className="pc-kpi-v">{waterVolL.toLocaleString()} L</div>
               </div>
             </div>
 
             {/* 주수원 */}
-            <div className="bg-green-500/10 border border-green-500/30 rounded-xl px-5 py-4 flex items-center justify-between mb-3">
+            <div className="pc-total v">
               <div>
-                <div className="text-green-200 font-bold text-sm">주수원 용량</div>
-                <div className="text-green-300/70 font-mono text-xs mt-1">
+                <div className="pc-total-k">주수원 용량</div>
+                <div className="pc-total-f">
                   = {flowRate} Lpm × {runMin} min = {waterVolL.toLocaleString()} L
                 </div>
               </div>
-              <div className="text-right">
-                <div className="text-green-400 font-mono font-black text-2xl">
-                  {waterVolM3.toFixed(2)}<span className="text-base font-normal ml-1">m³</span>
+              <div className="pc-total-r">
+                <div className="pc-total-v">
+                  {waterVolM3.toFixed(2)}<span className="pc-u">m³</span>
                 </div>
               </div>
             </div>
 
             {/* 옥상수조 선택 */}
-            <div className="border border-gray-700 rounded-xl overflow-hidden">
+            <div className="pc-opt">
               <div
-                className="flex items-center gap-3 px-4 py-3 bg-gray-800 cursor-pointer select-none"
+                className="pc-opt-h"
                 onClick={() => setUseRoofTank(v => !v)}
               >
-                <div className={`w-5 h-5 rounded flex items-center justify-center border-2 transition-colors ${
-                  useRoofTank ? "bg-orange-500 border-orange-500" : "border-gray-500"
-                }`}>
-                  {useRoofTank && <span className="text-white text-xs font-bold">✓</span>}
+                <div className={`pc-chk${useRoofTank ? " on" : ""}`}>
+                  {useRoofTank && <span>✓</span>}
                 </div>
                 <div>
-                  <div className="text-white text-sm font-semibold">옥상수조 포함 (선택)</div>
-                  <div className="text-gray-500 text-xs">NFPC 103 제4조 2항 — 유효수량 외 유효수량의 1/3 이상을 옥상에 별도 설치</div>
+                  <div className="pc-opt-t">옥상수조 포함 (선택)</div>
+                  <div className="pc-opt-s">NFPC 103 제4조 2항 — 유효수량 외 유효수량의 1/3 이상을 옥상에 별도 설치</div>
                 </div>
               </div>
 
               {useRoofTank && (
-                <div className="p-4 bg-orange-500/5 border-t border-gray-700">
-                  <div className="bg-orange-500/10 border border-orange-500/30 rounded-xl px-5 py-4 flex items-center justify-between">
+                <div className="pc-opt-b">
+                  <div className="pc-total">
                     <div>
-                      <div className="text-orange-200 font-bold text-sm">옥상수조 용량</div>
-                      <div className="text-orange-300/70 font-mono text-xs mt-1">
+                      <div className="pc-total-k">옥상수조 용량</div>
+                      <div className="pc-total-f">
                         = {waterVolM3.toFixed(2)} m³ ÷ 3 = {roofTankM3.toFixed(2)} m³ (주수원의 1/3)
                       </div>
                     </div>
-                    <div className="text-right">
-                      <div className="text-orange-400 font-mono font-black text-2xl">
-                        {roofTankM3.toFixed(2)}<span className="text-base font-normal ml-1">m³</span>
+                    <div className="pc-total-r">
+                      <div className="pc-total-v">
+                        {roofTankM3.toFixed(2)}<span className="pc-u">m³</span>
                       </div>
                     </div>
                   </div>
-                  <div className="mt-3 grid grid-cols-2 gap-3">
-                    <div className="bg-gray-800 rounded-lg p-3 text-center">
-                      <div className="text-gray-500 text-xs mb-1">주수원 + 옥상수조 합계</div>
-                      <div className="text-white font-mono font-bold">
+                  <div className="pc-kpis c2">
+                    <div className="pc-kpi">
+                      <div className="pc-kpi-k">주수원 + 옥상수조 합계</div>
+                      <div className="pc-kpi-v">
                         {(waterVolM3 + roofTankM3).toFixed(2)} m³
                       </div>
                     </div>
-                    <div className="bg-gray-800 rounded-lg p-3 text-center">
-                      <div className="text-gray-500 text-xs mb-1">옥상수조 비율</div>
-                      <div className="text-orange-400 font-mono font-bold">{waterVolM3 > 0 ? `1/3 (${((roofTankM3 / waterVolM3) * 100).toFixed(1)}%)` : "—"}</div>
+                    <div className="pc-kpi">
+                      <div className="pc-kpi-k">옥상수조 비율</div>
+                      <div className="pc-kpi-v b">{waterVolM3 > 0 ? `1/3 (${((roofTankM3 / waterVolM3) * 100).toFixed(1)}%)` : "—"}</div>
                     </div>
                   </div>
                 </div>
@@ -901,7 +869,7 @@ export default function PumpCalc() {
         </SectionCard>
 
         {/* Footer */}
-        <div className="text-center text-gray-600 text-xs py-4">
+        <div className="pc-foot">
           NFPC 103 / NFTC 103 스프링클러설비 · 표 1-3-8(A/B) · 표 1-3-9 기준<br/>
           소방설비기사 기계분야 실기 대비용 · 실무 참고용
         </div>
