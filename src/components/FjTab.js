@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { FJ_INTRO, FJ_APPS } from "../law/fjApps";
 import { loadDownloads, countDownload } from "../lib/remote";
 import { useBack } from "../lib/backNav";
+import { askLink } from "../lib/download";
 
 // ============================================================
 // (v2.59.0) 기타 자료 › FJ 프로젝트 — 업무 효율 도구 내려받기(첫 화면 미리보기·내려받기 횟수)
@@ -58,7 +59,7 @@ export default function FjTab() {
               </div>
               <p className="fj-what">{a.what}</p>
               <div className="fj-btns">
-                <a className="btn small fj-dl" href={a.dl} download={a.file} onClick={() => hit(a.key)}>
+                <a className="btn small fj-dl" href={a.dl} onClick={askLink(a.dl, a.file, { onDone: () => hit(a.key) })}>
                   ⬇ 내려받기
                 </a>
                 {dl && (

@@ -12,7 +12,7 @@
  * (v2.38.21) 「배포했는데 옛 화면」 대응 — 네트워크가 1.2초 안에 답하면 새 화면으로 바로 열고, 늦을 때만 보관본으로 먼저 엶
  *  · 보관본으로 열린 뒤 새 화면을 받으면 앱(src/lib/swUpdate.js)이 알아서 적용(아직 손대지 않았으면 바로, 아니면 다음에 앱으로 돌아올 때)
  */
-const VER = "hfls-v2.38.22";
+const VER = "hfls-v2.38.23";
 const PAGE = `${VER}-page`;
 const STATIC = "hfls-static";
 const FILES = "hfls-files"; // (v2.38.22) 이름이 고정된 파일(/icons·/kfi·/ocr) — 보관본을 쓰고 뒤에서 새로 받아 둠

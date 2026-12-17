@@ -449,13 +449,13 @@ export default function App() {
                   const { downloadBytes } = await import("./lib/xlsx");
                   const inp = inputs[mode];
                   const u = getUse(inp.use);
-                  downloadBytes(buildingBook(mode, inp), `${mode === "existing" ? "기존건축물" : "신축건축물"}_입력내용_${u ? purposeName(u).replace(/^[\d.-]+\s*/, "").replace(/\s*—\s*/g, "_") : "미입력"}_${today}.xlsx`);
+                  if (!(await downloadBytes(buildingBook(mode, inp), `${mode === "existing" ? "기존건축물" : "신축건축물"}_입력내용_${u ? purposeName(u).replace(/^[\d.-]+\s*/, "").replace(/\s*—\s*/g, "_") : "미입력"}_${today}.xlsx`))) return "";
                   return "입력 내용을 엑셀 파일로 받았습니다. 컴퓨터에서 고친 뒤 「불러오기」로 다시 올릴 수 있습니다.";
                 }}
                 onBlank={async () => {
                   const { buildingBook } = await import("./lib/sheets/building");
                   const { downloadBytes } = await import("./lib/xlsx");
-                  downloadBytes(buildingBook(mode), `소방시설산정_입력서식_${mode === "existing" ? "기존건축물" : "신축건축물"}.xlsx`);
+                  if (!(await downloadBytes(buildingBook(mode), `소방시설산정_입력서식_${mode === "existing" ? "기존건축물" : "신축건축물"}.xlsx`))) return "";
                   return "빈 서식을 받았습니다. 노란 칸을 채운 뒤 「불러오기」로 올리십시오.";
                 }}
                 onLoad={async (file) => {

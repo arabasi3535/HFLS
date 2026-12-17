@@ -3,6 +3,7 @@
 //  · 쓰기: 셀 문자열(inlineStr)·스타일 몇 가지·목록(드롭다운)·병합·틀 고정·숨긴 열/시트
 //  · 읽기: 공유 문자열·인라인 문자열·숫자·논리값(엑셀·한셀·리브레오피스에서 저장한 파일)
 // ============================================================
+import { saveBytes } from "./download";
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
 
 const esc = (s) =>
@@ -273,16 +274,7 @@ export function toDate(v) {
   return s;
 }
 
-/** 내려받기 */
+/** 내려받기 — (v2.38.23) 확인 창에서 「내려받기」를 눌러야 받음(src/lib/download.js) → true/false */
 export function downloadBytes(bytes, name, type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet") {
-  const blob = new Blob([bytes], { type });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name.replace(/[\\/:*?"<>|]+/g, "_");
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => {
-    URL.revokeObjectURL(a.href);
-    a.remove();
-  }, 1000);
+  return saveBytes(bytes, name, type);
 }

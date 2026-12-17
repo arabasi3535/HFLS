@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import "./fonts/pretendard/pretendard.css"; // (v2.74.1) 글꼴을 앱 안에서 — 행정망에서 외부 서버 대기 없음
 import "./styles.css";
 import App from "./App";
+import DownloadAsk from "./components/DownloadAsk";
 import { installDiag } from "./lib/diag";
 import { installUpdateFlow } from "./lib/swUpdate";
 import BUILD from "./buildInfo.json";
@@ -13,6 +14,7 @@ const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(
   <React.StrictMode>
     <App />
+    <DownloadAsk />
   </React.StrictMode>
 );
 

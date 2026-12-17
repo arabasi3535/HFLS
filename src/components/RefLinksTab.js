@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { GUIDE_GROUPS, SITE_GROUPS } from "../law/refLinks";
 import { PRACTICE_DOCS, practiceUrl } from "../law/practiceDocs";
 import { loadDownloads, countDownload } from "../lib/remote";
+import { askLink } from "../lib/download";
 
 // ============================================================
 // 기타 자료 › 해설서·매뉴얼 / 관련 사이트 — 링크 모음(목록: src/law/refLinks.js)
@@ -92,7 +93,7 @@ export function PracticeTab() {
                   <a className="btn small" href={practiceUrl(it.f)} target="_blank" rel="noopener noreferrer" onClick={() => hit(it.f)}>
                     열기 ↗
                   </a>
-                  <a className="btn small" href={practiceUrl(it.f)} download={`${it.t} 한눈에 보기.pdf`} onClick={() => hit(it.f)}>
+                  <a className="btn small" href={practiceUrl(it.f)} onClick={askLink(practiceUrl(it.f), `${it.t} 한눈에 보기.pdf`, { onDone: () => hit(it.f) })}>
                     ⬇ 내려받기
                   </a>
                   {dl && <span className="pr-dl" title="열기·내려받기 횟수(같은 사람은 하루 1회)">⬇ {(dl[it.f] || 0).toLocaleString()}회</span>}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ReportForm from "./ReportForm";
 import StaffingCalc from "./StaffingCalc";
 import FileBar from "./FileBar";
+import { saveBlob, saveText } from "../lib/download";
 import { ROWS_L, ROWS_R, ROWS_M_L, ROWS_M_R, rowItems, defectText, emptyReport, applySeed, missingFields, stationFor, stationInfo, defects, daysInclusive, todayStr, VARIANTS, QUALS_OWNER, QUALS_PRO, mainQualWarn, MULTI, CONTRACT_FROM } from "../law/report";
 
 // ============================================================
@@ -147,18 +148,9 @@ export default function InspectionReport({ variant = "owner", seed, onGoExisting
   const delInsp = (i) => setRep((r) => (r.inspectors.length <= 3 ? r : { ...r, inspectors: r.inspectors.filter((_, j) => j !== i) }));
 
   // 입력 내용 파일 저장·불러오기(매년 다시 쓰기)
-  const exportFile = () => {
+  const exportFile = async () => {
     const data = JSON.stringify({ type: "hfls-op-report", v: 1, savedAt: todayStr(), data: rep }, null, 1);
-    const blob = new Blob([data], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `${vr.file}_입력내용_${(rep.name || "대상물").replace(/[\\/:*?"<>|\s]+/g, "_")}_${todayStr()}.json`;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(a.href);
-      a.remove();
-    }, 1000);
+    await saveText(data, `${vr.file}_입력내용_${(rep.name || "대상물").replace(/[\\/:*?"<>|\s]+/g, "_")}_${todayStr()}.json`);
   };
   const importFile = async (file) => {
     if (/\.xlsx$/i.test(file.name)) {
@@ -214,7 +206,7 @@ export default function InspectionReport({ variant = "owner", seed, onGoExisting
   };
   const blankBook = async () => {
     const [{ reportBook }, { downloadBytes }] = await Promise.all([import("../lib/sheets/report"), import("../lib/xlsx")]);
-    downloadBytes(reportBook(vr.id), `${vr.file}_보고서_입력서식.xlsx`);
+    if (!(await downloadBytes(reportBook(vr.id), `${vr.file}_보고서_입력서식.xlsx`))) return "";
     return "빈 서식을 받았습니다. 노란 칸을 채운 뒤 「불러오기」로 올리면 보고서가 채워집니다.";
   };
 
@@ -276,7 +268,7 @@ export default function InspectionReport({ variant = "owner", seed, onGoExisting
       }
       document.body.removeChild(host);
       const fname = `${vr.file}보고서_${(rep.name || "대상물").replace(/[\\/:*?"<>|\s]+/g, "_")}_${rep.to || ""}.pdf`;
-      doc.save(fname);
+      await saveBlob(doc.output("blob"), fname); // (v2.38.23) 확인 창을 거쳐 저장
     } catch (e) {
       alert("PDF를 만들지 못했습니다. 「인쇄」에서 PDF로 저장을 이용하십시오.");
     }

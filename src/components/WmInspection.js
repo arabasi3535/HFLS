@@ -4,6 +4,7 @@ import { HZ_ITEMS, HZ_CLASSES, hzItem, hzTotal, hzFmt } from "../law/hazmat";
 import WmDoc from "./WmDoc";
 import { CardEditor, CardDoc } from "./WmCard";
 import FileBar from "./FileBar";
+import { saveBlob, saveText } from "../lib/download";
 
 // ============================================================
 // 위험물 정기점검 탭 — 제조소등 일반점검표 · 소방시설 일반점검표 · 위험물안전카드
@@ -60,6 +61,7 @@ async function exportPdf(fname) {
   host.className = "rp-export";
   host.appendChild(src.cloneNode(true));
   document.body.appendChild(host);
+  let blob = null;
   try {
     const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
     const pages = host.querySelectorAll(".rp-page");
@@ -79,10 +81,11 @@ async function exportPdf(fname) {
         doc.addImage(c.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, 210, (h * 210) / canvas.width);
       }
     }
-    doc.save(fname.replace(/[\\/:*?"<>|\s]+/g, "_"));
+    blob = doc.output("blob");
   } finally {
     document.body.removeChild(host);
   }
+  return saveBlob(blob, fname.replace(/[\\/:*?"<>|\s]+/g, "_")); // (v2.38.23) 확인 창을 거쳐 저장
 }
 
 function Preview({ children }) {
@@ -372,24 +375,19 @@ export default function WmInspection() {
     window.print();
     setTimeout(done, 1500);
   };
-  const saveFile = (every) => {
+  const saveFile = async (every) => {
     const body = every
       ? { type: "hfls-wm", v: 2, scope: "all", savedAt: today(), sub, forms: f ? { ...all.forms, [f.id]: st } : all.forms, card }
       : { type: "hfls-wm", v: 2, scope: "one", savedAt: today(), sub, data: f ? st : card };
     const name = every
       ? `위험물정기점검_전체_${(st && st.hdr.biz) || ""}_${today()}.json`.replace("__", "_")
       : `${f ? f.tab : "위험물안전카드"}_입력내용_${(st && st.hdr.biz) || card.name1 || ""}_${today()}.json`.replace("__", "_");
-    const blob = new Blob([JSON.stringify(body, null, 1)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    if (!(await saveText(JSON.stringify(body, null, 1), name))) return "";
     return every ? "모든 점검표(위험물안전카드 포함)를 한 파일로 저장했습니다." : "이 점검표 입력 내용을 파일로 저장했습니다.";
   };
   const blankBook = async () => {
     const [{ wmBook }, { downloadBytes }] = await Promise.all([import("../lib/sheets/wm"), import("../lib/xlsx")]);
-    downloadBytes(wmBook(sub), `${f ? f.tab : "위험물안전카드"}_입력서식.xlsx`);
+    if (!(await downloadBytes(wmBook(sub), `${f ? f.tab : "위험물안전카드"}_입력서식.xlsx`))) return "";
     return `「${f ? f.tab : "위험물안전카드"}」 빈 서식을 받았습니다. 노란 칸을 채운 뒤 「불러오기」로 올리십시오.`;
   };
   // 다른 날 저장한 파일 → 점검기간은 오늘로, 점검결과·비고는 기본값으로(작년 내용 재사용). 같은 날 저장한 파일 → 그대로 복원.

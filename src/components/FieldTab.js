@@ -15,6 +15,7 @@ import PhotoMark from "./PhotoMark";
 import { useBack } from "../lib/backNav";
 import { stampLines, fmtStamp, herePlace } from "../lib/photoStamp";
 import { sharePdf } from "../lib/sendPdf";
+import { saveBlob } from "../lib/download";
 import { LABEL, ITEMS_KEY, MAX_TEXT, MAX_ITEMS, itemsOf, activeItems, labelOf, linesOpt, move, addText, removeAt, setAt, loadDefault } from "../lib/stampItems";
 
 const SR = typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
@@ -58,17 +59,8 @@ function Thumb({ id, big, onClick }) {
   return <span className={big ? "fd-big" : "fd-th"} style={url ? { backgroundImage: `url(${url})` } : undefined} onClick={onClick} role={onClick ? "button" : undefined} />;
 }
 
-const download = (blob, name) => {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => {
-    URL.revokeObjectURL(a.href);
-    a.remove();
-  }, 1500);
-};
+// (v2.38.23) 내려받기는 앱 공통 확인 창을 거침(src/lib/download.js) → true(받음)/false(취소)
+const download = (blob, name) => saveBlob(blob, name);
 
 export default function FieldTab() {
   const [view, setView] = useState("home"); // home | setup | record | show
@@ -83,7 +75,6 @@ export default function FieldTab() {
   const [mark, setMark] = useState(null); // { pid, src, shapes }
   const [askDel, setAskDel] = useState(null); // (v2.75.4) 삭제 확인 창 — { insp } 또는 { item }(앱 안 창이라 휴대폰에서 막히지 않음)
   const [preview, setPreview] = useState(null); // { blob, name, pages }
-  const [askSave, setAskSave] = useState(null); // (v2.75.3) PDF 저장 확인 창 — {}(목록에서) 또는 { blob, name }(미리보기에서)
   const [ready, setReady] = useState(null); // (v2.75.1) 공유창을 바로 못 열었을 때 「눌러서 공유」 { blob, name }
   const [rev, setRev] = useState(0); // 표시 후 썸네일 다시 읽기
   const camRef = useRef(null);
@@ -108,7 +99,6 @@ export default function FieldTab() {
   });
   useBack(!!preview, () => setPreview(null));
   useBack(!!ready, () => setReady(null));
-  useBack(!!askSave, () => setAskSave(null));
   useBack(!!askDel, () => setAskDel(null));
   // (v2.75.0) 장소 넣기를 켠 검사 — 기록 화면에 들어오면 위치를 미리 물어 둠(허용 창을 먼저 띄우고, 사진 저장 때 빨리)
   const st = itemsOf(cur);
@@ -297,27 +287,22 @@ export default function FieldTab() {
   };
 
   // ---------- PDF ----------
+  // (v2.38.23) PDF 저장 — 만든 뒤 앱 공통 내려받기 확인 창에서 「내려받기」를 눌러야 저장(전에 있던 이 화면만의 저장 확인 창은 공통 창으로 바꿈)
   const pdf = async (show) => {
     setBusy("PDF 만드는 중…");
+    const name = fileName(cur, "지적사항", cur.at);
+    let blob = null;
     try {
       const { makeFieldPdf } = await import("../lib/fieldPdf");
-      const name = fileName(cur, "지적사항", cur.at);
       if (show) {
         const r = await makeFieldPdf(cur, { pages: true });
         setPreview({ ...r, name });
-      } else download(await makeFieldPdf(cur), name);
+      } else blob = await makeFieldPdf(cur);
     } catch (e) {
       flash("PDF를 만들지 못했습니다.");
     }
     setBusy("");
-  };
-
-  // (v2.75.3) PDF 저장 — 확인 창에서 「저장」을 눌러야 저장
-  const confirmSave = () => {
-    const a = askSave;
-    setAskSave(null);
-    if (a && a.blob) download(a.blob, a.name);
-    else pdf(false);
+    if (blob) download(blob, name);
   };
 
   // (v2.75.1) 공유하기 — 누르면 바로 기기 공유창(카카오톡·문자·메일·드라이브 등)
@@ -328,8 +313,8 @@ export default function FieldTab() {
     if (r === "blocked") return setReady({ blob, name });
     setReady(null);
     if (r === "none" || r === "fail") {
-      download(blob, name);
-      flash(r === "none" ? "이 브라우저는 공유를 지원하지 않아 PDF로 저장했습니다." : "공유하지 못해 PDF로 저장했습니다.");
+      flash(r === "none" ? "이 브라우저는 공유를 지원하지 않습니다. PDF로 저장할 수 있습니다." : "공유하지 못했습니다. PDF로 저장할 수 있습니다.");
+      if (await download(blob, name)) flash("PDF로 저장했습니다.");
     }
   };
   const doShare = async (made) => {
@@ -349,12 +334,14 @@ export default function FieldTab() {
   // ---------- 백업 ----------
   const doBackup = async () => {
     setBusy("백업 파일 만드는 중…");
+    let blob = null;
     try {
-      download(await exportAll(), backupName());
+      blob = await exportAll();
     } catch (e) {
       flash("백업하지 못했습니다.");
     }
     setBusy("");
+    if (blob) download(blob, backupName());
   };
   const doRestore = async (e) => {
     const f = e.target.files && e.target.files[0];
@@ -426,7 +413,7 @@ export default function FieldTab() {
               ))}
             </div>
             <div className="fd-acts">
-              <button type="button" className="btn on" onClick={() => setAskSave({ blob: preview.blob, name: preview.name })}>
+              <button type="button" className="btn on" onClick={() => download(preview.blob, preview.name)}>
                 PDF 저장
               </button>
               <button type="button" className="btn on" onClick={() => doShare(preview)}>
@@ -434,24 +421,6 @@ export default function FieldTab() {
               </button>
               <button type="button" className="btn" onClick={() => setPreview(null)}>
                 닫기
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-      {askSave && cur && (
-        <div className="qs-bg fd-send-bg" onClick={() => setAskSave(null)}>
-          <div className="qs fd-send" role="dialog" aria-modal="true" aria-label="PDF 저장 확인" onClick={(e) => e.stopPropagation()}>
-            <div className="fd-send-h">
-              <b>PDF로 저장하시겠습니까?</b>
-              <span>{askSave.name || fileName(cur, "지적사항", cur.at)}</span>
-            </div>
-            <div className="fd-acts">
-              <button type="button" className="btn on" onClick={confirmSave} autoFocus>
-                저장
-              </button>
-              <button type="button" className="btn" onClick={() => setAskSave(null)}>
-                취소
               </button>
             </div>
           </div>
@@ -684,7 +653,7 @@ export default function FieldTab() {
                 <button type="button" className="btn on" onClick={() => pdf(true)}>
                   미리보기
                 </button>
-                <button type="button" className="btn on" onClick={() => setAskSave({})}>
+                <button type="button" className="btn on" onClick={() => pdf(false)}>
                   PDF 저장
                 </button>
                 <button type="button" className="btn on" onClick={() => doShare()}>

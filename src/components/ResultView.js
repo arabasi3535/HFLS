@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { CATS } from "../law/facilities";
 import { STATUS, toCSV } from "../law/engine";
 import { SOURCES, D, HIST24_PAGES } from "../law/sources";
+import { saveText } from "../lib/download";
 
 const ST_CLASS = {
   [STATUS.REQ]: "st-req",
@@ -95,12 +96,7 @@ export default function ResultView({ rv }) {
   const added = rv.compare.filter((c) => c.kind === "added");
 
   const downloadCSV = () => {
-    const blob = new Blob([toCSV(rv)], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `소방시설_검토표_${rv.primaryDate}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    saveText(toCSV(rv), `소방시설_검토표_${rv.primaryDate}.csv`, "text/csv;charset=utf-8"); // (v2.38.23) 확인 창을 거쳐 저장
   };
 
   return (

@@ -5,6 +5,7 @@ import { FACILITIES, getFacility } from "../law/facilities";
 import { IS_PUBLIC } from "../lib/edition";
 import { PublicInfo } from "./PublicNotice";
 import { useBackHistory } from "../lib/backNav";
+import { saveText } from "../lib/download";
 
 const fd = (d) => (d && d !== "9999-12-31" ? d.replace(/-/g, ".") + "." : "현재");
 const win = (c) => {
@@ -36,11 +37,7 @@ export function RulesTab({ adminMode, overrides, setOverrides }) {
     });
   };
   const exportJSON = () => {
-    const blob = new Blob([JSON.stringify(overrides, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "hfls_overrides.json";
-    a.click();
+    saveText(JSON.stringify(overrides, null, 2), "hfls_overrides.json"); // (v2.38.23) 확인 창을 거쳐 저장
   };
   const importJSON = (e) => {
     const file = e.target.files && e.target.files[0];

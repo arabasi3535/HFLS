@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { PROFILE } from "../law/profile";
 import { useBack } from "../lib/backNav";
+import { askLink } from "../lib/download";
 
 // ============================================================
 // 제작자 정보 창 — 머리말·바닥글의 제작자 이름을 누르면 열림
@@ -40,7 +41,7 @@ export default function ProfileModal({ onClose }) {
                 {s.items.map((it) => (
                   <li key={it.t}>
                     {it.dl ? (
-                      <a href={it.dl} download={it.file || true} className="pf-dl">
+                      <a href={it.dl} className="pf-dl" onClick={askLink(it.dl, it.file || it.dl.split("/").pop())}>
                         {it.t} <span>⬇ 내려받기</span>
                       </a>
                     ) : it.url ? (

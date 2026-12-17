@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MU_TYPES, MU_ITEMS, MU_NUM, MU_RESULTS, MU_QUALS, muType, muResults, emptyMu, quarterOf } from "../law/mu";
 import FileBar from "./FileBar";
+import { saveBlob, saveText } from "../lib/download";
 
 // ============================================================
 // 다중이용업 세부점검 탭 — 다중이용업소법 시행규칙 [별지 제10호서식] 안전시설등 세부점검표
@@ -124,16 +125,18 @@ async function exportPdf(fname) {
   host.className = "rp-export";
   host.appendChild(src.cloneNode(true));
   document.body.appendChild(host);
+  let blob = null;
   try {
     const doc = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
     const p = host.querySelector(".rp-page");
     const canvas = await html2canvas(p, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
     const h = Math.min(297, (canvas.height * 210) / canvas.width);
     doc.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, 210, h);
-    doc.save(fname.replace(/[\\/:*?"<>|\s]+/g, "_"));
+    blob = doc.output("blob");
   } finally {
     document.body.removeChild(host);
   }
+  return saveBlob(blob, fname.replace(/[\\/:*?"<>|\s]+/g, "_")); // (v2.38.23) 확인 창을 거쳐 저장
 }
 
 function Preview({ children }) {
@@ -211,18 +214,14 @@ export default function MuInspection() {
     window.print();
     setTimeout(done, 1500);
   };
-  const saveFile = () => {
-    const blob = new Blob([JSON.stringify({ type: "hfls-mu", v: 1, savedAt: today(), data: st }, null, 1)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `안전시설등세부점검표_입력내용_${(h.name || "업소").replace(/[\\/:*?"<>|\s]+/g, "_")}_${today()}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  const saveFile = async () => {
+    const ok = await saveText(JSON.stringify({ type: "hfls-mu", v: 1, savedAt: today(), data: st }, null, 1), `안전시설등세부점검표_입력내용_${(h.name || "업소").replace(/[\\/:*?"<>|\s]+/g, "_")}_${today()}.json`);
+    if (!ok) return "";
     return "입력 내용을 파일로 저장했습니다. 다음 분기에 불러오면 점검일자·결과만 고치면 됩니다.";
   };
   const blankBook = async () => {
     const [{ muBook }, { downloadBytes }] = await Promise.all([import("../lib/sheets/mu"), import("../lib/xlsx")]);
-    downloadBytes(muBook(), "안전시설등세부점검표_입력서식.xlsx");
+    if (!(await downloadBytes(muBook(), "안전시설등세부점검표_입력서식.xlsx"))) return "";
     return "빈 서식을 받았습니다. 노란 칸을 채운 뒤 「불러오기」로 올리십시오.";
   };
   const loadFile = async (file) => {

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { copyText } from "../lib/share";
+import { askLink } from "../lib/download";
 import { STDS } from "./lawHistStds";
 
 // ============================================================
@@ -285,7 +286,9 @@ export default function LawHistTab() {
                 <ul className="lh-filelist">
                   {res.toc.files.map((f, i) => (
                     <li key={"f" + i}>
-                      <a href={f.url} target="_blank" rel="noreferrer">{f.name} ↗</a>
+                      <a href={f.url} target="_blank" rel="noreferrer" onClick={askLink(f.url, f.name, { external: true })}>
+                        {f.name} ↗
+                      </a>
                     </li>
                   ))}
                 </ul>
@@ -349,7 +352,7 @@ export default function LawHistTab() {
                     {view.links && Object.keys(view.links).length > 0 && (
                       <div className="lh-files">
                         {Object.entries(view.links).map(([k, u]) => (
-                          <a key={k} href={u} target="_blank" rel="noreferrer" className="btn small">
+                          <a key={k} href={u} target="_blank" rel="noreferrer" className="btn small" onClick={askLink(u, `${(view.title || "별표").trim()} 원본${k === "img" ? "" : "." + k}`, { external: true, kind: k === "img" ? "그림 파일" : "" })}>
                             {k.toUpperCase()} 원본 ↗
                           </a>
                         ))}
