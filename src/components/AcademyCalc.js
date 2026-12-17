@@ -30,9 +30,6 @@ export default function AcademyCalc({ st, setSt }) {
         <button type="button" className="w-reset" onClick={() => setFloors([newFloor(`${floors.length + 1}층`), ...floors])}>
           + 층 추가(위)
         </button>
-        <button type="button" className="w-reset" onClick={() => setSt(DEF())}>
-          초기화
-        </button>
       </div>
 
       {floors.map((f, fi) => (

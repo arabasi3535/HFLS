@@ -48,12 +48,11 @@ test("수용인원 산정 — 산정 구분 없이 시작, 고르면 입력칸·
   expect(div.querySelector(".dcx-wait")).toBeNull();
   setVal(div.querySelector(".w-grid2 input"), "300");
   expect(div.querySelector(".tl-big b").textContent).toBe("100");
-  click(btn(div, "초기화"));
-  expect(div.querySelector(".tl-body select").value).toBe("");
+  expect([...div.querySelectorAll("button")].some((x) => /초기화/.test(x.textContent))).toBe(false); // (v2.38.26) 화면 안 「초기화」 없음 — 맨 위 탭 줄에서만
   act(() => root.unmount());
 });
 
-test("특수가연물 — 용도 없이 시작, 고르면 품명 입력, 초기화는 용도까지 비움", () => {
+test("특수가연물 — 용도 없이 시작, 고르면 품명 입력(화면 안 초기화 없음)", () => {
   let st = {};
   const setSt = (v) => {
     st = v;
@@ -66,9 +65,7 @@ test("특수가연물 — 용도 없이 시작, 고르면 품명 입력, 초기�
   expect(r.div.querySelector(".hz-row")).toBeNull();
   setSel(s, "factory");
   expect(r.div.querySelector(".hz-row")).not.toBeNull();
-  click(btn(r.div, "초기화"));
-  expect(st.use).toBeUndefined();
-  expect(r.div.querySelector(".cb-opt select").value).toBe("");
+  expect([...r.div.querySelectorAll("button")].some((x) => /초기화/.test(x.textContent))).toBe(false); // (v2.38.26) 화면 안 「초기화」 없음 — 맨 위 탭 줄에서만
   act(() => r.root.unmount());
 });
 

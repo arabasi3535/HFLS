@@ -3,7 +3,7 @@
 //  (v2.70.0) 서버 조회 대신 기술원 누리집 결과 화면을 이 화면 안(iframe)에 번호가 채워진 채로 띄움
 //   · 우리 서버가 기술원에 연결하지 못해(fetch failed) 시스템 안 판정을 접음 — 사용자 브라우저가 기술원에 직접 접속
 //   · 기술원 화면은 다른 누리집이라 이 시스템이 내용을 읽지 않음(보여 주기만)
-//   · 승인번호·합격표시 칸마다 「초기화」
+//   · (v2.38.26) 칸마다 있던 「초기화」는 없앰 — 맨 위 「현장 확인」 탭 이름 아래 「초기화」로 지움
 //  (v2.71.0) 합격표시 — 사진을 찍거나 골라 영문·숫자를 채움(이 기기 안에서만 글자 읽기, src/lib/kcOcr.js)
 //  (v2.72.0) 주위 숫자·글자가 섞이지 않게 — 카메라는 네모 안만 잘라 찍고, 고른 사진은 네모로 합격표시만 골라 읽음(MarkCam.js)
 import { useRef, useState } from "react";
@@ -101,19 +101,8 @@ export default function KfiCheckTab() {
   const showA = (n = no) => {
     if (String(n).trim()) setAUrl(aprvUrl(n));
   };
-  const resetA = () => {
-    setNo("");
-    setAUrl("");
-  };
   const showM = () => {
     if (pf && pn) setMUrl(markUrl(pf, pn, pp));
-  };
-  const resetM = () => {
-    setPf("");
-    setPn("");
-    setPp("009002");
-    setMUrl("");
-    setOcr(null);
   };
 
   return (
@@ -143,9 +132,6 @@ export default function KfiCheckTab() {
           <input value={no} onChange={(e) => setNo(e.target.value)} placeholder="예: 감26-108" aria-label="승인번호" maxLength={40} />
           <button type="submit" className="btn on" disabled={!no.trim()}>
             기술원에서 보기
-          </button>
-          <button type="button" className="btn" onClick={resetA} disabled={!no && !aUrl}>
-            초기화
           </button>
         </form>
         <Viewer url={aUrl} title="승인번호조회" onClose={() => setAUrl("")} />
@@ -241,9 +227,6 @@ export default function KfiCheckTab() {
           </label>
           <button type="submit" className="btn on" disabled={!pf || !pn}>
             기술원에서 보기
-          </button>
-          <button type="button" className="btn" onClick={resetM} disabled={!pf && !pn && !mUrl && !ocr}>
-            초기화
           </button>
         </form>
         <Viewer url={mUrl} title="합격표시조회" onClose={() => setMUrl("")} />

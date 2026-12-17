@@ -187,12 +187,6 @@ export default function CombustibleCalc({ st, setSt, onApply }) {
         <button type="button" className="w-reset" onClick={() => setRows([...rows, newRow()])}>
           + 품명 추가
         </button>
-        <button type="button" className="w-reset" onClick={() => {
-            const seen = st.link ? st.link.at : st.seenAt; // 같은 입력에서 다시 연결되지 않게(무창층·수용인원과 같음)
-            setSt({ rows: [newRow()], ...(seen !== undefined ? { seenAt: seen } : {}) }); // (v2.86.2) 용도까지 비움
-          }}>
-          초기화
-        </button>
         {st.link && onApply && t.level !== "none" && t.level !== "hold" && (
           <button type="button" className="w-run" onClick={() => onApply(st.link.mode, "cb", t.max)}>
             최대 {cbFmt(t.max)}배를 {st.link.mode === "existing" ? "기존 건축물" : "신축 건축물"}에 반영 →

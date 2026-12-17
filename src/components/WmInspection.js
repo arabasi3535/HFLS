@@ -436,11 +436,6 @@ export default function WmInspection() {
     const nm = j.sub === "card" ? "위험물안전카드" : (wmForm(j.sub) || {}).tab;
     return `${j.savedAt || ""} 저장한 「${nm}」 입력 내용을 불러왔습니다.` + (same || j.sub === "card" ? "" : " 점검기간은 오늘로, 점검결과는 기본값(적합·해당없음)으로 바꿨습니다 — 날짜와 불량 사항만 확인하십시오.");
   };
-  const reset = () => {
-    if (!window.confirm("이 점검표의 입력 내용을 모두 지울까요?")) return;
-    if (f) setSt(emptyWm());
-    else setCard(emptyCard());
-  };
 
   const Tabs = ({ list, label }) => (
     <div className="wm-tabrow">
@@ -497,9 +492,6 @@ export default function WmInspection() {
               </button>
               <button type="button" className="w-reset" onClick={print}>
                 인쇄
-              </button>
-              <button type="button" className="w-reset" onClick={reset}>
-                초기화
               </button>
             </div>
             <div className="w-hint">입력 내용은 이 기기에만 저장 · 출력 후 서명(날인)</div>

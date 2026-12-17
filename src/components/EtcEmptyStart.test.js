@@ -117,9 +117,7 @@ test("연혁법 찾기 — 법령/화재안전기준·법령·종류 모두 빈 
   await setSel(fam, "fire");
   await click(btn(div, "법률"));
   expect(btn(div, "조회").disabled).toBe(false);
-  await click(btn(div, "초기화"));
-  expect(div.querySelector(".lh-mode button.on")).toBeNull();
-  expect(div.querySelector('select[aria-label="법령"]')).toBeNull();
+  expect([...div.querySelectorAll("button")].some((x) => /초기화/.test(x.textContent))).toBe(false); // (v2.38.26) 화면 안 「초기화」 없음 — 맨 위 탭 줄에서만
   await click(btn(div, "화재안전기준"));
   expect(div.querySelector('select[aria-label="설비(화재안전기준)"]').value).toBe("");
   act(() => root.unmount());

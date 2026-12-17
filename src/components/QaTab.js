@@ -182,19 +182,6 @@ export default function QaTab() {
     }
   };
 
-  const reset = () => {
-    setQ("");
-    setSec("2");
-    setRes(null);
-    setErr("");
-    setOpen(null);
-    try {
-      localStorage.removeItem(QA_KEY);
-    } catch (e) {
-      /* 저장 불가 환경 */
-    }
-  };
-
   const switchSrc = (s) => {
     if (s === src) return;
     setSrc(s);
@@ -288,9 +275,6 @@ export default function QaTab() {
         </select>
         <button type="submit" className="btn small" disabled={busy || !q.trim()}>
           검색
-        </button>
-        <button type="button" className="btn small pp-reset" disabled={busy || (!q && !res && !err && sec === "2")} onClick={reset}>
-          초기화
         </button>
       </form>
 

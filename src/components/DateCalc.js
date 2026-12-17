@@ -310,15 +310,12 @@ function Choose({ label, value, onPick, items }) {
   );
 }
 
-function Picker({ topic, setTopic, task, setTask, onReset, children }) {
+function Picker({ topic, setTopic, task, setTask, children }) {
   const tasks = topic ? ALL_TASKS.filter((t) => t.topic === topic) : [];
   return (
     <section className="dcx-pickers">
       <div className="dcx-pick-top">
         <b>조건 선택</b>
-        <button type="button" className="dcx-reset" onClick={onReset}>
-          ↺ 초기화
-        </button>
       </div>
       <div className="dcx-step">
         <span className="dcx-step-k">분야</span>
@@ -938,7 +935,7 @@ function DelayCalc({ task, st, set, wide, openCase, pick }) {
   );
 }
 
-function Calculator({ st, set, wide, openCase, onReset }) {
+function Calculator({ st, set, wide, openCase }) {
   const task = ALL_TASKS.find((t) => t.key === st.task) || null;
   const topic = task ? task.topic : st.topic;
   const pick = {
@@ -946,7 +943,6 @@ function Calculator({ st, set, wide, openCase, onReset }) {
     setTopic: (t) => set({ topic: t, task: "", ci: null, who: null }),
     task,
     setTask: (k) => set({ task: k, ci: null, who: null }),
-    onReset,
   };
   // (v2.86.1) 아무것도 고르지 않은 채 시작 — 분야·업무를 고르기 전에는 선택 칸만
   if (!task)
@@ -1189,12 +1185,6 @@ export default function DateCalc() {
   // (v2.84.0) 기준일은 비운 채 시작 · (v2.86.1) 분야·업무·대상·기준일(구분)도 고르지 않은 채 시작
   const init = () => ({ topic: "", task: "", who: null, ci: null, base: "", actual: "", sel: "", alt: "", open: false });
   const [st, setSt] = useState(init);
-  const [rk, setRk] = useState(0); // 초기화 때 달력 선택 방식 등도 처음으로
-  const reset = () => {
-    setSt(init());
-    setRk((k) => k + 1);
-    window.scrollTo(0, 0);
-  };
   const wide = useWide();
   const set = (p) =>
     setSt((s) => {
@@ -1249,7 +1239,7 @@ export default function DateCalc() {
           </button>
         ))}
       </div>
-      {view === "rule" ? <Principles open={openCase} openDelay={openDelay} /> : <Calculator key={rk} st={st} set={set} wide={wide} openCase={openCase} onReset={reset} />}
+      {view === "rule" ? <Principles open={openCase} openDelay={openDelay} /> : <Calculator st={st} set={set} wide={wide} openCase={openCase} />}
       <div className="dc-foot">
         {holText()} · 자료 기준 {DATA.meta.builtAt} · 업무 {TASKS.length}개·기한 {LIST.length}건 · 과태료 지연 {DELAYS.length}유형
       </div>

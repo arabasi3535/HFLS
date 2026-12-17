@@ -250,11 +250,6 @@ export default function MuInspection() {
     setSt(same ? d : { ...d, res: {}, act: {}, hdr: { ...d.hdr, date: today() } });
     return `${j.savedAt || ""} 저장한 입력 내용을 불러왔습니다.` + (same ? "" : " 점검일자는 오늘로, 점검결과는 기본값(양호·해당없음)으로, 조치사항은 비웠습니다.");
   };
-  const reset = () => {
-    if (!window.confirm("입력한 내용을 모두 지울까요?")) return;
-    setSt(emptyMu());
-    setMsg("");
-  };
 
   return (
     <div className="ir mu">
@@ -382,9 +377,6 @@ export default function MuInspection() {
             </button>
             <button type="button" className="w-reset" onClick={print}>
               인쇄
-            </button>
-            <button type="button" className="w-reset" onClick={reset}>
-              초기화
             </button>
           </div>
           <div className="w-hint">입력 내용은 이 기기에만 저장 · 출력 후 서명(날인), 1년간 보관</div>

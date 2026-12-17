@@ -124,22 +124,6 @@ export default function LawHistTab() {
       setRes(await api({ fam: "tech", kind: "law", date }));
     });
   };
-  // 초기화: 고른 법령·종류·기준일과 조회 결과를 처음 상태로
-  const reset = () => {
-    setMode("");
-    setStd("");
-    setTy("");
-    setHint(null);
-    setFam("");
-    setKind("");
-    setDate("");
-    setRes(null);
-    setView(null);
-    setVers(null);
-    setQ("");
-    setErr("");
-  };
-  const dirty = !!mode || !!fam || !!kind || !!std || !!date || !!res || !!vers || !!q || !!err;
   const copy = async (key, text) => {
     if (await copyText(text)) {
       setCopied(key);
@@ -221,9 +205,6 @@ export default function LawHistTab() {
         </button>
         </>
         )}
-        <button type="button" className="btn" disabled={!!busy || !dirty} onClick={reset} title="법령·화재안전기준·기준일과 조회 결과를 처음 상태로">
-          초기화
-        </button>
       </div>
       {!mode && (
         <div className="dcx-wait" role="status">

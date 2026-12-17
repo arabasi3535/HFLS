@@ -70,3 +70,22 @@ test("보조 계산기에 입력 → 다른 탭에 다녀와도 그대로, 이�
   expect(pane().querySelector("input").value).toBe("123");
   act(() => root.unmount());
 });
+
+// (v2.38.26) 맨 위 탭 줄은 머리글 밖 고정 줄(.tabs-wrap), 「초기화」는 그 줄에만
+test("맨 위 탭 줄은 고정 줄로 분리되고, 화면 안에는 「초기화」 단추가 없음", async () => {
+  localStorage.setItem("hfls_new_v3", JSON.stringify({ name: "가나빌딩" }));
+  const { div, root } = await mount();
+  const wrap = div.querySelector(".tabs-wrap");
+  expect(wrap).not.toBeNull();
+  expect(wrap.querySelector("nav.tabs")).not.toBeNull();
+  expect(div.querySelector("header .tabs")).toBeNull();
+  expect(document.documentElement.style.getPropertyValue("--nav-h")).toMatch(/px$/);
+  const inner = (sel) => [...div.querySelectorAll(`${sel} button`)].filter((b) => /초기화/.test(b.textContent));
+  expect(inner(".main")).toEqual([]);
+  for (const name of ["기존 건축물", "건축물대장", "보조 계산기", "기타 자료"]) {
+    await click(cell(div, name).firstChild);
+    expect(inner(".main")).toEqual([]);
+  }
+  expect(wrap.querySelectorAll(".tab-rst").length).toBe(1);
+  act(() => root.unmount());
+});

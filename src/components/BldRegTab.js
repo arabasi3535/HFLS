@@ -106,26 +106,6 @@ export default function BldRegTab({ hasExisting, onApply }) {
     if (!r.list.length) setErr("검색 결과가 없습니다. 도로명(예: ○○로 12) 또는 지번(예: ○○동 123-4)으로 입력하십시오.");
   };
 
-  /** 초기화 — 검색어·결과·고른 동 모두 지움(기존 건축물 입력값은 그대로) */
-  const reset = () => {
-    setQ("");
-    setList(null);
-    setPick(null);
-    setData(null);
-    setPk("");
-    setErr("");
-    setPmsAll(false);
-    setBasis(null);
-    setHpDate("");
-    setBiz({});
-    setBizErr({});
-    try {
-      localStorage.removeItem(KEY);
-    } catch (e) {
-      /* 저장 불가 환경 */
-    }
-  };
-
   const choose = async (a) => {
     setPick(a);
     setData(null);
@@ -226,9 +206,6 @@ export default function BldRegTab({ hasExisting, onApply }) {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="도로명 또는 지번 주소 (예: 안동시 강남로 3 / 옥동 123-4)" maxLength={60} />
         <button type="submit" disabled={busy === "addr"}>
           {busy === "addr" ? "찾는 중…" : "주소 검색"}
-        </button>
-        <button type="button" className="br-reset" onClick={reset} disabled={!q && !list && !data}>
-          초기화
         </button>
       </form>
       {err && <div className="br-err">{err}</div>}

@@ -284,11 +284,6 @@ export default function InspectionReport({ variant = "owner", seed, onGoExisting
     window.print();
     setTimeout(done, 1500);
   };
-  const reset = () => {
-    if (!window.confirm("입력한 내용을 모두 지우고 새로 작성할까요?")) return;
-    setRep(emptyReport(vr.id));
-    setMsg("");
-  };
 
   return (
     <div className="ir">
@@ -769,9 +764,6 @@ export default function InspectionReport({ variant = "owner", seed, onGoExisting
             </button>
             <button type="button" className="w-reset" disabled={missing.length > 0} onClick={print}>
               인쇄
-            </button>
-            <button type="button" className="w-reset" onClick={reset}>
-              초기화
             </button>
           </div>
           {pro && (

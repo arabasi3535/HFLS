@@ -343,14 +343,17 @@ test("공휴일 10년치 — 2028년 이후는 예정일 안내, 바닥글에 �
   act(() => root.unmount());
 });
 
-test("초기화 — 분야·업무·날짜·이행일을 처음으로(기준일 비움)", () => {
-  const { div, root } = mountCalc();
+test("초기화 단추는 화면 안에 없음 — 맨 위 「보조 계산기」 탭 줄에서 지우면 다시 그려 처음 상태(기준일 비움)", () => {
+  let { div, root } = mountCalc();
   pick(step(div, "분야"), "자체점검");
   pick(step(div, "업무"), "점검 결과 보고");
   setVal(baseInput(div), "2027-01-15");
   setVal(div.querySelector('.dcx-pen input[type="date"]'), "2027-02-20");
   expect(div.querySelector(".dcx-kpi.amt")).not.toBeNull();
-  click(div.querySelector(".dcx-reset"));
+  expect(div.querySelector(".dcx-reset")).toBeNull();
+  expect([...div.querySelectorAll("button")].some((x) => /초기화/.test(x.textContent))).toBe(false);
+  act(() => root.unmount());
+  ({ div, root } = mount(<DateCalc />)); // 탭 초기화 = 화면을 새로 그림
   // (v2.86.1) 처음 열 때와 같은 빈 상태 — 분야만 보이고 아무것도 고르지 않음
   expect(sel(step(div, "분야")).value).toBe("");
   expect(step(div, "업무")).toBeUndefined();

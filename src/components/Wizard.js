@@ -121,7 +121,7 @@ const Num = ({ value, onChange, placeholder }) => (
   <input type="number" inputMode="decimal" value={value ?? ""} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
 );
 
-export default function Wizard({ mode, input, setInput, onReset, onTool, errors }) {
+export default function Wizard({ mode, input, setInput, onTool, errors }) {
   const set = (k, v) => setInput((p) => ({ ...p, [k]: v }));
   const setF = (k, v) => setInput((p) => ({ ...p, f: { ...p.f, [k]: v } }));
   const setLevels = (k, v) =>
@@ -639,9 +639,6 @@ export default function Wizard({ mode, input, setInput, onReset, onTool, errors 
 
           <div className="w-actions">
             <span className="w-live">입력하는 즉시 결과에 반영됩니다</span>
-            <button type="button" className="w-reset" onClick={onReset}>
-              초기화
-            </button>
           </div>
         </section>
       )}

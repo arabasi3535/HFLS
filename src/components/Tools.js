@@ -243,14 +243,6 @@ function Windowless({ st, setSt, onApply }) {
         <button type="button" className="w-reset" onClick={addFloor}>
           + 층 추가
         </button>
-        <button
-          type="button"
-          className="w-reset"
-          title="층·바닥면적까지 모든 입력을 지웁니다"
-          onClick={() => setSt(resetPart("windowless", st))}
-        >
-          초기화
-        </button>
       </div>
       {link && onApply && (
         <div className="tl-apply">
@@ -355,9 +347,6 @@ function Occupancy({ st, setSt, onToAcademy, onApply }) {
         </>
       )}
       <div className="tl-actions">
-        <button type="button" className="w-reset" title="산정 구분까지 모든 입력을 지웁니다" onClick={() => setSt(resetPart("occ", st))}>
-          초기화
-        </button>
         {st.link && onApply && r.ok && (
           <button type="button" className="w-run" onClick={() => onApply(st.link.mode, "occ", r.result)}>
             수용인원 {r.result.toLocaleString("ko-KR")}명을 {modeName(st.link.mode)}에 반영 →
@@ -386,16 +375,12 @@ function Occupancy({ st, setSt, onToAcademy, onApply }) {
 }
 
 function Pump() {
-  const [k, setK] = useState(0); // 초기화: 계산기를 새로 그려 모든 입력값을 처음 상태로
   return (
     <div className="tl-body tl-pump">
       <div className="tl-intro tl-intro-row">
         <span>스프링클러설비 펌프 양정(H = H₁ + H₂ + 10m)·토출량·전동기 출력·수원 용량 계산 — NFPC·NFTC 103 기준.</span>
-        <button type="button" className="w-reset" onClick={() => setK((x) => x + 1)}>
-          초기화
-        </button>
       </div>
-      <PumpCalc key={k} />
+      <PumpCalc />
     </div>
   );
 }

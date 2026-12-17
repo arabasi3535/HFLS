@@ -283,9 +283,6 @@ export default function HazmatCalc({ st, setSt }) {
         <button type="button" className="w-reset" onClick={() => setRows([...rows, newRow()])}>
           + 위험물 추가
         </button>
-        <button type="button" className="w-reset" onClick={() => setSt({ rows: [newRow()] })}>
-          초기화
-        </button>
       </div>
 
       <div className={`tl-result hz-total ${lc}`}>

@@ -300,11 +300,6 @@ export default function App() {
   // 날짜 형식 오류만 입력란에 표시(미입력은 결과 영역에서 안내)
   const dateErr = mode === "existing" && inputs.existing.date && missing.find((m) => m.startsWith("건축허가일("));
 
-  const reset = () => {
-    setInputs((p) => ({ ...p, [mode]: EMPTY }));
-    setSels((p) => ({ ...p, [mode]: {} }));
-  };
-
   // (v2.38.25) 탭별 초기화 — 그 탭 저장값을 지우고 화면을 새로 그림(다른 탭은 그대로)
   const tabDirty = (k) =>
     k === "new" || k === "existing" ? hasInput(inputs[k], EMPTY) || Object.values(sels[k] || {}).some((v) => v !== undefined && v !== null && v !== "" && v !== false) : !!dirty[k];
@@ -341,6 +336,22 @@ export default function App() {
     if (all) clearAll(safeStore("localStorage"), safeStore("sessionStorage"));
     window.location.href = window.location.pathname;
   };
+
+  // (v2.38.26) 고정한 탭 줄 높이 → CSS 변수 --nav-h(목차·미리보기 등 다른 고정 요소가 그 아래에 붙음)
+  const navRef = useRef(null);
+  useEffect(() => {
+    const el = navRef.current;
+    if (!el || typeof document === "undefined") return undefined;
+    const put = () => document.documentElement.style.setProperty("--nav-h", `${Math.round(el.getBoundingClientRect().height)}px`);
+    put();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", put);
+      return () => window.removeEventListener("resize", put);
+    }
+    const ro = new ResizeObserver(put);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [entered]);
 
   const tabRef = useRef(tab);
   tabRef.current = tab;
@@ -477,6 +488,9 @@ export default function App() {
             </button>
           </div>
         </div>
+      </header>
+      {/* (v2.38.26) 맨 위 탭 줄은 화면 위에 고정 — 내려도 탭·「초기화」가 보임(높이는 --nav-h로 다른 고정 요소에 알림) */}
+      <div className="tabs-wrap no-print" ref={navRef}>
         <nav className="tabs">
           {tabs.map(([k, l]) => (
             <span key={k} className="tab-cell">
@@ -494,7 +508,7 @@ export default function App() {
             </span>
           ))}
         </nav>
-      </header>
+      </div>
 
       <LawWatchBar />
       <UpdateNotice />
@@ -556,7 +570,7 @@ export default function App() {
                   }}
                 />
               </Suspense>
-              <Wizard key={mode} mode={mode} input={inputs[mode]} setInput={setInput} onReset={reset} onTool={openTool} errors={dateErr ? { date: dateErr.replace(/^건축허가일\(|\)$/g, "") } : {}} />
+              <Wizard key={mode} mode={mode} input={inputs[mode]} setInput={setInput} onTool={openTool} errors={dateErr ? { date: dateErr.replace(/^건축허가일\(|\)$/g, "") } : {}} />
             </aside>
             <section id="result-top" className="results">
               {rv && ovCount.all > 0 && (
