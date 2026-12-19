@@ -12,11 +12,14 @@
 //  · (v2.58.0) op=biz&rn=도로명&mn=본번&sn=부번&sgg=시군구[&grp=multi|use|haz] : 행정안전부 지방행정 인허가(apis.data.go.kr/1741000) —
 //      다중이용업 업종(BIZ) 영업 중인 업소를 도로명주소로 찾음. 업종마다 활용신청이 따로 필요(안 했으면 「미신청」으로 표시)
 //  · debug=1: 각 서비스 첫 항목의 필드 이름만(값 없음) — 필드 확인용
+//  · (v2.38.35) op=vw : 브이월드 배경지도 설정(키가 없으면 ready:false) · op=pnu&x=경도&y=위도 : 그 위치의 필지(연속지적도) → 법정동코드·지번
+//      — 키는 서버 환경변수 VWORLD_KEY(브이월드 인증키). 배경지도 그림은 브라우저가 브이월드에서 바로 받으므로 키가 화면에 전달됨(브이월드는 등록한 서비스 URL로 사용을 제한)
 //  · (v2.61.0) 공무원용만: k=확인값(api/_gov.js) 필요 · 결과는 저장소(Redis)에도 캐시 · 공공데이터·주소검색 실제 호출 수를 날짜별로 셈
 const crypto = require("crypto");
 const { configured, pipeline, clientIp, adminOk, todayKST } = require("./_redis");
 const { tokenOk } = require("./_gov");
 const kfi = require("./_kfi"); // (v2.67.0) 소방용품 승인번호 확인
+const vw = require("./_vworld"); // (v2.38.35) 브이월드 지도 검색
 
 const HUB = "https://apis.data.go.kr/1613000";
 const JUSO = "https://business.juso.go.kr/addrlink/addrLinkApi.do";
@@ -37,7 +40,7 @@ const jusoKey = () => (process.env.JUSO_KEY || "").trim();
 // (v2.61.0) 실제로 바깥 서버를 부른 횟수 — 요청이 끝날 때 저장소에 날짜별로 더함(관리자 「사용 신청」 화면에 표시)
 const calls = { data: 0, juso: 0 };
 async function getText(url, timeout = TIMEOUT) {
-  calls[url.startsWith(JUSO) ? "juso" : "data"] += 1;
+  if (!url.includes("vworld.kr")) calls[url.startsWith(JUSO) ? "juso" : "data"] += 1; // (v2.38.35) 브이월드 호출은 공공데이터 횟수에 넣지 않음
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), timeout);
   try {
@@ -640,11 +643,26 @@ module.exports = async (req, res) => {
     return res.status(code).send(JSON.stringify(out));
   };
   const op = s(qy.op);
-  if (op !== "addr" && op !== "bld" && op !== "biz" && op !== "kfi") return send(400, { ok: false, error: "op=addr(주소 검색) · op=bld(대장 조회) · op=biz(다중이용업 업소) · op=kfi(소방용품 승인번호)" });
+  if (!["addr", "bld", "biz", "kfi", "vw", "pnu"].includes(op)) return send(400, { ok: false, error: "op=addr(주소 검색) · op=bld(대장 조회) · op=biz(다중이용업 업소) · op=kfi(소방용품 승인번호) · op=vw(지도 설정) · op=pnu(지도 위치 → 지번)" });
   if (op === "addr" && !jusoKey()) return send(503, { ok: false, error: "서버에 주소검색 승인키(JUSO_KEY)가 설정되지 않았습니다." });
   if ((op === "bld" || op === "biz" || op === "kfi") && !bldKey()) return send(503, { ok: false, error: "서버에 공공데이터포털 인증키(BLD_KEY)가 설정되지 않았습니다." });
   // (v2.61.0) 공무원용만 — 확인값(k)이 없거나 비밀번호가 바뀌었으면 401
   if (!adminOk(req) && !(await tokenOk(s(qy.k)))) return send(401, { ok: false, gov: true, error: "공무원용 로그인이 필요합니다(비밀번호가 바뀌었으면 다시 로그인해 주십시오)." });
+  // (v2.38.35) 브이월드 지도 — 설정(배경지도 키)·지도에서 누른 위치의 필지(지번)
+  if (op === "vw") return send(200, vw.config());
+  if (op === "pnu") {
+    if (!vw.key()) return send(503, { ok: false, ready: false, error: "지도 검색은 준비 중입니다(브이월드 인증키 설정 전)." });
+    if (!(await rateOk(req))) return send(429, { ok: false, error: "요청이 너무 많습니다. 10분 뒤 다시 시도하십시오." });
+    try {
+      const r = await vw.pnuAt(getText, s(qy.x), s(qy.y), jusoKey() ? addr : null, s(qy.debug) === "1");
+      return send(r.ok ? 200 : r.code || 400, r);
+    } catch (e) {
+      const msg = e && e.name === "AbortError" ? "응답 시간 초과" : (e && e.message) || "오류";
+      return send(502, { ok: false, error: `지도(브이월드) 서버 응답을 받지 못했습니다(${msg}).` });
+    } finally {
+      await flushCalls();
+    }
+  }
   // (v2.67.0) 소방용품 승인번호 — 기술원 승인·취소 정보 색인(저장소 하루 보관)에서 찾음
   if (op === "kfi") {
     if (!(await rateOk(req))) return send(429, { ok: false, error: "요청이 너무 많습니다. 10분 뒤 다시 시도하십시오." });

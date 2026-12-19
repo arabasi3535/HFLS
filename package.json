@@ -1,6 +1,6 @@
 {
   "name": "hfls",
-  "version": "2.38.34",
+  "version": "2.38.35",
   "private": true,
   "description": "소방시설 적용·안전관리 검토 시스템 (건축허가등 신청일 기준 별표4 판정 + 부칙 소급 + 강화기준 특례 + 증축·용도변경 특례)",
   "dependencies": {
@@ -10,6 +10,7 @@
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "jsqr": "1.4.0",
+    "leaflet": "^1.9.4",
     "pdfjs-dist": "3.11.174",
     "qrcode-generator": "2.0.4",
     "react": "^18.2.0",

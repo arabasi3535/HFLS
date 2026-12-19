@@ -3,12 +3,18 @@
 //  · 건축주·소유자 정보는 다루지 않음, 대장 출력 기능 없음
 //  · (v2.58.0) 부속지번(이 대장에 묶인 필지·이 지번을 부속지번으로 둔 대장), 허가 당시 층별개요로 넣기,
 //    주택건설사업계획승인(주택인허가), 다중이용업 업종 업소(행정안전부 인허가 — 버튼을 눌러 조회)
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { EMPTY } from "./Wizard";
 import { toExisting, floorsOf, fromPermit, levelName, bizLevel } from "../law/bldreg";
 import { getUse, USE_SHORT } from "../law/uses";
 import { govToken, govLogout } from "../lib/gov";
 import { logDiag, setDiagCtx } from "../lib/diag";
+
+// (v2.38.35) 지도(브이월드·Leaflet)는 「지도에서 건물 찾기」를 누를 때만 받음
+//  · 지도 파일을 못 받으면(망 끊김 등) 앱이 멈추지 않게 안내만
+const BldMap = lazy(() =>
+  import("./BldMap").catch(() => ({ default: () => <div className="br-err">지도를 불러오지 못했습니다. 위 주소 검색을 이용하십시오.</div> }))
+);
 
 const KEY = "hfls_bld_v1";
 const load = () => {
@@ -72,6 +78,11 @@ export default function BldRegTab({ hasExisting, onApply }) {
   const [bizBusy, setBizBusy] = useState({});
   const [bizErr, setBizErr] = useState({});
   const [err, setErr] = useState("");
+  // (v2.38.35) 지도에서 건물 찾기 — 설정(배경지도 주소)·열림·안내(기기에 저장하지 않음)
+  const [mapCfg, setMapCfg] = useState(null);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [mapNote, setMapNote] = useState("");
+  const [mapBusy, setMapBusy] = useState(false);
 
   useEffect(() => {
     try {
@@ -131,6 +142,34 @@ export default function BldRegTab({ hasExisting, onApply }) {
     setData(r);
     const mains = r.titles.filter((t) => !/부속/.test(t.mainAtch));
     if ((mains.length || r.titles.length) === 1) setPk((mains[0] || r.titles[0]).pk || "0");
+  };
+
+  /** (v2.38.35) 「지도에서 건물 찾기」 — 서버에 브이월드 키가 있을 때만 지도를 엶 */
+  const openMap = async () => {
+    if (mapOpen) return setMapOpen(false);
+    setMapNote("");
+    let c = mapCfg;
+    if (!c || !c.ready) {
+      setMapBusy(true);
+      const r = await api({ op: "vw" });
+      setMapBusy(false);
+      if (!r.ok) return setMapNote(`지도 설정을 받지 못했습니다(${r.error || "오류"}). 위 주소 검색을 이용하십시오.`);
+      c = r;
+      setMapCfg(r);
+    }
+    if (!c.ready || !c.tile) return setMapNote("지도 검색은 준비 중입니다(지도 인증키 설정 전). 지금은 위 주소 검색으로 조회하십시오.");
+    setMapOpen(true);
+  };
+  /** 지도에서 누른 위치(경도·위도) → 필지(지번) → 기존 조회 그대로 */
+  const mapPick = async (x, y) => {
+    const r = await api({ op: "pnu", x: x.toFixed(7), y: y.toFixed(7) });
+    if (!r.ok) return { error: r.error || "누른 곳의 지번을 찾지 못했습니다." };
+    const a = r.pick;
+    setQ(a.road || a.jibun);
+    setList(null);
+    setMapOpen(false);
+    choose(a);
+    return { shape: r.shape };
   };
 
   const titles = data ? data.titles : [];
@@ -208,6 +247,18 @@ export default function BldRegTab({ hasExisting, onApply }) {
           {busy === "addr" ? "찾는 중…" : "주소 검색"}
         </button>
       </form>
+      <div className="br-maprow">
+        <button type="button" className="br-mapbtn" onClick={openMap} disabled={mapBusy}>
+          {mapBusy ? "지도 준비 중…" : mapOpen ? "지도 접기" : pick ? "🗺 지도에서 다시 찾기" : "🗺 지도에서 건물 찾기"}
+        </button>
+        {!mapOpen && <small>주소를 모를 때 — 내 위치 주변 지도에서 건물을 누르면 그 지번으로 건축물대장을 바로 조회합니다.</small>}
+      </div>
+      {mapNote && <div className="br-warn">{mapNote}</div>}
+      {mapOpen && mapCfg && (
+        <Suspense fallback={<div className="br-wait">지도를 불러오는 중…</div>}>
+          <BldMap tile={mapCfg.tile} onPick={mapPick} onClose={() => setMapOpen(false)} />
+        </Suspense>
+      )}
       {err && <div className="br-err">{err}</div>}
 
       {list && list.length > 0 && !pick && (
