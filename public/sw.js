@@ -16,7 +16,7 @@
  *    → 앱 화면인지(id="root"와 /static/js/main.*.js가 있는지)로 가리고, 새 버전인지는 화면 전체 글자가 아니라 main 파일 이름으로만 판단
  *  · 설치 때 받은 화면이 앱 화면이 아니면 설치를 그만두고 지금 쓰던 판을 그대로 씀
  */
-const VER = "hfls-v2.38.31";
+const VER = "hfls-v2.38.32";
 const PAGE = `${VER}-page`;
 const STATIC = "hfls-static";
 const FILES = "hfls-files"; // (v2.38.22) 이름이 고정된 파일(/icons·/kfi·/ocr) — 보관본을 쓰고 뒤에서 새로 받아 둠

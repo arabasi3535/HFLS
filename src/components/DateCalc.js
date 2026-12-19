@@ -15,7 +15,6 @@ import {
   METHODS,
   methodOf,
   plainText,
-  delayFines,
   taskList,
   findCase,
   spanText,
@@ -55,7 +54,6 @@ const WD = ["일", "월", "화", "수", "목", "금", "토"];
 const LIST = curatedItems(DATA.items);
 const TASKS = taskList(LIST);
 const SANCTION = Object.fromEntries(LIST.map((i) => [i.id, sanctionInfo(i, DATA.items, DATA.fines)]));
-const DELAYS = delayFines(LIST, DATA.fines);
 const FINES = new Map(DATA.fines.map((f) => [f.id, f]));
 const TOPIC_LIST = TOPICS.filter((t) => TASKS.some((x) => x.topic === t));
 
@@ -246,17 +244,15 @@ function planNote(dates) {
 // ------------------------------------------------------------
 // 선택(분야 → 업무 → 구분 → 기준일)
 // ------------------------------------------------------------
-/** (v2.86.0) 선택지 5개 이상 — 눌러서 펼친 목록에서 스크롤해 고름(휴대폰은 기본 선택 창), 4개 이하는 칩 */
+/** (v2.86.0) 선택지 5개 이상 — 눌러서 펼친 목록에서 스크롤해 고름(휴대폰은 기본 선택 창), 4개 이하는 칩
+ *  (v2.38.32) 「○○ 선택」 빈 항목은 늘 맨 위에 두고 고를 수 있게 — 다른 화면의 선택 칸과 같은 방식.
+ *  예전엔 고르기 전에만 있던 고를 수 없는(disabled) 빈 항목이 선택된 채 시작해, 휴대폰에서 처음 고른 것이 반영되지 않았음 */
 export const MANY = 5;
 function Choose({ label, value, onPick, items }) {
   if (items.length >= MANY)
     return (
-      <select className="w-big dcx-select" aria-label={label} value={value || ""} onChange={(e) => e.target.value && onPick(e.target.value)}>
-        {!value && (
-          <option value="" disabled>
-            {label} 선택
-          </option>
-        )}
+      <select className="w-big dcx-select" aria-label={label} value={value || ""} onChange={(e) => onPick(e.target.value)}>
+        <option value="">{label} 선택</option>
         {items.map((x) => (
           <option key={x.key} value={x.key}>
             {x.label}
@@ -303,13 +299,13 @@ function Waiting({ label, what, verb = "입력" }) {
   );
 }
 
-function DateStep({ k, label, value, set, clear, hint }) {
+/** (v2.38.32) 날짜 칸 하나 — 이름은 칸 위, 칸들은 옆으로 나란히(.dcx-dates) */
+function DateField({ label, value, set, clear, hint }) {
   return (
-    <div className="dcx-step">
-      <span className="dcx-step-k">{k}</span>
-      <label className="dcx-date">
-        <span>{label}</span>
-        <input type="date" aria-label={label} value={value} onChange={(e) => (e.target.value || clear) && set(e.target.value)} />
+    <div className="dcx-df">
+      <span className="dcx-df-k">{label}</span>
+      <input type="date" aria-label={label} value={value} onChange={(e) => (e.target.value || clear) && set(e.target.value)} />
+      <div className="dcx-df-b">
         <button type="button" className="dcx-today" onClick={() => set(todayKST())}>
           오늘
         </button>
@@ -318,7 +314,7 @@ function DateStep({ k, label, value, set, clear, hint }) {
             지우기
           </button>
         )}
-      </label>
+      </div>
       {hint && <div className="dcx-hint">{hint}</div>}
     </div>
   );
@@ -748,12 +744,15 @@ function DeadlineCalc({ task, st, set, wide, pick }) {
           </div>
         )}
         {!needGi && (
-          <>
-            <DateStep k="날짜" label="기준일" value={st.base} set={(b) => set({ base: b })} />
-            {stages.map((s, i) => (
-              <DateStep key={i} k="" label={s.act} value={acts[i] || ""} set={(v) => setAct(i, v)} clear hint={arrival(s) && acts[i] ? "우편은 접수기관 도달일 기준" : null} />
-            ))}
-          </>
+          <div className="dcx-step">
+            <span className="dcx-step-k">날짜</span>
+            <div className="dcx-dates">
+              <DateField label="기준일" value={st.base} set={(b) => set({ base: b })} />
+              {stages.map((s, i) => (
+                <DateField key={i} label={s.act} value={acts[i] || ""} set={(v) => setAct(i, v)} clear hint={arrival(s) && acts[i] ? "우편은 도달일 기준" : null} />
+              ))}
+            </div>
+          </div>
         )}
       </Picker>
       {has ? (
@@ -974,8 +973,8 @@ function CompareTool() {
   );
 }
 
-/** 과태료 지연기간 — 원칙 표(계산은 「기한 산정」에서 실제 날짜를 넣으면 바로) */
-function DelayRules({ open }) {
+/** 과태료 지연기간 — 원칙 표(계산은 「기한 산정」에서 실제 날짜를 넣으면 바로) · (v2.38.32) 유형 12개 바로가기는 뺌 */
+function DelayRules() {
   return (
     <section className="dcx-card">
       <div className="dcx-ct">과태료 지연기간</div>
@@ -997,15 +996,6 @@ function DelayRules({ open }) {
         </tbody>
       </table>
       <div className="dcx-warn sm">지연기간 산정 방법은 별표에 규정 없음(해석 기준) — 확인필요</div>
-      <div className="dcx-dh">유형 {DELAYS.length}개 — 누르면 그 업무의 「기한 산정」으로</div>
-      <div className="dcx-dlist">
-        {DELAYS.map((d) => (
-          <button key={d.fine.id} type="button" className="dcx-dbtn" onClick={() => open(d.items[0].id)}>
-            {d.name}
-            {d.fine.status === "확인필요" && <span className="dcx-b need">확인필요</span>}
-          </button>
-        ))}
-      </div>
     </section>
   );
 }
@@ -1016,7 +1006,7 @@ function Principles({ open }) {
     <div className="dcx-rules-tab">
       <MethodTable open={open} />
       <CompareTool />
-      <DelayRules open={open} />
+      <DelayRules />
       {ints.length > 0 && (
         <section className="dcx-card">
           <Interps ints={ints} />

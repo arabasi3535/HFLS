@@ -507,11 +507,11 @@ export const TASKS = [
   {
     key: "wh-mgr",
     topic: "위험물 안전관리",
-    name: "위험물안전관리자 재선임·선임신고",
+    name: "안전관리자 선임·선임신고",
     groups: [
       {
         chain: [
-          { name: "재선임", ids: ["WH-36"], act: "선임일", tag: "선임" },
+          { name: "선임", ids: ["WH-36"], act: "선임일", tag: "선임" },
           { name: "선임신고", ids: ["WH-37"], act: "신고일", tag: "신고" },
         ],
       },
@@ -520,7 +520,7 @@ export const TASKS = [
   {
     key: "wh-site",
     topic: "위험물 안전관리",
-    name: "제조소등",
+    name: "정기점검·지위승계·용도폐지",
     groups: [
       { label: "정기점검 결과 제출", ids: ["WH-49"], act: "제출일", tag: "제출" },
       { label: "지위승계 신고", ids: ["WH-25"], act: "신고일", tag: "신고" },

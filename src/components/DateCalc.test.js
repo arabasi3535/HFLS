@@ -174,7 +174,7 @@ test("선임 → 선임신고 한 화면 — 선임일을 넣으면 신고 만�
   expect(judges(div)[1].querySelector(".dcx-kpi.amt b").textContent).toBe("100만원");
   expect(judges(div)[1].querySelector(".dcx-tier tr.on").textContent).toContain("1개월 이상 3개월 미만");
   expect(div.querySelectorAll(".dcx-cell.over").length).toBeGreaterThan(0);
-  expect(div.querySelector(".dcx-pickers").textContent).toContain("우편은 접수기관 도달일 기준");
+  expect(div.querySelector(".dcx-pickers").textContent).toContain("우편은 도달일 기준");
   // 선임도 넘기면 — 벌금, 신고 만료일은 실제 선임일부터
   setVal(dateIn(div, "선임일"), "2027-01-05");
   expect(verdictText(div, 0)).toContain("기한 경과 5일");
@@ -184,7 +184,7 @@ test("선임 → 선임신고 한 화면 — 선임일을 넣으면 신고 만�
   expect(judges(div)[0].textContent).toContain("자료에 제재 조항 없음"); // 유예 후 사용개시 등 3건
   expect(resDateK(div, 1)).toBe("2027. 1. 19.(화)");
   // 선임일을 지우면 신고 단계는 사라짐 — 기준일만이면 만료일만
-  click(btn(step(div, ""), "지우기"));
+  click(btn(dateIn(div, "선임일").closest(".dcx-df"), "지우기"));
   expect(res(div).length).toBe(1);
   expect(judges(div).length).toBe(0);
   act(() => root.unmount());
@@ -319,11 +319,14 @@ test("계산 원칙 — 비교표·비교 도구·지연기간 원칙, 유형을
   const head = [...div.querySelectorAll(".dcx-mtable thead th")].map((x) => x.textContent);
   expect(head.slice(1).map((x) => x.split(/대부분|자체|권익|행정/)[0])).toEqual(["민법 방식", "근무일 계산", "초일 산입", "민원 처리기간"]);
   expect([...div.querySelectorAll(".dcx-cmp tr")].length).toBe(3);
-  expect(div.querySelectorAll(".dcx-dbtn").length).toBe(12);
-  click(btn(div.querySelector(".dcx-dlist"), "위험물안전관리자 선임신고 지연"));
-  expect(tabs()).toEqual(["기한 산정*", "계산 원칙"]);
-  expect(chosen(step(div, "분야"))).toBe("위험물 안전관리");
-  expect(chosen(step(div, "업무"))).toBe("위험물안전관리자 재선임·선임신고");
+  // (v2.38.32) 과태료 지연기간 유형 12개 바로가기는 뺌 — 원칙 표만
+  expect(div.querySelectorAll(".dcx-dbtn").length).toBe(0);
+  expect(div.querySelector(".dcx-dlist")).toBeNull();
+  expect(div.querySelector(".dcx-rtable")).not.toBeNull();
+  click(btn(div.querySelector(".dc-tabs"), "기한 산정"));
+  pick(step(div, "분야"), "위험물 안전관리");
+  pick(step(div, "업무"), "안전관리자 선임·선임신고");
+  expect(choices(step(div, "업무"))).toEqual(["안전관리자 선임·선임신고", "정기점검·지위승계·용도폐지"]);
   expect([...div.querySelectorAll(".dcx-pickers input[type=date]")].map((x) => x.getAttribute("aria-label"))).toEqual(["기준일", "선임일", "신고일"]);
   setVal(baseInput(div), "2026-12-01");
   setVal(dateIn(div, "선임일"), "2026-12-25");
@@ -436,4 +439,31 @@ test("verdict — 만료일 당일은 적합, 다음 날부터 1일 경과, 벌�
   expect(verdict({ base: "2027-01-01", deadline: "2027-01-31", actual: "2027-01-31", s }).state).toBe("ok");
   expect(verdict({ base: "2027-01-01", deadline: "2027-01-31", actual: "2027-02-01", s })).toMatchObject({ state: "late", days: 1, kind: "벌금", headline: "300만원 이하 벌금" });
   expect(verdict({ base: "2027-01-01", deadline: "2027-01-31", actual: "2027-02-01", s: { kind: null } })).toMatchObject({ state: "late", kind: null });
+});
+
+test("(v2.38.32) 분야 목록 — 「분야 선택」 빈 항목이 늘 맨 위(고를 수 있음), 처음 고른 것이 바로 반영", () => {
+  const { div, root } = mount(<DateCalc />);
+  const f = () => sel(step(div, "분야"));
+  expect(f().options[0].value).toBe("");
+  expect(f().options[0].disabled).toBe(false);
+  expect(f().options[0].textContent).toBe("분야 선택");
+  choose(step(div, "분야"), "자체점검"); // 처음 고르기
+  expect(f().value).toBe("자체점검");
+  expect(step(div, "업무")).not.toBeUndefined();
+  expect(f().options[0].value).toBe(""); // 고른 뒤에도 빈 항목은 그대로(목록 모양이 바뀌지 않음)
+  expect(f().options.length).toBe(7);
+  // 빈 항목을 고르면 처음 상태로
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(f(), "");
+  act(() => f().dispatchEvent(new Event("change", { bubbles: true })));
+  expect(step(div, "업무")).toBeUndefined();
+  expect(div.querySelector(".dcx-wait").textContent).toBe("분야 선택 시 다음 단계 표시");
+  act(() => root.unmount());
+});
+
+test("(v2.38.32) 날짜 칸은 옆으로 나란히 — 한 줄(그리드) 안에 기준일·선임일·신고일", () => {
+  const { div, root } = mountCalc();
+  const grid = step(div, "날짜").querySelector(".dcx-dates");
+  expect([...grid.querySelectorAll(".dcx-df .dcx-df-k")].map((x) => x.textContent)).toEqual(["기준일", "선임일", "신고일"]);
+  expect(div.querySelectorAll(".dcx-pickers .dcx-dates").length).toBe(1);
+  act(() => root.unmount());
 });
