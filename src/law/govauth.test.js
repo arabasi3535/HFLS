@@ -12,6 +12,8 @@ describe("api/auth — 공무원용", () => {
       if (c === "LPUSH") return { result: (store[k] = [a[0], ...(store[k] || [])]).length };
       if (c === "LRANGE") return { result: store[k] || [] };
       if (c === "LREM") { store[k] = (store[k] || []).filter((x) => x !== a[1]); return { result: 1 }; }
+      if (c === "HSET") { store[k] = { ...(store[k] || {}), [a[0]]: a[1] }; return { result: 1 }; }
+      if (c === "HDEL") { if (store[k]) delete store[k][a[0]]; return { result: 1 }; }
       if (c === "HGETALL") return { result: store[k] ? Object.entries(store[k]).flat() : [] };
       return { result: null };
     });
@@ -65,6 +67,40 @@ describe("api/auth — 공무원용", () => {
     const d = await call("DELETE", undefined, { id: l.j.items[0].id }, { "x-admin-pw": "admin!" });
     expect(d.j.ok).toBe(true);
     expect((await call("GET", undefined, { op: "gov" }, { "x-admin-pw": "admin!" })).j.items).toEqual([]);
+  });
+  test("(v2.38.29) 비밀번호 문자 보냄 기록 — 관리자만, 보냄 취소, 삭제하면 기록도 지움, 예전 신청은 track 없음", async () => {
+    const A = { "x-admin-pw": "admin!" };
+    // 예전(v2.38.28까지) 신청 — track 없음
+    store["hfls:gov:req"] = [JSON.stringify({ id: "old1", at: "2026-12-01 09:00", name: "예전 신청", phone: "010-9999-8888", msg: "" })];
+    await call("POST", { apply: { name: "새 신청", phone: "010-1234-5678", agree: true } });
+    let l = (await call("GET", undefined, { op: "gov" }, A)).j.items;
+    const nu = l.find((x) => x.name === "새 신청");
+    const old = l.find((x) => x.name === "예전 신청");
+    expect(nu).toMatchObject({ track: 1, sentAt: "" });
+    expect(old.track).toBeUndefined();
+    expect(old.sentAt).toBe("");
+    expect(l.map((x) => x.name)).toEqual(["새 신청", "예전 신청"]); // 순서 그대로
+    expect((await call("POST", { sent: nu.id, on: true })).code).toBe(401);
+    expect((await call("POST", { sent: "없는id", on: true }, {}, A)).code).toBe(404);
+    const s = await call("POST", { sent: nu.id, on: true }, {}, A);
+    expect(s.j.ok).toBe(true);
+    expect(s.j.sentAt).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+    l = (await call("GET", undefined, { op: "gov" }, A)).j.items;
+    expect(l.find((x) => x.id === nu.id).sentAt).toBe(s.j.sentAt);
+    expect(l.find((x) => x.id === "old1").sentAt).toBe(""); // 다른 신청에 붙지 않음
+    // 순서가 바뀌어도(새 신청이 앞에 들어와도) 보낸 기록은 그 신청에 그대로
+    await call("POST", { apply: { name: "또 새 신청", phone: "010-2222-3333", agree: true } });
+    l = (await call("GET", undefined, { op: "gov" }, A)).j.items;
+    expect(l.find((x) => x.id === nu.id).sentAt).toBe(s.j.sentAt);
+    expect(l.find((x) => x.name === "또 새 신청").sentAt).toBe("");
+    // 보냄 취소
+    expect((await call("POST", { sent: nu.id, on: false }, {}, A)).j).toEqual({ ok: true, sentAt: "" });
+    expect((await call("GET", undefined, { op: "gov" }, A)).j.items.find((x) => x.id === nu.id).sentAt).toBe("");
+    // 다시 보내고 삭제하면 보낸 기록도 지움
+    await call("POST", { sent: nu.id, on: true }, {}, A);
+    expect(store["hfls:gov:sent"][nu.id]).toBeTruthy();
+    expect((await call("DELETE", undefined, { id: nu.id }, A)).j.ok).toBe(true);
+    expect(store["hfls:gov:sent"][nu.id]).toBeUndefined();
   });
   test("공무원용 비밀번호 무작위 대입 — 1시간 10회 실패면 차단", async () => {
     for (let i = 0; i < 10; i += 1) await call("POST", { gov: `x${i}` });

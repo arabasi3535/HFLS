@@ -111,6 +111,15 @@ const adm = async (adminPw, init, q = "") => {
 };
 export const govAdminLoad = (adminPw) => adm(adminPw, { method: "GET" }, "?op=gov");
 export const govAdminSetPw = (adminPw, pw) => adm(adminPw, { method: "POST", body: JSON.stringify({ setGov: pw }) });
+// (v2.38.29) 비밀번호 문자 보냄 기록(on=false면 보냄 취소) — 문자 창이 열리며 화면을 떠나도 요청이 끝나게 keepalive
+export const govAdminSent = (adminPw, id, on = true) => adm(adminPw, { method: "POST", keepalive: true, body: JSON.stringify({ sent: id, on }) });
+/** 화면에 「삭제(회신 완료)」를 보일지 — 보낸 기록이 있거나, 기록을 쓰기 전(v2.38.28까지) 들어온 예전 신청 */
+export const canDelete = (it) => !!(it && (it.sentAt || !it.track));
+/** "2026-12-19 13:05" → "12월 19일 13:05" */
+export const sentLabel = (at) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})/.exec(String(at || ""));
+  return m ? `${Number(m[2])}월 ${Number(m[3])}일 ${m[4]}` : String(at || "");
+};
 export const govAdminDelete = (adminPw, id) => adm(adminPw, { method: "DELETE" }, `?id=${encodeURIComponent(id)}`);
 
 // (v2.38.28) 텔레그램 알림 설정 확인(관리자) — test=true면 시험 알림

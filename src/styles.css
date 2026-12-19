@@ -1699,6 +1699,9 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .ga-row input { flex: 1; max-width: 260px; font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
 .ga-new { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--brand); color: var(--brand-ink); font-size: 12px; font-weight: 600; vertical-align: middle; }
 .ga-new.sm { margin: 0 6px 0 0; padding: 0 6px; font-size: 11px; }
+.ga-sent { display: flex; align-items: center; gap: 10px; margin-top: 2px; font-size: 13px; }
+.ga-sent-on { color: var(--chk); font-weight: 600; }
+.ga-sent-off { color: var(--muted); font-weight: 600; }
 .ga-tg { display: grid; gap: 6px; margin-top: 6px; font-size: 14px; }
 .ga-tb { border-collapse: collapse; font-size: 13px; }
 .ga-tb th, .ga-tb td { border: 1px solid var(--line); padding: 4px 12px; text-align: right; }

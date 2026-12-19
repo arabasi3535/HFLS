@@ -7,6 +7,9 @@
 //  · GET  ?op=gov              (관리자) 현재 비밀번호·사용 신청 목록·최근 공공데이터 호출 수
 //  · POST {setGov}             (관리자) 공무원용 비밀번호 변경 — 바꾸면 기존 로그인은 모두 다시 입력
 //  · DELETE ?id=               (관리자) 사용 신청 삭제(회신 후)
+//  · POST {sent:id, on}         (v2.38.29 관리자) 「비밀번호 문자」를 누른 신청에 보낸 시각 기록(on=false면 보냄 취소)
+//      보낸 시각은 따로 hfls:gov:sent(신청 id → 시각)에 둠 — 목록 순서가 바뀌어도 다른 신청에 잘못 붙지 않게
+//      v2.38.29부터 들어온 신청은 track:1 — 보낸 기록이 있어야 화면에 「삭제(회신 완료)」가 나옴(예전 신청은 그대로 삭제 가능)
 //  · GET  ?op=tg[&test=1]      (v2.38.28 관리자) 텔레그램 알림 설정 확인 — 토큰·받는 사람 유무, 봇에게 말을 건 사람 번호, test=1이면 시험 알림
 //  사용 신청이 저장되면 텔레그램으로 이름만 알림(_telegram.js, 환경변수 없으면 안 보냄, 실패해도 신청은 성공)
 const { configured, pipeline, clientIp, adminSet, adminOk, adminToken, adminTokenOk, todayKST, sameText, bodyOf } = require("./_redis");
@@ -14,6 +17,7 @@ const { tokenOf, currentPw, setPw, pwOk } = require("./_gov");
 const { tgState, tgSend, tgRecentChats, applyText } = require("./_telegram");
 
 const REQ = "hfls:gov:req";
+const SENT = "hfls:gov:sent"; // (v2.38.29) 신청 id → 비밀번호 문자 보낸 시각(KST)
 const KEEP_DAYS = 180; // 사용 신청 보관 최대 기간(회신 후 삭제가 원칙)
 const clip = (v, n) => String(v == null ? "" : v).slice(0, n).trim();
 
@@ -87,6 +91,7 @@ module.exports = async (req, res) => {
       name,
       phone,
       msg,
+      track: 1, // (v2.38.29) 비밀번호 문자 보냄 기록을 쓰는 신청
     };
     try {
       await pipeline([["LPUSH", REQ, JSON.stringify(item)], ["LTRIM", REQ, 0, 499], ["EXPIRE", REQ, KEEP_DAYS * 86400]]);
@@ -121,12 +126,25 @@ module.exports = async (req, res) => {
   }
 
   // ---- 관리자: 공무원용 관리 ----
-  const govAdmin = (req.method === "GET" && (req.query || {}).op === "gov") || req.method === "DELETE" || (req.method === "POST" && b.setGov !== undefined);
+  const govAdmin = (req.method === "GET" && (req.query || {}).op === "gov") || req.method === "DELETE" || (req.method === "POST" && (b.setGov !== undefined || b.sent !== undefined));
   if (govAdmin) {
     if (!adminSet()) return res.status(403).json({ error: "Vercel 환경변수 ADMIN_PW가 설정되지 않았습니다." });
     if (!adminOk(req)) return res.status(401).json({ error: "관리자 비밀번호가 올바르지 않습니다." });
     if (!configured()) return res.status(503).json({ error: "저장소(Upstash Redis)가 연결되지 않아 비밀번호 변경·신청 목록을 쓸 수 없습니다." });
     try {
+      if (req.method === "POST" && b.sent !== undefined) {
+        // (v2.38.29) 비밀번호 문자 보냄 기록 / 보냄 취소
+        const id = clip(b.sent, 40);
+        const [list] = await pipeline([["LRANGE", REQ, 0, 499]]);
+        if (!id || !(list || []).some((x) => JSON.parse(x).id === id)) return res.status(404).json({ error: "없음" });
+        if (b.on === false) {
+          await pipeline([["HDEL", SENT, id]]);
+          return res.status(200).json({ ok: true, sentAt: "" });
+        }
+        const at = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " ");
+        await pipeline([["HSET", SENT, id, at], ["EXPIRE", SENT, KEEP_DAYS * 86400]]);
+        return res.status(200).json({ ok: true, sentAt: at });
+      }
       if (req.method === "POST") {
         const pw = clip(b.setGov, 40);
         if (pw.length < 4 || /\s/.test(pw)) return res.status(400).json({ error: "비밀번호는 공백 없이 4자 이상으로 정해 주십시오." });
@@ -138,21 +156,27 @@ module.exports = async (req, res) => {
         const [list] = await pipeline([["LRANGE", REQ, 0, 499]]);
         const raw = (list || []).find((x) => JSON.parse(x).id === id);
         if (!raw) return res.status(404).json({ error: "없음" });
-        await pipeline([["LREM", REQ, 1, raw]]);
+        await pipeline([["LREM", REQ, 1, raw], ["HDEL", SENT, id]]);
         return res.status(200).json({ ok: true });
       }
       // 최근 7일 공공데이터(data.go.kr)·주소검색 실제 호출 수
       const days = [];
       const base = new Date(`${todayKST()}T00:00:00Z`);
       for (let i = 0; i < 7; i += 1) days.push(new Date(base.getTime() - i * 86400000).toISOString().slice(0, 10));
-      const out = await pipeline([["LRANGE", REQ, 0, 499], ...days.map((d) => ["HGETALL", `hfls:api:${d}`])]);
+      const out = await pipeline([["LRANGE", REQ, 0, 499], ["HGETALL", SENT], ...days.map((d) => ["HGETALL", `hfls:api:${d}`])]);
+      const sentOf = {};
+      const sh = out[1] || [];
+      for (let j = 0; j + 1 < sh.length; j += 2) sentOf[sh[j]] = sh[j + 1];
       const usage = days.map((d, i) => {
-        const h = out[i + 1] || [];
+        const h = out[i + 2] || [];
         const o = {};
         for (let j = 0; j + 1 < h.length; j += 2) o[h[j]] = Number(h[j + 1]) || 0;
         return { day: d, data: o.data || 0, juso: o.juso || 0 };
       });
-      return res.status(200).json({ pw: await currentPw(), items: (out[0] || []).map((x) => JSON.parse(x)), usage });
+      return res.status(200).json({ pw: await currentPw(), items: (out[0] || []).map((x) => {
+          const it = JSON.parse(x);
+          return { ...it, sentAt: sentOf[it.id] || "" };
+        }), usage });
     } catch (e) {
       return res.status(500).json({ error: "저장소 오류" });
     }

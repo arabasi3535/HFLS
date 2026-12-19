@@ -1,6 +1,6 @@
 // (v2.61.0) 관리자 › 사용 신청 — 공무원용 비밀번호 변경·사용 신청 목록·공공데이터 호출 수
 import { useEffect, useState } from "react";
-import { govAdminLoad, govAdminSetPw, govAdminDelete, govSave, govAdminTg, seenLoad, seenSave, newIds } from "../lib/gov";
+import { govAdminLoad, govAdminSetPw, govAdminDelete, govSave, govAdminTg, govAdminSent, canDelete, sentLabel, seenLoad, seenSave, newIds } from "../lib/gov";
 import GovInvite from "./GovInvite"; // (v2.79.0) 초대 문자·QR
 
 const SITE = "https://hfls.vercel.app";
@@ -19,6 +19,7 @@ export default function GovAdminTab({ adminPw }) {
   const [fresh, setFresh] = useState([]); // (v2.38.28) 마지막으로 본 뒤 들어온 신청 id
   const [tg, setTg] = useState(null); // (v2.38.28) 텔레그램 알림 설정 확인 결과
   const [tgBusy, setTgBusy] = useState(false);
+  const [note2, setNote2] = useState(""); // (v2.38.29) 보냄 기록 저장 실패 안내
 
   const load = async () => {
     if (!adminPw) return setD({ loading: false, error: "서버 관리자 비밀번호(Vercel 환경변수 ADMIN_PW)로 로그인해야 볼 수 있습니다.", pw: "", items: [], usage: [] });
@@ -61,6 +62,25 @@ export default function GovAdminTab({ adminPw }) {
       setD((o) => ({ ...o, items: o.items.filter((x) => x.id !== id) }));
       setFresh((f) => f.filter((x) => x !== id));
     }
+  };
+  // (v2.38.29) 「비밀번호 문자」를 누른 순간 보냄으로 기록 — 실제로 문자를 보냈는지는 앱이 알 수 없음
+  const setSent = (id, sentAt) => setD((o) => ({ ...o, items: o.items.map((x) => (x.id === id ? { ...x, sentAt } : x)) }));
+  const markSent = async (it) => {
+    const before = it.sentAt || "";
+    const now = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " ");
+    setSent(it.id, before || now); // 화면에는 바로 표시
+    const r = await govAdminSent(adminPw, it.id, true);
+    if (r.ok && r.sentAt) setSent(it.id, r.sentAt);
+    else if (!r.ok) {
+      setSent(it.id, before);
+      setNote2(`보냄 기록을 저장하지 못했습니다: ${r.error}`);
+    }
+  };
+  const unSent = async (it) => {
+    if (!window.confirm(`「${it.name}」 신청의 보냄 기록을 지울까요?\n(잘못 눌러 문자를 보내지 않았을 때)`)) return;
+    const r = await govAdminSent(adminPw, it.id, false);
+    if (r.ok) setSent(it.id, "");
+    else setNote2(`보냄 취소를 저장하지 못했습니다: ${r.error}`);
   };
   const sms = (it) => `sms:${it.phone.replace(/-/g, "")}?body=${encodeURIComponent(`[소방시설 적용·안전관리 검토 시스템] 공무원용 비밀번호: ${d.pw}\n${SITE}`)}`;
 
@@ -115,19 +135,37 @@ export default function GovAdminTab({ adminPw }) {
                   {it.phone}
                 </a>
                 {d.pw && (
-                  <a className="w-link" href={sms(it)}>
+                  <a className="w-link" href={sms(it)} onClick={() => markSent(it)}>
                     비밀번호 문자
                   </a>
                 )}
-                <button type="button" className="w-link danger" onClick={() => del(it.id)}>
-                  삭제(회신 완료)
-                </button>
+                {canDelete(it) && (
+                  <button type="button" className="w-link danger" onClick={() => del(it.id)}>
+                    삭제(회신 완료)
+                  </button>
+                )}
               </span>
+            </div>
+            {/* (v2.38.29) 비밀번호 문자 보냄 표시 */}
+            <div className="ga-sent">
+              {it.sentAt ? (
+                <>
+                  <span className="ga-sent-on">보냄 {sentLabel(it.sentAt)}</span>
+                  <button type="button" className="w-link" onClick={() => unSent(it)}>
+                    보냄 취소
+                  </button>
+                </>
+              ) : it.track ? (
+                <span className="ga-sent-off">안 보냄</span>
+              ) : (
+                <span className="muted small">예전 신청(보냄 기록 없음)</span>
+              )}
             </div>
             {it.msg && <div className="rp-msg">{it.msg}</div>}
           </div>
         ))}
-        <div className="muted small">휴대폰에서 「비밀번호 문자」를 누르면 비밀번호와 주소가 담긴 문자 창이 열립니다. 회신 후에는 지워 주십시오(최대 6개월 보관). 「새 신청」은 이 기기에서 마지막으로 이 목록을 본 뒤 들어온 신청입니다.</div>
+        {note2 && <div className="w-err">{note2}</div>}
+        <div className="muted small">휴대폰에서 「비밀번호 문자」를 누르면 비밀번호와 주소가 담긴 문자 창이 열리고, 그 신청에 「보냄」과 시각이 기록되며 「삭제(회신 완료)」가 나타납니다. 문자 창에서 실제로 보냈는지는 앱이 알 수 없으니, 보내지 않았으면 「보냄 취소」를 누르십시오. 회신 후에는 지워 주십시오(최대 6개월 보관). 「새 신청」은 이 기기에서 마지막으로 이 목록을 본 뒤 들어온 신청입니다.</div>
       </div>
 
       {/* (v2.38.28) 텔레그램 알림 — 신청이 들어오면 이름만 알림 */}
