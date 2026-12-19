@@ -10,7 +10,7 @@
 //  (v2.75.1) 날짜·시간 / 장소 체크박스 따로 · 점검 정보 예시 글자 삭제(대상물명 「필수」) · 미리보기 → PDF 저장 → 공유하기(누르면 바로 공유창)
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { IS_PUBLIC } from "../lib/edition";
-import { tileCfg, findAt, findAddr } from "../lib/vwMap";
+import { tileCfg, findAt, findAddr, loadBld, nameOf } from "../lib/vwMap";
 import { KINDS, kindOf, splitLoc, fileName, backupName, fmtWhen } from "../lib/fieldText";
 import { listInsp, getInsp, saveInsp, deleteInsp, putPhoto, delPhotos, getPhoto, getPhotoRec, shrink, newId, exportAll, importAll } from "../lib/fieldStore";
 import PhotoMark from "./PhotoMark";
@@ -118,9 +118,12 @@ export default function FieldTab() {
   const [fmap, setFmap] = useState(null);
   const [fmapCfg, setFmapCfg] = useState(null);
   const [fmapBusy, setFmapBusy] = useState("");
+  const [nameSug, setNameSug] = useState(""); // (v2.38.38) 지도에서 고른 건물명 제안
   const [list, setList] = useState([]);
   const [cur, setCur] = useState(null);
   const [form, setForm] = useState(null);
+  const formRef = useRef(null);
+  formRef.current = form;
   const [draft, setDraft] = useState({ id: "", photos: [], loc: "", text: "" });
   const [listen, setListen] = useState(false);
   const [busy, setBusy] = useState("");
@@ -208,10 +211,21 @@ export default function FieldTab() {
     setFmapBusy("");
     if (c) setFmap("pick");
   };
-  const pickAddr = (a, at) => {
+  // (v2.38.38) 대상물명 — 비어 있으면 건물명을 넣고, 이미 적혀 있으면 「바꾸기」로 제안만
+  const pickAddr = async (a, at) => {
     const ad = a.road || a.jibun;
     setForm((f) => ({ ...f, addr: ad, pos: at || null, posAddr: ad }));
     setFmap(null);
+    setNameSug("");
+    let nm = nameOf(a, null);
+    if (!nm) {
+      const r = await loadBld(a);
+      if (r.ok) nm = nameOf(a, r);
+    }
+    const f = formRef.current;
+    if (!nm || !f) return;
+    if (!f.name.trim()) setForm((x) => (x && !x.name.trim() ? { ...x, name: nm } : x));
+    else if (f.name.trim() !== nm) setNameSug(nm);
   };
   /** 저장된 검사 — 소재지 부근 지도(지도에서 넣은 위치, 없으면 주소로 찾아 이 휴대폰에 저장) */
   const showMap = async (i) => {
@@ -246,10 +260,12 @@ export default function FieldTab() {
 
   // ---------- 점검 정보 ----------
   const startNew = () => {
+    setNameSug("");
     setForm({ id: "", kind: "comp", name: "", addr: "", party: "", inspector: lsGet(INSPECTOR_KEY), at: toLocalInput(Date.now()), stampItems: loadDefault(lsGet) });
     setView("setup");
   };
   const editInfo = () => {
+    setNameSug("");
     setForm({ ...cur, at: toLocalInput(cur.at), stampItems: itemsOf(cur) });
     setView("setup");
   };
@@ -668,6 +684,14 @@ export default function FieldTab() {
             </span>
             <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-required="true" autoFocus />
           </label>
+          {nameSug && nameSug !== form.name.trim() && (
+            <div className="fd-name-sug">
+              지도에서 고른 건물: <b>{nameSug}</b>
+              <button type="button" className="linklike small" data-edit onClick={() => { setForm({ ...form, name: nameSug }); setNameSug(""); }}>
+                대상물명으로 바꾸기
+              </button>
+            </div>
+          )}
           <div className="fd-addr">
             <label>
               소재지
@@ -681,7 +705,7 @@ export default function FieldTab() {
           </div>
           {fmap === "pick" && fmapCfg && (
             <Suspense fallback={<div className="br-wait">지도를 불러오는 중…</div>}>
-              <BldMap tile={fmapCfg.tile} onFind={findAt} askQ="이 주소를 소재지로 넣을까요?" goLabel="넣기" onChoose={pickAddr} onClose={() => setFmap(null)} />
+              <BldMap tile={fmapCfg.tile} onFind={findAt} askQ="이 주소를 소재지로 넣을까요?" goLabel="넣기" goWhat="그 주소를 소재지에 넣습니다" onChoose={pickAddr} onClose={() => setFmap(null)} />
             </Suspense>
           )}
           <label>

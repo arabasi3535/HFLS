@@ -40,3 +40,25 @@ export async function findAddr(q) {
   const r = await vwApi({ op: "geo", q });
   return r.ok ? { at: r.at, shape: r.shape } : { error: r.error || "이 주소의 위치를 찾지 못했습니다." };
 }
+
+/** (v2.38.38) 지도에서 고른 주소 → 건축물대장(표제부 등) — 건축물대장 탭과 같은 서버 조회 */
+export async function loadBld(a) {
+  return vwApi({ op: "bld", sigunguCd: a.sigunguCd, bjdongCd: a.bjdongCd, platGbCd: a.platGbCd, bun: a.bun, ji: a.ji });
+}
+
+/** 주건축물(부속 제외) 표제부 — 없으면 전체 */
+export const mainTitles = (data) => {
+  const t = (data && data.titles) || [];
+  const m = t.filter((x) => !/부속/.test(x.mainAtch || ""));
+  return m.length ? m : t;
+};
+
+/** (v2.38.38) 대상물명 제안 — 도로명주소의 건물명, 없으면 대장 건물명(주건축물 건물명이 하나일 때) */
+export function nameOf(pick, data) {
+  const bd = String((pick && pick.bdNm) || "").trim();
+  if (bd) return bd;
+  const names = [...new Set(mainTitles(data).map((x) => String(x.bldNm || "").trim()).filter(Boolean))];
+  if (names.length === 1) return names[0];
+  const rc = data && data.recap && String(data.recap.bldNm || "").trim();
+  return rc || "";
+}

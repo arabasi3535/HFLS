@@ -51,7 +51,11 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 window.scrollTo = () => {};
 Element.prototype.scrollIntoView = () => {};
 let calls = [];
+let pickBd = "";
+let bldRes = {};
 beforeEach(() => {
+  pickBd = "";
+  bldRes = {};
   mockDb.clear();
   mockShown.length = 0;
   calls = [];
@@ -64,7 +68,9 @@ beforeEach(() => {
       op === "vw"
         ? { ok: true, ready: true, tile: "https://api.vworld.kr/req/wmts/1.0.0/K/{layer}/{z}/{y}/{x}.{ext}" }
         : op === "pnu"
-        ? { ok: true, pick: { road: "경상북도 안동시 옥동로 1", jibun: "경상북도 안동시 옥동 123-4", sigunguCd: "47170", bjdongCd: "10600", platGbCd: "0", bun: "0123", ji: "0004" } }
+        ? { ok: true, pick: { road: "경상북도 안동시 옥동로 1", jibun: "경상북도 안동시 옥동 123-4", bdNm: pickBd, sigunguCd: "47170", bjdongCd: "10600", platGbCd: "0", bun: "0123", ji: "0004" } }
+        : op === "bld"
+        ? bldRes
         : op === "geo"
         ? { ok: true, at: { lat: 36.5, lng: 128.7 }, shape: null }
         : {};
@@ -136,4 +142,34 @@ test("일반용(/open)에서는 소재지 지도 기능을 감춤 — 지도 서
   const src = fs.readFileSync(path.join(__dirname, "FieldTab.js"), "utf8");
   expect(src).toContain("const MAP_ON = !IS_PUBLIC;");
   expect((src.match(/\{MAP_ON && /g) || []).length).toBe(3); // 소재지 「🗺 지도」·목록 「📍」·기록 화면 「📍 지도」
+});
+
+const nameInput = (div) => div.querySelector(".fd-form input[aria-required]");
+
+test("대상물명이 비어 있으면 지도에서 고른 건물명(도로명주소 건물명)을 넣음", async () => {
+  pickBd = "옥동타워";
+  const { div, root } = await mount();
+  await click(btn(div, "+ 새 검사"));
+  await click(btn(div, "🗺 지도"));
+  await click(div.querySelector("[data-testid=fake-tap]"));
+  await click(div.querySelector("[data-testid=fake-go]"));
+  expect(nameInput(div).value).toBe("옥동타워");
+  expect(calls.some((u) => u.searchParams.get("op") === "bld")).toBe(false); // 도로명 건물명이 있으면 대장 조회 안 함
+  act(() => root.unmount());
+});
+
+test("대상물명이 이미 있으면 덮어쓰지 않고 대장 건물명을 「대상물명으로 바꾸기」로 제안", async () => {
+  bldRes = { ok: true, titles: [{ mainAtch: "주건축물", bldNm: "다라프라자" }, { mainAtch: "부속건축물", bldNm: "창고" }] };
+  const { div, root } = await mount();
+  await click(btn(div, "+ 새 검사"));
+  await type(nameInput(div), "가나상가");
+  await click(btn(div, "🗺 지도"));
+  await click(div.querySelector("[data-testid=fake-tap]"));
+  await click(div.querySelector("[data-testid=fake-go]"));
+  expect(nameInput(div).value).toBe("가나상가");
+  expect(div.querySelector(".fd-name-sug").textContent).toContain("다라프라자");
+  await click(btn(div, "대상물명으로 바꾸기"));
+  expect(nameInput(div).value).toBe("다라프라자");
+  expect(div.querySelector(".fd-name-sug")).toBeNull();
+  act(() => root.unmount());
 });

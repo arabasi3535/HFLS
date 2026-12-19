@@ -18,10 +18,11 @@ const tileUrl = (tpl, layer, ext) => tpl.replace("{layer}", layer).replace("{ext
 /**
  * (v2.38.37) 다른 화면에서도 씀(현장 확인 소재지)
  *  · askQ·goLabel: 확인 창 문구·단추(기본 「이 주소로 건축물대장을 조회할까요?」·「조회」)
+ *  · goWhat: 안내 줄의 「단추를 누르면 …」 뒷부분
  *  · center {lat,lng}·shape: 처음 보여 줄 곳(내 위치를 찾지 않음) — 보기 전용(onFind 없음)이면 그곳에 표시만
  *  · onChoose(주소, 누른 지점 {lat,lng})
  */
-export default function BldMap({ tile, onFind, onChoose, onClose, askQ = "이 주소로 건축물대장을 조회할까요?", goLabel = "조회", center = null, shape = null, viewNote = "" }) {
+export default function BldMap({ tile, onFind, onChoose, onClose, askQ = "이 주소로 건축물대장을 조회할까요?", goLabel = "조회", center = null, shape = null, viewNote = "", goWhat = "건축물대장을 조회합니다" }) {
   const pickable = typeof onFind === "function";
   const box = useRef(null);
   const mapRef = useRef(null);
@@ -190,7 +191,7 @@ export default function BldMap({ tile, onFind, onChoose, onClose, askQ = "이 �
       ) : msg ? (
         <div className={busy ? "br-wait" : "br-map-msg"}>{msg}</div>
       ) : (
-        <div className="br-map-msg">{pickable ? `궁금한 건물을 누르면 주소를 보여 드리고, 「${goLabel}」를 누르면 ${goLabel === "조회" ? "건축물대장을 조회합니다" : "그 주소를 넣습니다"}. 두 손가락으로 넓히면 크게 볼 수 있습니다.` : viewNote}</div>
+        <div className="br-map-msg">{pickable ? `궁금한 건물을 누르면 주소를 보여 드리고, 「${goLabel}」를 누르면 ${goWhat}. 두 손가락으로 넓히면 크게 볼 수 있습니다.` : viewNote}</div>
       )}
     </div>
   );

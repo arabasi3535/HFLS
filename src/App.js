@@ -39,6 +39,7 @@ const BugReportModal = lazy(() => import("./components/Feedback").then((m) => ({
 const ProfileModal = lazy(() => import("./components/Profile"));
 const EtcTab = lazy(() => import("./components/EtcTab"));
 const BldRegTab = lazy(() => import("./components/BldRegTab")); // (v2.56.0) 건축물대장 조회 → 기존 건축물 입력
+const ExistingMapLoad = lazy(() => import("./components/ExistingMapLoad")); // (v2.38.38) 기존 건축물 — 지도에서 건축물대장 불러오기
 const FireCityGame = lazy(() => import("./components/MiniGame/FireCityGame"));
 const PermitDrop = lazy(() => import("./components/PermitDrop")); // (v2.63.0) 신축 › 허가서 PDF로 채우기 · (v2.65.0) 신축·기존 › 요약본 PDF 되살리기
 const StatsAdminTab = lazy(() => import("./components/StatsAdminTab")); // (v2.64.0) 관리자 › 방문 통계(공무원용·일반용)
@@ -142,6 +143,7 @@ function safeStore(name) {
 
 export default function App() {
   const [inputs, setInputs] = useState(() => ({ new: restore(K.new), existing: restore(K.existing) }));
+  const [bldSeed, setBldSeed] = useState(null); // (v2.38.38) 기존 건축물 지도에서 고른 지번 → 건축물대장 탭에서 동 고르기
   const [overrides, setOverrides] = useState(() => load(K.ov, {}));
   const [sels, setSels] = useState(() => load(K.sel, { new: {}, existing: {} }));
   const [tab, setTab] = useState("new");
@@ -552,6 +554,23 @@ export default function App() {
                   return `「${file.name}」을 불러왔습니다.` + (warn.length ? ` 확인할 점: ${warn.join(" / ")}` : "");
                 }}
               />
+              {mode === "existing" && !IS_PUBLIC && (
+                <Suspense fallback={null}>
+                  <ExistingMapLoad
+                    hasExisting={!!inputs.existing.use}
+                    onApply={(input) => {
+                      setInputs((p) => ({ ...p, existing: { ...EMPTY, ...input, f: input.f || {}, floors: input.floors || [] } }));
+                      setSels((p) => ({ ...p, existing: {} }));
+                    }}
+                    onPickDong={(pick) => {
+                      setBldSeed({ pick, n: Date.now() });
+                      markDirty("bldreg");
+                      goTab("bldreg");
+                      window.scrollTo(0, 0);
+                    }}
+                  />
+                </Suspense>
+              )}
               <Suspense fallback={null}>
                 <PermitDrop
                   key={mode}
@@ -620,6 +639,8 @@ export default function App() {
           <Pane key={`bldreg-${rk.bldreg || 0}`} show={tab === "bldreg"} {...watch("bldreg")}>
           <Suspense fallback={<div className="empty">불러오는 중…</div>}>
             <BldRegTab
+              seed={bldSeed}
+              onSeedUsed={() => setBldSeed(null)}
               hasExisting={!!inputs.existing.use}
               onApply={(input) => {
                 setInputs((p) => ({ ...p, existing: { ...EMPTY, ...input, f: input.f || {}, floors: input.floors || [] } }));

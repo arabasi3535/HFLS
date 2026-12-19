@@ -61,7 +61,7 @@ const fixBiz = (b) => {
   return o;
 };
 
-export default function BldRegTab({ hasExisting, onApply }) {
+export default function BldRegTab({ hasExisting, onApply, seed = null, onSeedUsed = () => {} }) {
   const saved = useMemo(load, []);
   const [q, setQ] = useState(saved.q || "");
   const [list, setList] = useState(saved.list || null);
@@ -173,6 +173,14 @@ export default function BldRegTab({ hasExisting, onApply }) {
     setMapOpen(false);
     choose(a);
   };
+
+  // (v2.38.38) 「기존 건축물」 지도에서 고른 지번 — 여러 동이면 여기서 고르게 바로 조회
+  useEffect(() => {
+    if (!seed || !seed.pick) return;
+    onSeedUsed();
+    mapChoose(seed.pick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed && seed.n]);
 
   const titles = data ? data.titles : [];
   const others = (data && data.others) || [];

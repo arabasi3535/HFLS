@@ -9,7 +9,7 @@ jest.mock("./components/BldMap", () => ({
     const React = require("react");
     const [ask, setAsk] = React.useState(null);
     return (
-      <div className="fake-map">
+      <div className="fake-map" data-ask={arguments[0].askQ}>
         <div data-testid="fake-map" onClick={async () => setAsk(await onFind(128.7294123, 36.5684456))}>
           지도
         </div>
@@ -71,6 +71,31 @@ test("지도에서 건물 → 「조회」로 주소가 들어가면 「건축�
   await click(pane.querySelector("[data-testid=fake-go]"));
   await settle();
   expect(pane.querySelector(".br-search input").value).toBe("경상북도 안동시 옥동 123-4");
+  expect(cell(div, "건축물대장").querySelector(".tab-rst")).not.toBeNull();
+  act(() => root.unmount());
+});
+
+// (v2.38.38) 기존 건축물 지도 — 여러 동·표제부 없음이면 「건축물대장」 탭으로 넘겨 그 지번을 바로 조회
+test("「기존 건축물」 「🗺 지도에서 건축물대장 불러오기」 → 동을 고를 수 없으면 「건축물대장」 탭에서 그 지번 조회", async () => {
+  const div = document.createElement("div");
+  document.body.appendChild(div);
+  const root = createRoot(div);
+  await act(async () => root.render(<App />));
+  await click(cell(div, "기존 건축물").firstChild);
+  await settle();
+  await click([...div.querySelectorAll("button")].find((b) => b.textContent.includes("지도에서 건축물대장 불러오기")));
+  await settle();
+  expect(div.querySelector(".fake-map").dataset.ask).toBe("이 건물의 건축물대장을 불러올까요?");
+  await click(div.querySelector("[data-testid=fake-map]"));
+  await settle();
+  await click(div.querySelector("[data-testid=fake-go]"));
+  await settle();
+  await settle();
+  const pane = div.querySelector(".tab-pane:not(.tab-pane-off) .br");
+  expect(pane).not.toBeNull(); // 건축물대장 탭으로 옮김
+  expect(pane.querySelector(".br-search input").value).toBe("경상북도 안동시 옥동 123-4");
+  const blds = global.fetch.mock.calls.map(([u]) => new URL(String(u), "https://x")).filter((u) => u.searchParams.get("op") === "bld");
+  expect(blds.length).toBe(2); // 기존 건축물에서 한 번 + 건축물대장 탭에서 한 번
   expect(cell(div, "건축물대장").querySelector(".tab-rst")).not.toBeNull();
   act(() => root.unmount());
 });
