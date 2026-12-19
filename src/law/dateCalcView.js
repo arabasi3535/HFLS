@@ -427,36 +427,31 @@ export function delayFines(list, fines) {
 // ============================================================
 // (v2.38.30) 단순 판정기로 다시 짬 — 주인 지시(12/19)
 //  · 업무를 고르고 기준일만 넣으면 만료일. 기준일 종류(사용승인일·권리 취득일·해임일 …)나 대상(관리자·보조자)은 고르지 않음
-//  · 계산(방식·일수·휴일 연장)과 「늦었을 때 제재」가 같은 항목은 한 화면(groups 하나). 다르면 구분(groups 여럿)
-//  · act: 실제 날짜 칸 이름(신고일·선임일 …), tag: 달력 칸 글자, next: 이어지는 기한 항목 ID(링크만)
+//  · 계산(방식·일수·휴일 연장)과 「늦었을 때 제재」가 같은 항목은 한 칸(ids). 다르면 구분(groups 여럿)
+// (v2.38.31) 이어지는 단계는 한 화면 — 주인 지시(12/19 16:23)
+//  · chain: 앞 단계 의무 → 뒤 단계 신고·보고(예: 선임 → 선임신고). 날짜 칸은 기준일 + 단계마다 실제 날짜(선임일·신고일 …)
+//  · 기준일만 넣으면 첫 단계 만료일만, 앞 단계 날짜를 넣으면 그 날부터 다음 단계 만료일·판정
+//  · act: 날짜 칸 이름, tag: 달력 칸 글자, name: 단계 이름(결과 제목)
 //  · 항목 ID·데이터 값은 그대로 — 여기서는 화면 묶음과 글자만 정함
 // ============================================================
+const FSM = ["HW-058", "HW-059", "HW-060", "HW-062", "HW-061", "HW-063", "HW-064", "HW-067", "HW-069", "HW-062Y", "HW-073D", "HW-075R"];
+const FSM_REP = { name: "선임신고", ids: ["HW-071", "HW-075"], act: "신고일", tag: "신고" };
 export const TASKS = [
   {
     key: "fsm",
     topic: "소방안전관리자",
-    name: "선임·재선임",
-    title: "소방안전관리자·보조자 선임",
-    act: "실제 선임일",
-    tag: "선임",
-    next: "HW-071",
-    groups: [{ ids: ["HW-058", "HW-059", "HW-060", "HW-062", "HW-061", "HW-063", "HW-064", "HW-067", "HW-069", "HW-062Y", "HW-073D", "HW-075R"] }],
-  },
-  { key: "fsm-rep", topic: "소방안전관리자", name: "선임신고", title: "소방안전관리자·보조자 선임신고", act: "실제 신고일", tag: "신고", groups: [{ ids: ["HW-071", "HW-075"] }] },
-  {
-    key: "fsm-defer",
-    topic: "소방안전관리자",
-    name: "선임 연기",
+    name: "선임·선임신고",
     groups: [
-      { label: "연기기한", ids: ["HW-065D"], act: "실제 선임일", tag: "선임", next: "HW-071" },
-      { label: "선임기간 지정 통보(소방서장)", ids: ["HW-066"], act: "실제 통보일", tag: "통보" },
+      { label: "선임(30일)", chain: [{ name: "선임", ids: FSM, act: "선임일", tag: "선임" }, FSM_REP] },
+      { label: "선임 연기 후 선임(3일)", chain: [{ name: "선임(연기기한)", ids: ["HW-065D"], act: "선임일", tag: "선임" }, FSM_REP] },
     ],
   },
+  { key: "fsm-notice", topic: "소방안전관리자", name: "선임기간 지정 통보", title: "선임기간 지정 통보(소방서장)", act: "통보일", tag: "통보", groups: [{ ids: ["HW-066"] }] },
   {
     key: "fsm-edu",
     topic: "소방안전관리자",
     name: "실무교육·감독자 교육",
-    act: "교육 이수일",
+    act: "이수일",
     tag: "이수",
     groups: [
       { label: "소방안전관리자 실무교육", ids: ["HW-088"] },
@@ -464,32 +459,45 @@ export const TASKS = [
       { label: "업무대행 감독자 교육", ids: ["HW-073"] },
     ],
   },
-  { key: "self-first", topic: "자체점검", name: "최초점검", act: "점검 실시일", tag: "점검", groups: [{ ids: ["SB-030"] }] },
+  { key: "self-first", topic: "자체점검", name: "최초점검", act: "점검일", tag: "점검", groups: [{ ids: ["SB-030"] }] },
   {
     key: "self-rep",
     topic: "자체점검",
-    name: "점검 결과 보고",
+    name: "결과 보고·이행",
     groups: [
-      { label: "결과 보고(관계인 → 소방서)", ids: ["SB-044"], act: "실제 보고일", tag: "보고" },
-      { label: "결과보고서 제출(관리업자 → 관계인)", ids: ["SB-043"], act: "실제 제출일", tag: "제출" },
-      { label: "점검인력 배치상황 통보", ids: ["SB-042"], act: "실제 통보일", tag: "통보" },
+      {
+        label: "수리·정비(10일)",
+        chain: [
+          { name: "결과 보고", ids: ["SB-044"], act: "보고일", tag: "보고" },
+          { name: "이행계획 완료", ids: ["SB-046"], act: "이행 완료일", tag: "완료" },
+          { name: "이행완료 보고", ids: ["SB-048"], act: "완료 보고일", tag: "보고" },
+        ],
+      },
+      {
+        label: "철거·교체(20일)",
+        chain: [
+          { name: "결과 보고", ids: ["SB-044"], act: "보고일", tag: "보고" },
+          { name: "이행계획 완료", ids: ["SB-047"], act: "이행 완료일", tag: "완료" },
+          { name: "이행완료 보고", ids: ["SB-048"], act: "완료 보고일", tag: "보고" },
+        ],
+      },
     ],
   },
   {
-    key: "self-after",
+    key: "self-etc",
     topic: "자체점검",
-    name: "보고 후 조치",
+    name: "관리업자·기록표",
     groups: [
-      { label: "이행계획 완료(수리·정비)·이행완료 보고", ids: ["SB-046", "SB-048"], act: "실제 완료·보고일", tag: "완료" },
-      { label: "이행계획 완료(철거·교체)", ids: ["SB-047"], act: "실제 완료일", tag: "완료" },
-      { label: "점검기록표 게시", ids: ["SB-053"], act: "실제 게시일", tag: "게시" },
+      { label: "결과보고서 제출(관리업자 → 관계인)", ids: ["SB-043"], act: "제출일", tag: "제출" },
+      { label: "점검인력 배치상황 통보", ids: ["SB-042"], act: "통보일", tag: "통보" },
+      { label: "점검기록표 게시", ids: ["SB-053"], act: "게시일", tag: "게시" },
     ],
   },
   {
     key: "drill",
     topic: "소방훈련·안전진단",
     name: "결과 제출",
-    act: "실제 제출일",
+    act: "제출일",
     tag: "제출",
     groups: [
       { label: "소방훈련·교육 결과", ids: ["HW-096"] },
@@ -499,10 +507,14 @@ export const TASKS = [
   {
     key: "wh-mgr",
     topic: "위험물 안전관리",
-    name: "위험물안전관리자",
+    name: "위험물안전관리자 재선임·선임신고",
     groups: [
-      { label: "재선임(해임·퇴직)", ids: ["WH-36"], act: "실제 선임일", tag: "선임", next: "WH-37" },
-      { label: "선임신고", ids: ["WH-37"], act: "실제 신고일", tag: "신고" },
+      {
+        chain: [
+          { name: "재선임", ids: ["WH-36"], act: "선임일", tag: "선임" },
+          { name: "선임신고", ids: ["WH-37"], act: "신고일", tag: "신고" },
+        ],
+      },
     ],
   },
   {
@@ -510,45 +522,55 @@ export const TASKS = [
     topic: "위험물 안전관리",
     name: "제조소등",
     groups: [
-      { label: "정기점검 결과 제출", ids: ["WH-49"], act: "실제 제출일", tag: "제출" },
-      { label: "지위승계 신고", ids: ["WH-25"], act: "실제 신고일", tag: "신고" },
-      { label: "용도폐지 신고", ids: ["WH-27"], act: "실제 신고일", tag: "신고" },
+      { label: "정기점검 결과 제출", ids: ["WH-49"], act: "제출일", tag: "제출" },
+      { label: "지위승계 신고", ids: ["WH-25"], act: "신고일", tag: "신고" },
+      { label: "용도폐지 신고", ids: ["WH-27"], act: "신고일", tag: "신고" },
     ],
   },
-  { key: "ks-reg", topic: "공사업·관리업", name: "공사업 신고", title: "공사업 변경·휴폐업·지위승계 신고", act: "실제 신고일", tag: "신고", groups: [{ ids: ["KS-07", "KS-11", "KS-13"] }] },
+  { key: "ks-reg", topic: "공사업·관리업", name: "공사업 신고", title: "공사업 변경·휴폐업·지위승계 신고", act: "신고일", tag: "신고", groups: [{ ids: ["KS-07", "KS-11", "KS-13"] }] },
   {
     key: "ks-site",
     topic: "공사업·관리업",
     name: "공사·감리",
     groups: [
-      { label: "착공신고 변경·감리자 변경신고", ids: ["KS-29", "KS-42"], act: "실제 신고일", tag: "신고" },
-      { label: "감리원 배치통보", ids: ["KS-46"], act: "실제 통보일", tag: "통보" },
-      { label: "하자보수", ids: ["KS-37"], act: "실제 보수일", tag: "보수" },
+      { label: "착공신고 변경·감리자 변경신고", ids: ["KS-29", "KS-42"], act: "신고일", tag: "신고" },
+      { label: "감리원 배치통보", ids: ["KS-46"], act: "통보일", tag: "통보" },
+      { label: "하자보수", ids: ["KS-37"], act: "보수일", tag: "보수" },
     ],
   },
-  { key: "sb-reg", topic: "공사업·관리업", name: "관리업 신고", title: "관리업 변경·지위승계 신고", act: "실제 신고일", tag: "신고", groups: [{ ids: ["SB-074", "SB-076"] }] },
-  { key: "dj-edu", topic: "다중이용업", name: "수시교육", title: "다중이용업 수시교육", act: "교육 이수일", tag: "이수", groups: [{ ids: ["DJ-07"] }] },
+  { key: "sb-reg", topic: "공사업·관리업", name: "관리업 신고", title: "관리업 변경·지위승계 신고", act: "신고일", tag: "신고", groups: [{ ids: ["SB-074", "SB-076"] }] },
+  { key: "dj-edu", topic: "다중이용업", name: "수시교육", title: "다중이용업 수시교육", act: "이수일", tag: "이수", groups: [{ ids: ["DJ-07"] }] },
 ];
 
+/** (v2.38.31) 소방안전관리자 분야는 「확인필요」 표시·문구를 화면에 내지 않음(주인 지시 — 기준일은 사용자가 알아서 넣음). 데이터의 상태 값은 그대로 */
+export const QUIET_TOPICS = new Set(["소방안전관리자"]);
+
 /**
- * 업무에 항목을 붙인다 — { ...task, groups: [{ id, label, ids, cases, item, act, tag, next }], cases(전체) }
- *  · 묶음의 대표 항목(item)은 첫 항목 — 한 묶음 안은 계산이 모두 같음(시험으로 확인)
+ * 업무에 항목을 붙인다 — { ...task, groups: [{ id, label, stages: [{ name, act, tag, cases, item }], cases, item }], cases }
+ *  · 한 단계 안은 계산이 모두 같음(시험으로 확인) — 대표 항목(item)은 첫 항목
+ *  · chain이 없으면 단계 하나(ids·act·tag는 묶음 또는 업무의 것)
  *  · 데이터에 없는 ID는 건너뜀
  */
 export function taskList(list) {
   const by = new Map(list.map((i) => [i.id, i]));
+  const stage = (st, g, t) => {
+    const cases = st.ids.filter((id) => by.has(id)).map((id) => ({ id, item: by.get(id) }));
+    return cases.length ? { name: st.name || null, act: st.act || g.act || t.act || "처리일", tag: st.tag || g.tag || t.tag || "처리", cases, item: cases[0].item } : null;
+  };
   return TASKS.map((t) => {
     const groups = t.groups
       .map((g) => {
-        const cases = g.ids.filter((id) => by.has(id)).map((id) => ({ id, item: by.get(id) }));
-        return cases.length ? { ...g, id: cases.map((c) => c.id).join("+"), cases, item: cases[0].item, act: g.act || t.act || "실제 처리일", tag: g.tag || t.tag || "처리", next: g.next || t.next || null } : null;
+        const stages = (g.chain || [{ ids: g.ids }]).map((st) => stage(st, g, t)).filter(Boolean);
+        if (!stages.length) return null;
+        const cases = stages.flatMap((x) => x.cases);
+        return { label: g.label || null, id: stages.map((x) => x.cases.map((c) => c.id).join("+")).join(">"), stages, cases, item: stages[0].item };
       })
       .filter(Boolean);
     return { ...t, groups, cases: groups.flatMap((g) => g.cases) };
   }).filter((t) => t.groups.length);
 }
 
-/** 항목 ID → 그 항목이 든 업무와 묶음 순번 */
+/** 항목 ID → 그 항목이 든 업무와 묶음 순번(처음 나오는 곳) */
 export function findCase(tasks, id) {
   for (const t of tasks) {
     const k = t.groups.findIndex((g) => g.cases.some((c) => c.id === id));
@@ -558,7 +580,8 @@ export function findCase(tasks, id) {
 }
 
 /** 결과 제목 — 업무 하나뿐이면 업무 제목, 구분이 있으면 구분 이름 */
-export function groupTitle(task, group) {
+export function groupTitle(task, group, stage) {
+  if (group.stages.length > 1) return stage ? stage.name : task.name;
   if (task.groups.length === 1) return task.title || task.name;
   return group.label || group.item.dispName;
 }
@@ -662,7 +685,7 @@ export const GUIDE = {
   "HW-073": ["교육기한 경과 시 그날부터 30일 이내 소방안전관리자 선임명령(질의회신) — 「선임·재선임」의 감독자 교육기한 만료일로 산정"],
   "HW-075": ["건설현장 소방안전관리자는 착공신고일까지 선임(선임기간: 착공신고일~사용승인일)"],
   "HW-065D": ["연기 신청은 2급·3급만 가능", "연기 신청은 선임기한(30일) 이전에, 선임기한 안에 시험·강습교육이 없는 경우만", "연기기한 말일이 토·공휴일이어도 연장하지 않음(운영기준 예시)", "이어지는 선임신고 14일은 말일이 휴일이면 다음 날로 연장", "연기기한 3일은 운영기준 — 법령에는 정한 바 없음", "개정(안)의 5일은 미공포(참고)"],
-  "HW-066": ["소방서장은 연기신청서를 받은 날부터 3일 이내 선임기간을 정해 통보(시행규칙 제14조제4항)", "산정 방식: 근무시간 기준(신청서 서식 처리기간 3일) — 검토의견은 민법 방식, 확인필요"],
+  "HW-066": ["소방서장은 연기신청서를 받은 날부터 3일 이내 선임기간을 정해 통보(시행규칙 제14조제4항)", "산정 방식: 근무시간 기준(신청서 서식 처리기간 3일)"],
   "HW-054": ["제출 의무자: 안전원 또는 진단기관(관계인 아님)"],
   "HW-096": ["공공기관 특급 소방안전관리대상물은 결과 제출 의무 없음(공공기관 규정 적용)"],
   "KS-29": ["변경일 = 행정기관이 설계변경을 승인한 날", "분할합병 지위승계는 등록수첩 발급일"],

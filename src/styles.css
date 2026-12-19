@@ -2252,6 +2252,9 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 .dcx-verdict.ok { background: var(--v-bg); color: var(--v); }
 .dcx-verdict.grace { background: #fff4d6; color: #7a5200; }
 .dcx-verdict.late { background: var(--req-bg); color: var(--req); }
+.dcx-stages { display: flex; flex-direction: column; gap: 12px; }
+.dcx-judge-k { font-size: 13px; font-weight: 800; color: var(--ink2); }
+.dcx-wait.sm { margin: 0; padding: 10px 12px; font-size: 13px; }
 .dcx-cal.view .dcx-cell { cursor: default; }
 .dcx-cal.view .dcx-cell:hover { box-shadow: none; }
 .dcx-cell.over { background: #f6b8b0; border-radius: 0; }

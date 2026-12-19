@@ -97,8 +97,8 @@ describe("데이터 반영 확인", () => {
     expect(guideLines(cs("fsm-edu").filter((c) => c.id === "HW-088"))[0]).toContain("이수기한이 속한 달의 말일");
     // (v2.38.30) 선임 안내 수령일 칸을 없애면서 그 안내 문구도 뺌
     expect(guideLines(cs("fsm").filter((c) => ["HW-058", "HW-060"].includes(c.id))).join(" ")).not.toContain("선임 안내");
-    expect(guideLines(cs("fsm-rep"))).toContain(ARRIVAL);
-    expect(guideLines(cs("self-rep").filter((c) => c.id === "SB-043"))).not.toContain(ARRIVAL);
+    expect(guideLines(cs("fsm").filter((c) => c.id === "HW-071"))).toContain(ARRIVAL); // (v2.38.31) 선임신고는 「선임·선임신고」 화면의 둘째 단계
+    expect(guideLines(cs("self-etc").filter((c) => c.id === "SB-043"))).not.toContain(ARRIVAL);
     Object.values(GUIDE)
       .flat()
       .forEach((g) => expect(g).not.toMatch(/§|\bP\d+\b|\bMB\b/));
