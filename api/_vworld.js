@@ -92,7 +92,13 @@ async function pnuAt(getText, xs, ys, findAddr, debug) {
   const { status, text } = await getText(`${VW}?${p.toString()}`);
   if (status === 401 || status === 403) throw new Error(`인증키·서비스 URL 확인 필요(${status})`);
   if (status >= 500) throw new Error(`브이월드 응답 ${status}`);
-  const { features } = parseVw(text);
+  let features;
+  try {
+    ({ features } = parseVw(text));
+  } catch (e) {
+    console.log(`[vworld] 필지 조회 오류 ${status} ${scrub(e.message)}`);
+    throw e;
+  }
   const f = features[0];
   if (!f) return { ok: false, code: 404, error: "누른 곳에서 필지를 찾지 못했습니다. 건물 한가운데를 다시 눌러 보십시오." };
   const pr = f.properties || {};
@@ -117,4 +123,44 @@ async function pnuAt(getText, xs, ys, findAddr, debug) {
   return out;
 }
 
-module.exports = { key, config, pnuAt, _t: { fromPnu, outline, parseVw, inKorea, lotLabel } };
+/** 키·응답을 화면에 내지 않도록 키 글자는 지움 */
+const scrub = (t) => String(t || "").split(key() || "\u0000").join("(키)").slice(0, 160);
+
+/**
+ * (v2.38.36) 지도 설정 점검 — 안동시청 부근 고정 위치로 필지 조회·배경지도 그림 한 장씩 받아 결과만 알림(키 값은 내지 않음)
+ *  · data: 데이터 API(연속지적도) — 필드 이름, 오류면 브이월드 오류 문구
+ *  · Base·Satellite·Hybrid: WMTS 그림 응답 코드와 종류(image/…이면 정상)
+ */
+async function ping(getText, fetchHead) {
+  const out = { ok: true, ready: !!key() };
+  if (!key()) return out;
+  try {
+    const p = new URLSearchParams({ service: "data", version: "2.0", request: "GetFeature", format: "json", errorformat: "json", data: "LP_PA_CBND_BUBUN", geomFilter: "POINT(128.7294 36.5684)", geometry: "false", attribute: "true", crs: "EPSG:4326", size: "1", page: "1", key: key(), domain: DOMAIN() });
+    const { status, text } = await getText(`${VW}?${p.toString()}`);
+    try {
+      const { features } = parseVw(text);
+      const pr = (features[0] && features[0].properties) || {};
+      out.data = { status, ok: true, found: features.length, fields: Object.keys(pr).sort(), pnuOk: !!fromPnu(pr.pnu), addr: pr.addr ? "있음" : "없음" };
+    } catch (e) {
+      out.data = { status, ok: false, msg: scrub(e.message) };
+    }
+  } catch (e) {
+    out.data = { ok: false, msg: scrub(e && e.message) };
+  }
+  // 안동시청 부근 z16 그림 번호
+  const z = 16;
+  const x = Math.floor(((128.7294 + 180) / 360) * 2 ** z);
+  const lat = (36.5684 * Math.PI) / 180;
+  const y = Math.floor(((1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2) * 2 ** z);
+  for (const [layer, ext] of [["Base", "png"], ["Satellite", "jpeg"], ["Hybrid", "png"]]) {
+    try {
+      const r = await fetchHead(`https://api.vworld.kr/req/wmts/1.0.0/${encodeURIComponent(key())}/${layer}/${z}/${y}/${x}.${ext}`);
+      out[layer] = { status: r.status, type: r.type, ok: r.status === 200 && /^image\//.test(r.type), msg: /^image\//.test(r.type) ? undefined : scrub(r.text) };
+    } catch (e) {
+      out[layer] = { ok: false, msg: scrub(e && e.message) };
+    }
+  }
+  return out;
+}
+
+module.exports = { key, config, pnuAt, ping, _t: { fromPnu, outline, parseVw, inKorea, lotLabel } };

@@ -160,16 +160,18 @@ export default function BldRegTab({ hasExisting, onApply }) {
     if (!c.ready || !c.tile) return setMapNote("지도 검색은 준비 중입니다(지도 인증키 설정 전). 지금은 위 주소 검색으로 조회하십시오.");
     setMapOpen(true);
   };
-  /** 지도에서 누른 위치(경도·위도) → 필지(지번) → 기존 조회 그대로 */
-  const mapPick = async (x, y) => {
+  /** 지도에서 누른 위치(경도·위도) → 필지(지번·도로명) — 조회는 확인 창에서 「조회」를 누를 때 */
+  const mapFind = async (x, y) => {
     const r = await api({ op: "pnu", x: x.toFixed(7), y: y.toFixed(7) });
     if (!r.ok) return { error: r.error || "누른 곳의 지번을 찾지 못했습니다." };
-    const a = r.pick;
+    return { pick: r.pick, shape: r.shape };
+  };
+  /** 확인 창 「조회」 → 검색창에 주소를 넣고 기존 조회 그대로 */
+  const mapChoose = (a) => {
     setQ(a.road || a.jibun);
     setList(null);
     setMapOpen(false);
     choose(a);
-    return { shape: r.shape };
   };
 
   const titles = data ? data.titles : [];
@@ -251,12 +253,12 @@ export default function BldRegTab({ hasExisting, onApply }) {
         <button type="button" className="br-mapbtn" onClick={openMap} disabled={mapBusy}>
           {mapBusy ? "지도 준비 중…" : mapOpen ? "지도 접기" : pick ? "🗺 지도에서 다시 찾기" : "🗺 지도에서 건물 찾기"}
         </button>
-        {!mapOpen && <small>주소를 모를 때 — 내 위치 주변 지도에서 건물을 누르면 그 지번으로 건축물대장을 바로 조회합니다.</small>}
+        {!mapOpen && <small>주소를 모를 때 — 내 위치 주변 지도에서 건물을 누르고 주소를 확인하면 건축물대장을 바로 조회합니다.</small>}
       </div>
       {mapNote && <div className="br-warn">{mapNote}</div>}
       {mapOpen && mapCfg && (
         <Suspense fallback={<div className="br-wait">지도를 불러오는 중…</div>}>
-          <BldMap tile={mapCfg.tile} onPick={mapPick} onClose={() => setMapOpen(false)} />
+          <BldMap tile={mapCfg.tile} onFind={mapFind} onChoose={mapChoose} onClose={() => setMapOpen(false)} />
         </Suspense>
       )}
       {err && <div className="br-err">{err}</div>}

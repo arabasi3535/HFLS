@@ -5,11 +5,22 @@ import BldRegTab from "./BldRegTab";
 
 jest.mock("./BldMap", () => ({
   __esModule: true,
-  default: ({ onPick }) => (
-    <button type="button" data-testid="fake-map" onClick={() => onPick(128.7294123, 36.5684456)}>
-      지도
-    </button>
-  ),
+  default: function FakeMap({ onFind, onChoose }) {
+    const React = require("react");
+    const [ask, setAsk] = React.useState(null);
+    return (
+      <div>
+        <button type="button" data-testid="fake-map" onClick={async () => setAsk(await onFind(128.7294123, 36.5684456))}>
+          지도
+        </button>
+        {ask && ask.pick && (
+          <button type="button" data-testid="fake-go" onClick={() => onChoose(ask.pick)}>
+            조회
+          </button>
+        )}
+      </div>
+    );
+  },
 }));
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -58,7 +69,7 @@ test("인증키 설정 전: 지도 대신 「준비 중」 안내, 주소 검색
   expect(div.querySelector("[data-testid=fake-map]")).toBeNull();
 });
 
-test("건물을 누르면 지번을 검색창에 넣고 그 지번으로 건축물대장 조회, 지도는 접힘", async () => {
+test("건물을 누르고 확인 창에서 「조회」를 누르면 지번을 검색창에 넣고 그 지번으로 건축물대장 조회, 지도는 접힘", async () => {
   ready = true;
   const div = await mount();
   await click(btn(div, "지도에서 건물 찾기"));
@@ -66,6 +77,10 @@ test("건물을 누르면 지번을 검색창에 넣고 그 지번으로 건축�
   const map = div.querySelector("[data-testid=fake-map]");
   expect(map).toBeTruthy();
   await click(map);
+  await flush();
+  // 누르기만 해서는 조회하지 않음 — 확인 창 「조회」를 눌러야
+  expect(calls.find((u) => u.searchParams.get("op") === "bld")).toBeUndefined();
+  await click(div.querySelector("[data-testid=fake-go]"));
   await flush();
   const pnu = calls.find((u) => u.searchParams.get("op") === "pnu");
   expect(pnu.searchParams.get("x")).toBe("128.7294123");

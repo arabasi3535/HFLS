@@ -1,6 +1,8 @@
 // (v2.38.35) 건축물대장 탭 「지도에서 건물 찾기」 — 브이월드 배경지도(Leaflet)
 //  · 처음 열 때 휴대폰 위치로 지도 가운데를 잡음(위치는 지도 가운데에만 쓰고 저장하지 않음)
-//  · 지도를 누르면 onPick(경도, 위도) → 부모가 필지(지번)를 찾아 건축물대장을 조회
+//  · 지도를 누르면 onFind(경도, 위도) → 필지(지번·도로명)를 찾아 「이 주소로 건축물대장을 조회할까요?」 확인 창
+//    → 「조회」면 onChoose(주소)로 부모가 바로 조회, 「취소」면 지도에 그대로 머묾
+//  · (v2.38.36) 기본은 위성 지도(지명·도로 겹침)
 //  · 지도 위치·확대 정도는 앱을 연 동안만 기억(다시 열면 그 자리) — 기기에 저장하지 않음
 //  · 배경지도를 못 받으면(행정망 등에서 막힘) 위 주소 검색으로 안내
 import { useEffect, useRef, useState } from "react";
@@ -13,14 +15,15 @@ let lastShape = null; // 마지막으로 고른 필지 테두리
 
 const tileUrl = (tpl, layer, ext) => tpl.replace("{layer}", layer).replace("{ext}", ext);
 
-export default function BldMap({ tile, onPick, onClose }) {
+export default function BldMap({ tile, onFind, onChoose, onClose }) {
   const box = useRef(null);
   const mapRef = useRef(null);
   const layers = useRef({});
   const dot = useRef(null); // 누른 곳
   const me = useRef(null); // 내 위치
   const shapeRef = useRef(null);
-  const [sat, setSat] = useState(false);
+  const [sat, setSat] = useState(true);
+  const [ask, setAsk] = useState(null); // 찾은 주소 — 조회 확인 창
   const [msg, setMsg] = useState(lastView ? "" : "내 위치를 찾는 중…");
   const [busy, setBusy] = useState(false);
   const [tileBad, setTileBad] = useState(false);
@@ -86,29 +89,28 @@ export default function BldMap({ tile, onPick, onClose }) {
       sat: watch(L.tileLayer(tileUrl(tile, "Satellite", "jpeg"), opt)),
       hyb: L.tileLayer(tileUrl(tile, "Hybrid", "png"), opt),
     };
-    layers.current.base.addTo(map);
     map.on("moveend", () => {
       const c = map.getCenter();
       lastView = { lat: c.lat, lng: c.lng, zoom: map.getZoom() };
     });
     map.on("click", async (e) => {
       if (busyRef.current) return;
+      setAsk(null);
       const { lat, lng } = e.latlng;
       if (dot.current) dot.current.remove();
       dot.current = L.circleMarker([lat, lng], { radius: 6, color: "#e0452b", weight: 2, fillColor: "#e0452b", fillOpacity: 0.9 }).addTo(map);
       busyRef.current = true;
       setBusy(true);
       setMsg("누른 곳의 지번을 찾는 중…");
-      const r = await onPick(lng, lat);
+      const r = await onFind(lng, lat);
       busyRef.current = false;
-      if (r && !r.error) lastShape = r.shape || null; // 고르면 지도가 닫힘 — 다시 열 때 테두리 표시
       if (!mapRef.current) return;
       setBusy(false);
-      if (r && r.error) setMsg(r.error);
-      else {
-        setMsg("");
-        drawShape(lastShape);
-      }
+      if (!r || r.error) return setMsg((r && r.error) || "누른 곳의 지번을 찾지 못했습니다.");
+      setMsg("");
+      lastShape = r.shape || null;
+      drawShape(lastShape);
+      setAsk(r);
     });
     if (lastShape) drawShape(lastShape);
     if (!lastView) locate(true);
@@ -153,13 +155,32 @@ export default function BldMap({ tile, onPick, onClose }) {
           지도 닫기
         </button>
       </div>
-      <div className="br-map-box" ref={box} />
+      <div className="br-map-wrap">
+        <div className="br-map-box" ref={box} />
+        {ask && (
+          <div className="br-map-ask" role="dialog" aria-label="건축물대장 조회 확인">
+            <div className="br-map-ask-q">이 주소로 건축물대장을 조회할까요?</div>
+            <div className="br-map-ask-a">
+              <b>{ask.pick.road || ask.pick.jibun}</b>
+              {ask.pick.road && <small>{ask.pick.jibun}</small>}
+            </div>
+            <div className="br-map-ask-btns">
+              <button type="button" onClick={() => setAsk(null)}>
+                취소
+              </button>
+              <button type="button" className="go" data-edit onClick={() => onChoose(ask.pick)}>
+                조회
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
       {tileBad ? (
         <div className="br-err">지도를 불러오지 못했습니다(행정망 등에서 브이월드가 막혔을 수 있습니다). 위 주소 검색을 이용하십시오.</div>
       ) : msg ? (
         <div className={busy ? "br-wait" : "br-map-msg"}>{msg}</div>
       ) : (
-        <div className="br-map-msg">궁금한 건물을 누르면 그 지번으로 건축물대장을 조회합니다. 두 손가락으로 넓히면 크게 볼 수 있습니다.</div>
+        <div className="br-map-msg">궁금한 건물을 누르면 주소를 보여 드리고, 「조회」를 누르면 건축물대장을 조회합니다. 두 손가락으로 넓히면 크게 볼 수 있습니다.</div>
       )}
     </div>
   );

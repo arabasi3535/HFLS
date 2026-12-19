@@ -69,4 +69,19 @@ test("건축물대장 탭: 기존 검색창 아래 「지도에서 건물 찾기
   expect(tab.indexOf("br-mapbtn")).toBeGreaterThan(tab.indexOf('className="br-search"'));
   const map = fs.readFileSync(path.join(__dirname, "../components/BldMap.js"), "utf8");
   expect(map).not.toMatch(/localStorage|sessionStorage/);
+  expect(map).toContain("이 주소로 건축물대장을 조회할까요?");
+  expect(map).toContain("useState(true)"); // 기본 위성 지도
+  expect(map).toMatch(/className="go" data-edit/); // 「조회」는 입력으로 기록(탭 「초기화」 표시)
+});
+
+test("지도 설정 점검(ping): 키 값은 결과에 없고, 필드 이름·그림 응답만", async () => {
+  process.env.VWORLD_KEY = "SECRET-KEY-123";
+  const getText = async () => ({ status: 200, text: JSON.stringify({ response: { status: "OK", result: { featureCollection: { features: [{ properties: { pnu: ["4717010600", "1", "1234", "0005"].join(""), addr: "x", jibun: "1234-5" } }] } } } }) });
+  const head = async (u) => (u.includes("/Base/") ? { status: 200, type: "image/png", text: "" } : { status: 200, type: "text/xml", text: "<err>SECRET-KEY-123 not allowed</err>" });
+  const r = await vw().ping(getText, head);
+  expect(r.data).toMatchObject({ ok: true, found: 1, pnuOk: true, fields: ["addr", "jibun", "pnu"] });
+  expect(r.Base.ok).toBe(true);
+  expect(r.Satellite.ok).toBe(false);
+  expect(JSON.stringify(r)).not.toContain("SECRET-KEY-123");
+  delete process.env.VWORLD_KEY;
 });

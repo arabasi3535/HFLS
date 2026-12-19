@@ -1550,6 +1550,14 @@ details.olds[open] > summary { margin-bottom: 8px; }
 .br-map-bar .br-map-x { margin-left: auto; }
 .br-map-box { height: min(62vh, 520px); min-height: 300px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; z-index: 0; position: relative; }
 .br-map-msg { font-size: 12.5px; color: var(--muted); padding: 2px; }
+.br-map-wrap { position: relative; }
+.br-map-ask { position: absolute; left: 10px; right: 10px; bottom: 12px; z-index: 1000; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3); display: flex; flex-direction: column; gap: 8px; max-width: 460px; margin: 0 auto; }
+.br-map-ask-q { font-weight: 700; font-size: 14.5px; }
+.br-map-ask-a { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.br-map-ask-a small { color: var(--muted); font-size: 12px; }
+.br-map-ask-btns { display: flex; justify-content: flex-end; gap: 8px; }
+.br-map-ask-btns button { font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 18px; background: var(--panel); color: var(--ink); cursor: pointer; }
+.br-map-ask-btns .go { background: var(--navy); color: #fff; border-color: var(--navy); font-weight: 700; }
 .br-h { font-weight: 700; font-size: 14.5px; margin-bottom: 8px; }
 .br-h small { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 4px; }
 .br-dong-list { display: flex; flex-wrap: wrap; gap: 6px; }

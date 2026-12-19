@@ -643,9 +643,31 @@ module.exports = async (req, res) => {
     return res.status(code).send(JSON.stringify(out));
   };
   const op = s(qy.op);
-  if (!["addr", "bld", "biz", "kfi", "vw", "pnu"].includes(op)) return send(400, { ok: false, error: "op=addr(주소 검색) · op=bld(대장 조회) · op=biz(다중이용업 업소) · op=kfi(소방용품 승인번호) · op=vw(지도 설정) · op=pnu(지도 위치 → 지번)" });
+  if (!["addr", "bld", "biz", "kfi", "vw", "pnu", "vwping"].includes(op)) return send(400, { ok: false, error: "op=addr(주소 검색) · op=bld(대장 조회) · op=biz(다중이용업 업소) · op=kfi(소방용품 승인번호) · op=vw(지도 설정) · op=pnu(지도 위치 → 지번)" });
   if (op === "addr" && !jusoKey()) return send(503, { ok: false, error: "서버에 주소검색 승인키(JUSO_KEY)가 설정되지 않았습니다." });
   if ((op === "bld" || op === "biz" || op === "kfi") && !bldKey()) return send(503, { ok: false, error: "서버에 공공데이터포털 인증키(BLD_KEY)가 설정되지 않았습니다." });
+  // (v2.38.36) 지도 설정 점검 — 키 값·위치는 내지 않고 브이월드 응답 상태만(5분 저장소 캐시·호출 제한)
+  if (op === "vwping") {
+    const ck = "hfls:c:vwping";
+    const hit = await cacheGet(ck);
+    if (hit) return send(200, { ...hit, cached: true });
+    if (!(await rateOk(req))) return send(429, { ok: false, error: "요청이 너무 많습니다. 10분 뒤 다시 시도하십시오." });
+    const head = async (url) => {
+      const ac = new AbortController();
+      const t = setTimeout(() => ac.abort(), TIMEOUT);
+      try {
+        const r = await fetch(url, { signal: ac.signal, headers: { "User-Agent": "Mozilla/5.0 (hfls.vercel.app)", Referer: "https://hfls.vercel.app/" } });
+        const type = r.headers.get("content-type") || "";
+        const text = /^image\//.test(type) ? "" : (await r.text()).slice(0, 300);
+        return { status: r.status, type, text };
+      } finally {
+        clearTimeout(t);
+      }
+    };
+    const r = await vw.ping(getText, head);
+    if (r.ready) await cacheSet(ck, r, 300);
+    return send(200, r);
+  }
   // (v2.61.0) 공무원용만 — 확인값(k)이 없거나 비밀번호가 바뀌었으면 401
   if (!adminOk(req) && !(await tokenOk(s(qy.k)))) return send(401, { ok: false, gov: true, error: "공무원용 로그인이 필요합니다(비밀번호가 바뀌었으면 다시 로그인해 주십시오)." });
   // (v2.38.35) 브이월드 지도 — 설정(배경지도 키)·지도에서 누른 위치의 필지(지번)

@@ -121,6 +121,7 @@ export function saveDirty(d, ls, ss) {
 export function isEdit(e) {
   const t = e && e.target;
   if (!t || typeof t.closest !== "function") return false;
-  if (e.type === "click") return !!t.closest("[aria-pressed], .df-groups button");
+  // (v2.38.36) data-edit — 입력란이 아닌데 입력을 바꾸는 단추(건축물대장 지도에서 고른 주소 「조회」 등)
+  if (e.type === "click") return !!t.closest("[aria-pressed], .df-groups button, [data-edit]");
   return !!t.closest("input, select, textarea");
 }
