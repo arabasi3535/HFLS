@@ -1964,7 +1964,11 @@ details.excl[open] > summary { margin-bottom: 8px; }
 .fd-help { border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; background: var(--m-bg); font-size: 13.5px; line-height: 1.6; }
 .fd-help-t { display: block; margin-bottom: 4px; font-size: 14px; }
 .fd-help ol { margin: 0; padding-left: 19px; }
-.fd-help li + li { margin-top: 3px; }
+.fd-help-steps > li + li { margin-top: 7px; }
+.fd-help-steps > li > b { font-size: 13.5px; }
+.fd-help ul { margin: 2px 0 0; padding-left: 16px; }
+.fd-help ul li + li { margin-top: 2px; }
+.fd-help-note { margin-top: 9px; padding-top: 7px; border-top: 1px dashed var(--line); font-size: 12.8px; color: var(--ink2); }
 .fd-empty { text-align: center; padding: 16px 0; }
 .fd-row { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); }
 .fd-row-open { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; font: inherit; color: var(--ink); background: none; border: 0; padding: 11px 2px; cursor: pointer; }
