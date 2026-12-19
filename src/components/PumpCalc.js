@@ -4,6 +4,8 @@
 //  · (v2.86.3) 화면 디자인만 다른 보조 계산기와 통일 — 원본 Tailwind(pump.css) 대신 앱 공통 색·카드(styles.css의 .pc-*)
 // ============================================================
 import { useState, useMemo } from "react";
+import CalcShare from "./CalcShare";
+import { pumpReport } from "../lib/calcReport";
 
 // ─── DATA TABLES ───────────────────────────────────────────────────────────────
 
@@ -868,6 +870,18 @@ export default function PumpCalc() {
           </div>
         </SectionCard>
 
+        {/* (v2.38.43) 결과서 — 미리보기·PDF 저장·공유하기 */}
+        <CalcShare
+          build={() =>
+            pumpReport({
+              dischargeHead, suctionMode, suctionMmhg, suctionHead, H1, H2, H_total, blocked, segResults, maxHeadCount, flowRate,
+              eta, etaOk, K, motorPower, powerOk, runMin, waterVolL, waterVolM3, roofTankM3, useRoofTank,
+              fittingNames: FITTING_NAMES,
+              eqLen: (d, k) => (TABLE_9[d] && TABLE_9[d][k]) || 0,
+            })
+          }
+          wait={blocked ? "사용 불가 관경 구간이 있어 결과서를 만들 수 없습니다." : "토출 실양정과 배관 구간(헤드 개수)을 넣으면 결과서를 만들 수 있습니다."}
+        />
         {/* Footer */}
         <div className="pc-foot">
           NFPC 103 / NFTC 103 스프링클러설비 · 표 1-3-8(A/B) · 표 1-3-9 기준<br/>

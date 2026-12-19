@@ -42,7 +42,7 @@ const toB64 = (blob) =>
  *  · 웹: navigator.share({ files }) — 휴대폰 크롬·사파리, 윈도우·맥 크롬·엣지 등
  *  · 안드로이드 앱: @capacitor/share + @capacitor/filesystem 플러그인이 들어 있으면 그것으로
  */
-export async function sharePdf(blob, name, title, text) {
+export async function sharePdf(blob, name, title, text, dialogTitle = "지적사항 PDF 보내기") {
   const file = toFile(blob, name);
   if (canShareFile(file)) {
     try {
@@ -58,7 +58,7 @@ export async function sharePdf(blob, name, title, text) {
   if (P) {
     try {
       const w = await P.Filesystem.writeFile({ path: name, data: await toB64(blob), directory: "CACHE" });
-      await P.Share.share({ title, text, files: [w.uri], dialogTitle: "지적사항 PDF 보내기" });
+      await P.Share.share({ title, text, files: [w.uri], dialogTitle });
       return "shared";
     } catch (e) {
       return /cancel/i.test(String((e && e.message) || "")) ? "cancel" : "fail";

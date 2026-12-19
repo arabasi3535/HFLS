@@ -2654,3 +2654,11 @@ html { scroll-padding-top: calc(var(--nav-h, 0px) + 8px); }
 .di-foot { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 .di-fb { border: 1px solid var(--line); background: var(--line2); color: var(--ink); border-radius: 8px; padding: 7px 14px; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
 .di-fb:disabled { opacity: 0.4; }
+
+/* (v2.38.43) 보조 계산기 결과서 — 미리보기·PDF 저장·공유하기(CalcShare.js) */
+.cs-bar { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel); }
+.cs-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 13px; }
+.cs-h b { font-size: 14px; color: var(--ink); }
+.cs-h span { color: var(--ink2); }
+.cs-acts { margin-top: 8px; }
+.cs-msg { margin-top: 6px; font-size: 12.5px; color: var(--ink2); }

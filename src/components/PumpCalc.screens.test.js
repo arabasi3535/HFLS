@@ -10,12 +10,17 @@ const setIn = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prot
 const setSel = (el, v) => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, v); act(() => el.dispatchEvent(new Event("change", { bubbles: true }))); };
 const click = (el) => act(() => el.dispatchEvent(new MouseEvent("click", { bubbles: true })));
 const btn = (d, t, n = 0) => [...d.querySelectorAll("button")].filter((b) => b.textContent.trim() === t)[n];
-const snap = (d) => ({
-  text: d.textContent.replace(/\s+/g, " "),
-  inputs: [...d.querySelectorAll("input")].map((x) => `${x.type}|${x.value}|${x.placeholder}|${x.min}|${x.max}|${x.step}`),
-  selects: [...d.querySelectorAll("select")].map((x) => `${x.value}|${[...x.options].map((o) => o.value + ":" + o.textContent).join(",")}`),
-  buttons: [...d.querySelectorAll("button")].map((x) => x.textContent.replace(/\s+/g, " ")),
-});
+// (v2.38.43) 결과서 단추 줄(.cs-bar)은 디자인 변경 뒤에 더한 것 — 기준값 비교에서 빼고 따로 확인
+const out = (x) => !x.closest(".cs-bar");
+const snap = (d) => {
+  const cs = d.querySelector(".cs-bar");
+  return {
+    text: d.textContent.replace(cs ? cs.textContent : "\u0000", "").replace(/\s+/g, " "),
+    inputs: [...d.querySelectorAll("input")].filter(out).map((x) => `${x.type}|${x.value}|${x.placeholder}|${x.min}|${x.max}|${x.step}`),
+    selects: [...d.querySelectorAll("select")].filter(out).map((x) => `${x.value}|${[...x.options].map((o) => o.value + ":" + o.textContent).join(",")}`),
+    buttons: [...d.querySelectorAll("button")].filter(out).map((x) => x.textContent.replace(/\s+/g, " ")),
+  };
+};
 const steps = [
   (d) => {},
   (d) => setIn(d.querySelectorAll("input")[0], "45.3"),
@@ -46,4 +51,6 @@ test("소화펌프 — 디자인 변경 전(v2.86.2)과 화면 내용·입력·�
   const t = snap(b).text;
   expect(t).toContain("161.68");
   expect(t).toContain("35.14");
+  // 결과서 단추 — 토출 실양정이 있으면 눌림
+  expect([...b.querySelectorAll(".cs-bar button")].map((x) => [x.textContent, x.disabled])).toEqual([["미리보기", false], ["PDF 저장", false], ["공유하기", false]]);
 });

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import DATA from "../law/data/dateCalcData.json";
 import DateInput from "./DateInput";
+import CalcShare from "./CalcShare";
 import HOL from "../law/data/holidaysKR.json";
 import { makeCalendar, calcItem, calcByCode, toD, fmt, addDays, diffDays } from "../law/dateCalc";
 import {
@@ -684,6 +685,76 @@ function Judge({ stage, base, res, actual, quiet }) {
   );
 }
 
+
+/** (v2.38.43) 결과서(미리보기·PDF 저장·공유하기) 내용 — 화면에 보이는 단계별 만료일·산정 내역·판정·근거를 그대로 옮김 */
+function judgeText(stage, r, quiet) {
+  const grace = stage.cases.every((c) => MONTH_END.has(c.id));
+  const v = verdict({ base: r.from, deadline: r.res.deadline, actual: r.actual, s: SANCTION[stage.item.id], grace });
+  if (v.state === "ok") return { tone: "ok", text: `적합 — 기한 내(${v.early > 0 ? `만료일 ${v.early}일 전` : "만료일 당일"})` };
+  if (v.state === "grace") return { tone: "warn", text: `법정 기한 ${v.days}일 경과 — 처분 기준일 ${dot(v.dispo)} 전이라 과태료·행정처분 대상 아님(소방청 지침)` };
+  const pen = [];
+  if (v.kind === "벌금") pen.push(`벌금 — ${v.headline || "벌금"}`);
+  v.fines.forEach(({ fine, delay, text }) => pen.push(delay ? `과태료 ${delay.amount}만원(${fine.measure === "elapsedFromStart" ? "기준일부터 경과" : "지연"} ${delay.delayDays}일 · 구간 ${delay.label})` : `과태료 ${text || "금액 원문 확인"}`));
+  return { tone: "bad", text: `기한 경과 ${v.days}일 — ${pen.length ? pen.join(" / ") : v.kind ? `${v.kind} 대상` : quiet ? "제재 조항 없음" : "제재 확인필요"}` };
+}
+export function dateReport({ task, g, runs, base, quiet }) {
+  const ok = runs.filter((r) => r.res.ok);
+  if (!ok.length) return null;
+  const head = ok[0];
+  const judged = ok.filter((r) => r.actual).map((r) => ({ r, j: judgeText(r.stage, r, quiet) }));
+  const bad = judged.some((x) => x.j.tone === "bad");
+  const m0 = methodOf(head.stage.item);
+  const blocks = [];
+  ok.forEach((r, n) => {
+    const item = r.stage.item;
+    const m = methodOf(item);
+    const kv = [
+      [`${r.fromLabel}`, dot(r.from)],
+      ["기간 · 계산 방식", `${spanText(item)}${m ? ` · ${m.title.split(" — ")[0]}` : ""}`],
+      ["만료일", `${dot(r.res.deadline)} (${dday(r.res.deadline)}, 작성일 기준)`],
+    ];
+    if (r.dispo) kv.push(["처분 기준일", `${dot(r.dispo)} — 기한이 속한 달의 말일(소방청 지침)`]);
+    if (r.actual) {
+      const j = judgeText(r.stage, r, quiet);
+      kv.push([r.stage.act, dot(r.actual)], ["판정", j.text]);
+    }
+    const t = groupTitle(task, g, r.stage);
+    blocks.push({ h: `${ok.length > 1 ? `${n + 1}단계 · ` : ""}${t}`, kv });
+    blocks.push({ h: `${ok.length > 1 ? `${n + 1}단계 ` : ""}산정 내역`, steps: r.res.steps.map((x) => (quiet ? unNeed(tidy(x, item.lawKey)) : tidy(x, item.lawKey))) });
+  });
+  const basis = [];
+  const seen = new Set();
+  const add = (x) => x && !seen.has(x) && (seen.add(x), basis.push(x));
+  ok.forEach((r) => {
+    r.stage.cases.forEach((c) => add(`${r.stage.cases.length > 1 ? `${caseName(c)}: ` : ""}${prettyRef(c.item.basis, c.item.lawKey)}`));
+    const m = methodOf(r.stage.item);
+    if (m) add(`계산 방식 — ${m.title}${m.basis ? ` (${m.basis})` : ""}`);
+    const s = SANCTION[r.stage.item.id];
+    if (s && s.kind) (s.lines || []).forEach((l) => add(`제재: ${l}`));
+  });
+  const need = !quiet && ok.some((r) => r.stage.cases.some((c) => c.item.status === "확인필요"));
+  return {
+    kind: "민원 기한 산정",
+    title: "민원 처리기한 산정 결과서",
+    sub: `${task.topic} · ${task.name}${task.groups.length > 1 && g.label ? ` · ${g.label}` : ""}`,
+    result: {
+      label: `${groupTitle(task, g, head.stage)} 만료일`,
+      value: dot(head.res.deadline),
+      tone: bad ? "bad" : judged.length && judged.every((x) => x.j.tone === "ok") ? "ok" : "",
+      note: `${head.fromLabel} ${dot(head.from)}부터 ${spanText(head.stage.item)}${judged.length ? ` · ${judged.map((x) => x.j.text.split(" — ")[0]).join(" / ")}` : ""}`,
+    },
+    kpis: [
+      ["기준일", dot(base)],
+      ["기간", spanText(head.stage.item)],
+      ["계산 방식", m0 ? m0.title.split(" — ")[0] : "—"],
+      ok.length > 1 ? ["마지막 단계 만료일", dot(ok[ok.length - 1].res.deadline)] : head.dispo ? ["처분 기준일", dot(head.dispo)] : ["남은 기간", dday(head.res.deadline)],
+    ],
+    blocks,
+    basis,
+    warn: `${need ? "확인필요 항목이 포함되어 있습니다 — 확정 기한으로 사용하지 마십시오. " : ""}민원 날짜계산기는 검증 중인 참고용 도구로 법적 근거로 사용할 수 없습니다. 공휴일(임시공휴일 제외)·근거 데이터 기준이며 최종 기한은 법령 원문·질의회신으로 확인하십시오.`,
+  };
+}
+
 // ------------------------------------------------------------
 // 계산기 화면 — 기준일 → 단계마다 실제 날짜(선임일·신고일 …)
 // ------------------------------------------------------------
@@ -816,6 +887,7 @@ function DeadlineCalc({ task, st, set, wide, pick }) {
             )}
           </div>
           {runs[0] && runs[0].res.ok && <CalendarBox {...view} wide={wide} marks={allMarks} ring={ring} info={info} legend={legend} />}
+          <CalcShare build={() => dateReport({ task, g, runs, base: st.base, quiet })} wait="기준일을 넣으면 결과서를 만들 수 있습니다." />
         </>
       ) : needGi ? (
         <Waiting label="구분" verb="선택" what="다음 단계" />

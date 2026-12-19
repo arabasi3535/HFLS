@@ -108,7 +108,7 @@ test("첫 화면 — 업무만 고르면 기준일 + 단계 날짜 칸, 결과(�
   expect(div.querySelector(".dcx-cal")).toBeNull();
   setVal(baseInput(div), "2026-12-01");
   const main = div.querySelector(".dcx-main");
-  expect([...main.children].map((x) => x.className.split(" ")[0])).toEqual(["dcx-pickers", "dcx-stages", "dcx-cal"]); // 고르기 → 결과 → 달력
+  expect([...main.children].map((x) => x.className.split(" ")[0])).toEqual(["dcx-pickers", "dcx-stages", "dcx-cal", "cs-bar"]); // 고르기 → 결과 → 달력 → 결과서(v2.38.43)
   // 기준일만 — 선임 만료일만
   expect(res(div).length).toBe(1);
   expect(resTitle(div)).toBe("선임 만료일");
