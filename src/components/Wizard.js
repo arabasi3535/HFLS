@@ -1,4 +1,5 @@
 import { useMemo, Fragment } from "react";
+import DateInput from "./DateInput";
 import { USES, USE_GROUPS, getUse, USE_SHORT } from "../law/uses";
 import { mixName, MIX_EXCLUDE } from "../law/mixed";
 import { D, getLawSystem } from "../law/sources";
@@ -200,7 +201,7 @@ export default function Wizard({ mode, input, setInput, onTool, errors }) {
             <span className="w-no">1</span>건축허가일
           </div>
           <Field label="최초 건축허가(설계허가)일" req hint="건축물대장의 허가일 — 건축허가등 신청일 기준으로 당시 법령을 적용합니다.">
-            <input type="date" value={date} onChange={(e) => set("date", e.target.value)} onBlur={(e) => set("date", e.target.value)} className={errors.date ? "err" : ""} />
+            <DateInput label="최초 건축허가(설계허가)일" value={date} onChange={(v) => set("date", v)} invalid={!!errors.date} />
           </Field>
           {errors.date && <div className="w-err">{errors.date}</div>}
           {date && (
@@ -410,7 +411,7 @@ export default function Wizard({ mode, input, setInput, onTool, errors }) {
             )}
             {need.completed && (
               <Field label="사용승인일(완공일)" hint="건축물대장 기준 — 부칙 소급·자체점검 시기 판정용">
-                <input type="date" value={input.completed || ""} onChange={(e) => set("completed", e.target.value)} onBlur={(e) => set("completed", e.target.value)} />
+                <DateInput label="완공일" value={input.completed || ""} onChange={(v) => set("completed", v)} />
               </Field>
             )}
           </div>

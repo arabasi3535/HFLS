@@ -56,21 +56,21 @@ test("맨 처음 넣은 기준일이 바로 반영됨(초기화 표시가 처음
   if (radios.length) await click(radios[0]);
   await flush();
   expect(cell().textContent).not.toContain("초기화");
-  const base = () => div.querySelector('input[type="date"][aria-label="기준일"]');
+  const base = () => div.querySelector('input[data-date][aria-label="기준일"]');
   expect(base()).not.toBeNull();
   await typeDate(base(), "2026-12-01");
   await flush();
   expect(base().value).toBe("2026-12-01");
   expect(div.querySelector(".dcx-stages .dcx-panel")).not.toBeNull();
   expect(cell().textContent).toContain("초기화");
-  // 휴대폰 날짜 창이 바뀜 알림 없이 칸 값만 바꾼 경우 — 칸을 떠날 때(blur) 반영
-  const next = () => [...div.querySelectorAll('.dcx-dates input[type="date"]')][1];
-  await act(async () => {
-    setter.call(next(), "2026-12-05");
-    next().dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
-  });
+  // (v2.38.42) 앱 안 달력 — 📅을 눌러 날짜를 누르면 처음부터 바로 반영
+  const next = () => [...div.querySelectorAll(".dcx-dates .di")][1];
+  await click(next().querySelector(".di-btn"));
+  const day = [...div.querySelectorAll(".di-cal .di-day")].find((b) => b.textContent === "5");
+  await click(day);
   await flush();
-  expect(next().value).toBe("2026-12-05");
+  expect(next().querySelector("input").value).toMatch(/^\d{4}-\d{2}-05$/);
+  expect(div.querySelector(".di-cal")).toBeNull();
   expect(div.querySelectorAll(".dcx-stages .dcx-panel").length).toBeGreaterThan(1);
   act(() => root.unmount());
 });

@@ -35,6 +35,7 @@ import {
   QUIET_TOPICS,
 } from "../law/dateCalcView";
 import { useBack } from "../lib/backNav";
+import DateInput from "./DateInput";
 
 // ============================================================
 // 보조 계산기 › 민원 날짜계산기(관리자 전용, 검증 중)
@@ -329,15 +330,11 @@ function Waiting({ label, what, verb = "입력" }) {
 
 /** (v2.38.32) 날짜 칸 하나 — 이름은 칸 위, 칸들은 옆으로 나란히(.dcx-dates) */
 function DateField({ label, value, set, clear, hint }) {
-  // (v2.38.41) 휴대폰 날짜 창에서 고른 값이 바뀜 알림 없이 칸에만 들어가는 경우 — 칸을 떠날 때(blur)도 칸 값과 맞춤
-  const pick = (e) => {
-    const v = e.target.value;
-    if (v !== value && (v || clear)) set(v);
-  };
   return (
     <div className="dcx-df">
       <span className="dcx-df-k">{label}</span>
-      <input type="date" aria-label={label} value={value} onChange={pick} onInput={pick} onBlur={pick} />
+      {/* (v2.38.42) 휴대폰 기본 날짜 창 대신 앱 안 달력·직접 입력(DateInput) — 기본 창은 첫 「확인」이 반영되지 않았음 */}
+      <DateInput label={label} value={value} onChange={(v) => (v || clear) && v !== value && set(v)} />
       <div className="dcx-df-b">
         <button type="button" className="dcx-today" onClick={() => set(todayKST())}>
           오늘
@@ -942,7 +939,7 @@ function CompareTool() {
         <label className="dcx-cmp-f">
           <span>기준일</span>
           <span className={`dcx-ph-wrap${baseIn ? "" : " is-blank"}`}>
-            <input type="date" value={baseIn} aria-label="기준일" onChange={(e) => setBase(e.target.value)} onBlur={(e) => e.target.value !== baseIn && setBase(e.target.value)} />
+            <DateInput label="기준일" value={baseIn} onChange={setBase} />
             {!baseIn && <span className="dcx-ph" aria-hidden="true">{CMP_EX.label}</span>}
           </span>
         </label>

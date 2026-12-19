@@ -1,4 +1,5 @@
 import { useState } from "react";
+import DateInput from "./DateInput";
 import { copyText } from "../lib/share";
 import { askLink } from "../lib/download";
 import { STDS } from "./lawHistStds";
@@ -195,7 +196,7 @@ export default function LawHistTab() {
         <>
         <label className="lh-date">
           기준일
-          <input type="date" value={date} min="1958-01-01" max="2099-12-31" onChange={(e) => setDate(e.target.value)} onBlur={(e) => setDate(e.target.value)} onKeyDown={(e) => e.key === "Enter" && lookup()} />
+          <DateInput label="기준일" value={date} onChange={setDate} onEnter={lookup} />
         </label>
         <button type="button" className="btn pri" disabled={!!busy || !ready} onClick={lookup}>
           {busy === "lookup" ? "찾는 중…" : "조회"}

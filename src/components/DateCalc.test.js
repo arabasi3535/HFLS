@@ -72,7 +72,7 @@ const pick = (st, text) => {
   choose(st, text);
   fillFirst(root);
 };
-const baseInput = (div) => step(div, "날짜").querySelector('input[type="date"]');
+const baseInput = (div) => step(div, "날짜").querySelector('input[data-date]');
 const resDate = (div) => div.querySelector(".dcx-res-date b").textContent;
 const setWide = (on) => {
   window.matchMedia = on ? () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) : undefined;

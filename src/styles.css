@@ -2628,3 +2628,24 @@ html { scroll-padding-top: calc(var(--nav-h, 0px) + 8px); }
   .dcx-cell.over b { color: #ffd2cc !important; }
   .dcx-sw.over { background: #7a2a22; }
 }
+
+/* (v2.38.42) 날짜 칸 — 휴대폰 기본 날짜 창 대신 앱 안 달력(DateInput.js) */
+.di { position: relative; display: flex; align-items: stretch; width: 100%; min-width: 0; }
+.di input[data-date] { flex: 1; min-width: 0; padding-right: 40px; font-variant-numeric: tabular-nums; }
+.di.err input[data-date] { border-color: var(--brand); }
+.di-btn { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: 34px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: transparent; color: var(--ink2); cursor: pointer; }
+.di-btn:hover, .di-btn[aria-expanded="true"] { background: var(--line2); color: var(--accent); }
+.di-cal { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 300; width: min(320px, calc(100vw - 24px)); background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28); padding: 10px; font-size: 14px; }
+.di-cal-h { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+.di-cal-h select { flex: 1; width: auto; padding: 6px 6px; font-size: 14px; }
+.di-nav { flex: none; width: 36px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer; }
+.di-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
+.di-wk { font-size: 11.5px; color: var(--muted); padding: 3px 0; }
+.di-wk.sun, .di-day.sun { color: #d92d20; }
+.di-wk.sat, .di-day.sat { color: #2563eb; }
+.di-day { height: 38px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.di-day:hover { background: var(--line2); }
+.di-day.today { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.di-day.on { background: var(--navy); color: #fff; font-weight: 700; }
+.di-cal-f { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.di-cal-f button { flex: 1; height: 38px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }

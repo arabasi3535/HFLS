@@ -6,6 +6,8 @@ import CombustibleCalc from "./CombustibleCalc";
 import AcademyCalc, { newUnit } from "./AcademyCalc";
 import { windowlessFloor, occupancy, OCC_TYPES, areaVal } from "../law/tools";
 import { useBackHistory } from "../lib/backNav";
+import CalcShare from "./CalcShare";
+import { windowlessReport, occReport, cbReport, hzReport, academyReport } from "../lib/calcReport";
 
 const DateCalc = lazy(() => import("./DateCalc")); // (v2.76.0) 민원 날짜계산기 — 근거 데이터가 커서 열 때만 불러옴
 
@@ -452,6 +454,12 @@ export default function Tools({ link, onApply, adminMode }) {
       {sub === "cb" && <CombustibleCalc st={cb} setSt={setCb} onApply={onApply} />}
       {sub === "haz" && <HazmatCalc st={hz} setSt={setHz} />}
       {sub === "academy" && <AcademyCalc st={ac} setSt={setAc} />}
+      {/* (v2.38.42) 결과서 — 미리보기·PDF 저장·공유하기(펌프·날짜계산기는 각 화면 안에) */}
+      {sub === "windowless" && <CalcShare build={() => windowlessReport(wl)} wait="바닥면적과 개구부를 넣으면 결과서를 만들 수 있습니다." />}
+      {sub === "occ" && <CalcShare build={() => occReport(oc)} wait="산정 구분과 면적(인원)을 넣으면 결과서를 만들 수 있습니다." />}
+      {sub === "cb" && <CalcShare build={() => cbReport(cb)} wait="용도·품명·수량을 넣으면 결과서를 만들 수 있습니다." />}
+      {sub === "haz" && <CalcShare build={() => hzReport(hz)} wait="물질과 수량을 넣으면 결과서를 만들 수 있습니다." />}
+      {sub === "academy" && <CalcShare build={() => academyReport(ac)} wait="학원 바닥면적을 넣으면 결과서를 만들 수 있습니다." />}
       {adminMode && sub === "dates" && (
         <Suspense fallback={<div className="empty">불러오는 중…</div>}>
           <DateCalc />
