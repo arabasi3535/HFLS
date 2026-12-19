@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import DateInput from "./DateInput";
 import { WM_FORMS, wmForm, wmRows, optVals, results, emptyWm, emptyCard, KFSI, RESULTS } from "../law/wm";
 import { HZ_ITEMS, HZ_CLASSES, hzItem, hzTotal, hzFmt } from "../law/hazmat";
 import WmDoc from "./WmDoc";
@@ -151,7 +152,11 @@ function FormEditor({ f, st, setSt, all }) {
   const I = (label, k, type = "text", ph) => (
     <label className="w-field">
       <span className="w-label">{label}</span>
-      <input type={type} value={h[k] || ""} placeholder={ph || ""} onChange={(e) => setH(k, e.target.value)} />
+      {type === "date" ? (
+        <DateInput value={h[k] || ""} label={label} onChange={(v) => setH(k, v)} />
+      ) : (
+        <input type={type} value={h[k] || ""} placeholder={ph || ""} onChange={(e) => setH(k, e.target.value)} />
+      )}
     </label>
   );
   return (

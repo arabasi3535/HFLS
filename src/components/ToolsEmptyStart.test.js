@@ -77,14 +77,13 @@ test("방식 비교 도구 — 빈 칸 + 회색 예시, 예시 값으로 흐리�
   expect(dateIn.value).toBe("");
   expect(nIn.value).toBe("");
   expect(nIn.placeholder).toBe("10");
-  expect(card.querySelector(".dcx-ph").textContent).toBe("2027. 1. 29.");
+  expect(dateIn.placeholder).toBe("예: 2027. 1. 29.");
   expect(card.className).toContain("ex");
   expect(card.querySelector(".dcx-ex-note")).not.toBeNull();
   expect(card.querySelector(".dcx-cmp tr").textContent).toContain("2027. 2. 10.");
   setVal(dateIn, "2027-03-02");
   setVal(nIn, "3");
   expect(card.className).not.toContain(" ex");
-  expect(card.querySelector(".dcx-ph")).toBeNull();
   expect(card.querySelector(".dcx-cmp tr").textContent).toContain("2027. 3. 5.");
   act(() => root.unmount());
 });
@@ -108,10 +107,9 @@ test("방식 비교 도구 — 기준일 칸이 앱 공통 점선 상자(.empty)
   const btns = [...div.querySelectorAll("button")];
   const tab = btns.find((x) => x.textContent.trim() === "계산 원칙");
   if (tab) click(tab);
-  const wrap = div.querySelector(".dcx-ph-wrap");
+  const wrap = div.querySelector(".dcx-cmp-in .di");
   expect(wrap).not.toBeNull();
   expect(wrap.classList.contains("empty")).toBe(false);
-  expect(wrap.classList.contains("is-blank")).toBe(true);
   expect(div.querySelector(".dcx-cmp-in .empty")).toBeNull();
   act(() => root.unmount());
 });

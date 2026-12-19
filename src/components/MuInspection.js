@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import DateInput from "./DateInput";
 import { MU_TYPES, MU_ITEMS, MU_NUM, MU_RESULTS, MU_QUALS, muType, muResults, emptyMu, quarterOf } from "../law/mu";
 import FileBar from "./FileBar";
 import { saveBlob, saveText } from "../lib/download";
@@ -191,7 +192,11 @@ export default function MuInspection() {
   const I = (label, k, type = "text", ph, wide) => (
     <label className={`w-field ${wide ? "wide" : ""}`}>
       <span className="w-label">{label}</span>
-      <input type={type} value={h[k] || ""} placeholder={ph || ""} onChange={(e) => setH(k, e.target.value)} />
+      {type === "date" ? (
+        <DateInput value={h[k] || ""} label={label} onChange={(v) => setH(k, v)} />
+      ) : (
+        <input type={type} value={h[k] || ""} placeholder={ph || ""} onChange={(e) => setH(k, e.target.value)} />
+      )}
     </label>
   );
 

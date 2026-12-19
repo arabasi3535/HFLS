@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import DateInput from "./DateInput";
 import ReportForm from "./ReportForm";
 import StaffingCalc from "./StaffingCalc";
 import FileBar from "./FileBar";
@@ -322,13 +323,13 @@ export default function InspectionReport({ variant = "owner", seed, onGoExisting
               <input value={rep.station} placeholder={stationInfo(rep.addr).station || "○○소방서장"} onChange={(e) => set("station", e.target.value)} />
             </F>
             <F label="점검 시작일" req>
-              <input type="date" value={rep.from} onChange={(e) => set("from", e.target.value)} onBlur={(e) => set("from", e.target.value)} />
+              <DateInput value={rep.from} onChange={(v) => set("from", v)} />
             </F>
             <F label="점검 종료일" req hint={`총 점검일수 ${daysInclusive(rep.from, rep.to) || "—"}일`}>
-              <input type="date" value={rep.to} onChange={(e) => set("to", e.target.value)} onBlur={(e) => set("to", e.target.value)} />
+              <DateInput value={rep.to} onChange={(v) => set("to", v)} />
             </F>
             <F label="보고서 작성일">
-              <input type="date" value={rep.reportDate} onChange={(e) => set("reportDate", e.target.value)} onBlur={(e) => set("reportDate", e.target.value)} />
+              <DateInput value={rep.reportDate} onChange={(v) => set("reportDate", v)} />
             </F>
           </div>
           {pro && (
@@ -439,7 +440,7 @@ export default function InspectionReport({ variant = "owner", seed, onGoExisting
               </select>
             </F>
             <F label="최근 교육이수일">
-              <input type="date" value={rep.manager.edu} onChange={(e) => setIn("manager", "edu", e.target.value)} onBlur={(e) => setIn("manager", "edu", e.target.value)} />
+              <DateInput value={rep.manager.edu} onChange={(v) => setIn("manager", "edu", v)} />
             </F>
           </div>
           <div className="ir-optgrid">
@@ -469,10 +470,10 @@ export default function InspectionReport({ variant = "owner", seed, onGoExisting
               </F>
               <span />
               <F label="가입 시작일">
-                <input type="date" value={rep.insurance.from} onChange={(e) => setIn("insurance", "from", e.target.value)} onBlur={(e) => setIn("insurance", "from", e.target.value)} />
+                <DateInput value={rep.insurance.from} onChange={(v) => setIn("insurance", "from", v)} />
               </F>
               <F label="가입 종료일">
-                <input type="date" value={rep.insurance.to} onChange={(e) => setIn("insurance", "to", e.target.value)} onBlur={(e) => setIn("insurance", "to", e.target.value)} />
+                <DateInput value={rep.insurance.to} onChange={(v) => setIn("insurance", "to", v)} />
               </F>
               <F label="대인(천만원)">
                 <input value={rep.insurance.person} onChange={(e) => setIn("insurance", "person", e.target.value)} />
@@ -487,10 +488,10 @@ export default function InspectionReport({ variant = "owner", seed, onGoExisting
         <Sec title="4. 건축물 정보" sub="검토 결과에서 자동 입력 — 확인만" open={false}>
           <div className="w-grid3">
             <F label="건축허가일">
-              <input type="date" value={rep.bld.permit} onChange={(e) => setIn("bld", "permit", e.target.value)} onBlur={(e) => setIn("bld", "permit", e.target.value)} />
+              <DateInput value={rep.bld.permit} onChange={(v) => setIn("bld", "permit", v)} />
             </F>
             <F label="사용승인일">
-              <input type="date" value={rep.bld.approval} onChange={(e) => setIn("bld", "approval", e.target.value)} onBlur={(e) => setIn("bld", "approval", e.target.value)} />
+              <DateInput value={rep.bld.approval} onChange={(v) => setIn("bld", "approval", v)} />
             </F>
             <F label="연면적(㎡)">
               <input type="number" value={rep.bld.area} onChange={(e) => setIn("bld", "area", e.target.value)} />
@@ -729,10 +730,10 @@ export default function InspectionReport({ variant = "owner", seed, onGoExisting
           <Sec title="8. 이행계획서(별지 제10호서식)" sub={`불량 ${defs.length}건 — 함께 출력`}>
             <div className="w-grid2">
               <F label="이행조치 필요기간 시작">
-                <input type="date" value={rep.plan10.from} onChange={(e) => setIn("plan10", "from", e.target.value)} onBlur={(e) => setIn("plan10", "from", e.target.value)} />
+                <DateInput value={rep.plan10.from} onChange={(v) => setIn("plan10", "from", v)} />
               </F>
               <F label="이행조치 필요기간 종료">
-                <input type="date" value={rep.plan10.to} onChange={(e) => setIn("plan10", "to", e.target.value)} onBlur={(e) => setIn("plan10", "to", e.target.value)} />
+                <DateInput value={rep.plan10.to} onChange={(v) => setIn("plan10", "to", v)} />
               </F>
             </div>
             {defs.map((d) => {
@@ -743,9 +744,9 @@ export default function InspectionReport({ variant = "owner", seed, onGoExisting
                   <span>
                     {d.code} {d.row} — {d.text}
                   </span>
-                  <input type="date" value={p.from || ""} onChange={(e) => upd("from", e.target.value)} onBlur={(e) => upd("from", e.target.value)} />
+                  <DateInput value={p.from || ""} onChange={(v) => upd("from", v)} />
                   <span>~</span>
-                  <input type="date" value={p.to || ""} onChange={(e) => upd("to", e.target.value)} onBlur={(e) => upd("to", e.target.value)} />
+                  <DateInput value={p.to || ""} onChange={(v) => upd("to", v)} />
                 </div>
               );
             })}

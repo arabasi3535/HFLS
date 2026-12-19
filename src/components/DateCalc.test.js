@@ -72,7 +72,7 @@ const pick = (st, text) => {
   choose(st, text);
   fillFirst(root);
 };
-const baseInput = (div) => step(div, "날짜").querySelector('input[type="date"]');
+const baseInput = (div) => step(div, "날짜").querySelector('input.di-in');
 const resDate = (div) => div.querySelector(".dcx-res-date b").textContent;
 const setWide = (on) => {
   window.matchMedia = on ? () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) : undefined;
@@ -103,7 +103,7 @@ test("첫 화면 — 업무만 고르면 기준일 + 단계 날짜 칸, 결과(�
   expect(step(div, "대상")).toBeUndefined();
   expect(step(div, "안내")).toBeUndefined();
   // 날짜 칸 3개 — 기준일·선임일·신고일
-  expect([...div.querySelectorAll(".dcx-pickers input[type=date]")].map((x) => x.getAttribute("aria-label"))).toEqual(["기준일", "선임일", "신고일"]);
+  expect([...div.querySelectorAll(".dcx-pickers input.di-in")].map((x) => x.getAttribute("aria-label"))).toEqual(["기준일", "선임일", "신고일"]);
   expect(div.querySelector(".dcx-wait").textContent).toBe("기준일 입력 시 만료일·산정 내역 표시");
   expect(div.querySelector(".dcx-cal")).toBeNull();
   setVal(baseInput(div), "2026-12-01");
@@ -217,7 +217,7 @@ test("소방안전관리자 — 확인필요 표시·문구 없음(근거 접기
   for (const k of ["선임기간 지정 통보", "실무교육·감독자 교육"]) {
     pick(step(div, "업무"), k);
     setVal(baseInput(div), "2027-01-15");
-    setVal(div.querySelectorAll(".dcx-pickers input[type=date]")[1], "2028-12-29");
+    setVal(div.querySelectorAll(".dcx-pickers input.di-in")[1], "2028-12-29");
     div.querySelectorAll(".dcx-more").forEach((b) => click(b));
     expect(div.querySelector(".dcx-main").textContent.split("관련 해석례")[0]).not.toMatch(/확인\s?필요/);
   }
@@ -237,7 +237,7 @@ test("자체점검 — 결과 보고 → 이행 완료 → 이행완료 보고�
   pick(step(div, "분야"), "자체점검");
   pick(step(div, "업무"), "결과 보고·이행");
   expect(chosen(step(div, "구분"))).toContain("수리·정비(10일)");
-  expect([...div.querySelectorAll(".dcx-pickers input[type=date]")].map((x) => x.getAttribute("aria-label"))).toEqual(["기준일", "보고일", "이행 완료일", "완료 보고일"]);
+  expect([...div.querySelectorAll(".dcx-pickers input.di-in")].map((x) => x.getAttribute("aria-label"))).toEqual(["기준일", "보고일", "이행 완료일", "완료 보고일"]);
   setVal(baseInput(div), "2027-01-15");
   expect(resDate(div)).toBe("2027. 2. 5.(금)");
   expect(resTitle(div)).toBe("결과 보고 만료일");
@@ -289,8 +289,8 @@ test("모든 업무·구분 — 결과·근거에 계산 기호 없음, 실제 �
       for (let j = 0; j < n; j++) {
         if (step(div, "구분")) click(step(div, "구분").querySelectorAll(".dcx-opt")[j]);
         setVal(baseInput(div), "2027-03-02");
-        const ins = [...div.querySelectorAll(".dcx-pickers input[type=date]")].slice(1);
-        ins.forEach((x, i) => setVal(div.querySelectorAll(".dcx-pickers input[type=date]")[i + 1], `${2028 + i}-12-2${i}`)); // 모두 넘김
+        const ins = [...div.querySelectorAll(".dcx-pickers input.di-in")].slice(1);
+        ins.forEach((x, i) => setVal(div.querySelectorAll(".dcx-pickers input.di-in")[i + 1], `${2028 + i}-12-2${i}`)); // 모두 넘김
         expect(res(div).length).toBe(ins.length);
         visits += 1;
         judges(div).forEach((jx, i) => {
@@ -335,7 +335,7 @@ test("계산 원칙 — 비교표·비교 도구·지연기간 원칙, 유형을
   pick(step(div, "분야"), "위험물 안전관리");
   pick(step(div, "업무"), "안전관리자 선임·선임신고");
   expect(choices(step(div, "업무"))).toEqual(["안전관리자 선임·선임신고", "정기점검·지위승계·용도폐지"]);
-  expect([...div.querySelectorAll(".dcx-pickers input[type=date]")].map((x) => x.getAttribute("aria-label"))).toEqual(["기준일", "선임일", "신고일"]);
+  expect([...div.querySelectorAll(".dcx-pickers input.di-in")].map((x) => x.getAttribute("aria-label"))).toEqual(["기준일", "선임일", "신고일"]);
   setVal(baseInput(div), "2026-12-01");
   setVal(dateIn(div, "선임일"), "2026-12-25");
   expect(resDateK(div, 1)).toBe("2027. 1. 8.(금)");

@@ -1,4 +1,4 @@
-// (v2.38.41) 앱 전체에서 — 관리자 › 보조 계산기 › 민원 날짜계산기, 맨 처음 넣은 날짜가 바로 반영되는지(「초기화」 표시가 처음 생기는 순간 포함)
+// (v2.38.41·42) 앱 전체에서 — 관리자 › 보조 계산기 › 민원 날짜계산기, 맨 처음 넣은 날짜가 바로 반영되는지(「초기화」 표시가 처음 생기는 순간 포함)
 import { createRoot } from "react-dom/client";
 import { act } from "react";
 import App from "./App";
@@ -56,19 +56,23 @@ test("맨 처음 넣은 기준일이 바로 반영됨(초기화 표시가 처음
   if (radios.length) await click(radios[0]);
   await flush();
   expect(cell().textContent).not.toContain("초기화");
-  const base = () => div.querySelector('input[type="date"][aria-label="기준일"]');
+  const base = () => div.querySelector('input.di-in[aria-label="기준일"]');
   expect(base()).not.toBeNull();
   await typeDate(base(), "2026-12-01");
   await flush();
   expect(base().value).toBe("2026-12-01");
   expect(div.querySelector(".dcx-stages .dcx-panel")).not.toBeNull();
   expect(cell().textContent).toContain("초기화");
-  // 휴대폰 날짜 창이 바뀜 알림 없이 칸 값만 바꾼 경우 — 칸을 떠날 때(blur) 반영
-  const next = () => [...div.querySelectorAll('.dcx-dates input[type="date"]')][1];
-  await act(async () => {
-    setter.call(next(), "2026-12-05");
-    next().dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
-  });
+  // (v2.38.42) 휴대폰 기본 날짜 창 대신 앱 안 달력 — 첫 번째 누름에 바로 반영(확인 단추 없음)
+  await click(base().parentNode.querySelector(".di-cal"));
+  expect(document.querySelector(".di-pop")).not.toBeNull();
+  await click(document.querySelector('.di-pop button[data-date="2026-12-03"]'));
+  await flush();
+  expect(document.querySelector(".di-pop")).toBeNull();
+  expect(base().value).toBe("2026-12-03");
+  // 숫자 8자리 직접 입력도 바로 반영
+  const next = () => [...div.querySelectorAll(".dcx-dates input.di-in")][1];
+  await typeDate(next(), "20261205");
   await flush();
   expect(next().value).toBe("2026-12-05");
   expect(div.querySelectorAll(".dcx-stages .dcx-panel").length).toBeGreaterThan(1);

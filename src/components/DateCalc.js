@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import DATA from "../law/data/dateCalcData.json";
+import DateInput from "./DateInput";
 import HOL from "../law/data/holidaysKR.json";
 import { makeCalendar, calcItem, calcByCode, toD, fmt, addDays, diffDays } from "../law/dateCalc";
 import {
@@ -329,15 +330,14 @@ function Waiting({ label, what, verb = "입력" }) {
 
 /** (v2.38.32) 날짜 칸 하나 — 이름은 칸 위, 칸들은 옆으로 나란히(.dcx-dates) */
 function DateField({ label, value, set, clear, hint }) {
-  // (v2.38.41) 휴대폰 날짜 창에서 고른 값이 바뀜 알림 없이 칸에만 들어가는 경우 — 칸을 떠날 때(blur)도 칸 값과 맞춤
-  const pick = (e) => {
-    const v = e.target.value;
+  // (v2.38.42) 휴대폰 기본 날짜 창 대신 앱 안 달력 + 직접 입력(DateInput) — 기본 창은 첫 「확인」이 반영 안 됐음(v2.38.41로도 안 고쳐짐)
+  const pick = (v) => {
     if (v !== value && (v || clear)) set(v);
   };
   return (
     <div className="dcx-df">
       <span className="dcx-df-k">{label}</span>
-      <input type="date" aria-label={label} value={value} onChange={pick} onInput={pick} onBlur={pick} />
+      <DateInput label={label} value={value} onChange={pick} />
       <div className="dcx-df-b">
         <button type="button" className="dcx-today" onClick={() => set(todayKST())}>
           오늘
@@ -941,10 +941,7 @@ function CompareTool() {
         {/* (v2.38.20) 빈 칸 표시는 is-blank — 앱 공통 .empty(점선 상자·큰 여백)와 이름이 겹쳐 기준일 칸만 상자 안으로 밀렸음 */}
         <label className="dcx-cmp-f">
           <span>기준일</span>
-          <span className={`dcx-ph-wrap${baseIn ? "" : " is-blank"}`}>
-            <input type="date" value={baseIn} aria-label="기준일" onChange={(e) => setBase(e.target.value)} onBlur={(e) => e.target.value !== baseIn && setBase(e.target.value)} />
-            {!baseIn && <span className="dcx-ph" aria-hidden="true">{CMP_EX.label}</span>}
-          </span>
+          <DateInput value={baseIn} label="기준일" onChange={setBase} placeholder={`예: ${CMP_EX.label}`} />
         </label>
         <label className="dcx-cmp-f">
           <span>기간(일)</span>
