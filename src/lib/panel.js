@@ -3,6 +3,7 @@
 //  · usePanelActive(): 지금 보이는 탭 안인지 — 감춰진 탭은 뒤로가기를 가로채지 않고, 영상·카메라는 멈춤
 //  · 탭 사이 이동 요청(질의회신 바로 검색, 보조 계산기 하위 탭 열기)은 이미 열려 있는 탭도 받도록 창 이벤트(hfls-go)로 보냄
 import { createContext, createElement, useContext, useEffect, useRef } from "react";
+import { useDbg } from "./dbg";
 
 const Active = createContext(true);
 
@@ -10,6 +11,7 @@ export const usePanelActive = () => useContext(Active);
 
 export function Pane({ show, children, ...rest }) {
   const parent = useContext(Active);
+  useDbg("Pane:" + (rest["data-k"] || "?"));
   return createElement(
     Active.Provider,
     { value: parent && !!show },

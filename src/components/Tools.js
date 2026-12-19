@@ -7,6 +7,7 @@ import AcademyCalc, { newUnit } from "./AcademyCalc";
 import { windowlessFloor, occupancy, OCC_TYPES, areaVal } from "../law/tools";
 import { useBackHistory } from "../lib/backNav";
 import CalcShare from "./CalcShare";
+import { useDbg, dbgLog } from "../lib/dbg";
 import { windowlessReport, occReport, cbReport, hzReport, academyReport } from "../lib/calcReport";
 
 const DateCalc = lazy(() => import("./DateCalc")); // (v2.76.0) 민원 날짜계산기 — 근거 데이터가 커서 열 때만 불러옴
@@ -174,6 +175,7 @@ export function resetPart(kind, st) {
 }
 
 function Windowless({ st, setSt, onApply }) {
+  useDbg("WL");
   const floors = st.floors && st.floors.length ? st.floors : [floor0(1)];
   const setFloors = (f) => setSt({ ...st, floors: f });
   const upd = (i, patch) => setFloors(floors.map((f, j) => (j === i ? { ...f, ...patch } : f)));
@@ -399,7 +401,8 @@ const SUBS = [
 
 export default function Tools({ link, onApply, adminMode }) {
   const subs = SUBS.filter((x) => !x[2] || adminMode);
-  const [all, setAll] = useState(load);
+  const [all, setAll] = useState(() => (dbgLog("load"), load()));
+  useDbg("Tools", all.windowless && all.windowless.floors ? all.windowless.floors.map((f) => f.area) : null);
   const [sub, setSub] = useState(() => {
     const s = link ? link.kind : all.sub;
     return subs.some(([k]) => k === s) ? s : "windowless"; // (v2.49.0) 착공·감리 판정 탭 삭제 — 결과 화면에서 바로 판정

@@ -24,6 +24,7 @@ import AdminLogin from "./components/AdminLogin";
 import { lineTag } from "./lib/versionTags";
 import { useBackHistory } from "./lib/backNav";
 import { Pane, sendGo } from "./lib/panel";
+import { useDbg as useDbgX } from "./lib/dbg";
 import { RESET_TABS, clearTab, clearAll, hasInput, loadDirty, saveDirty, isEdit } from "./lib/tabReset";
 import { ResetAsk, HomeAsk } from "./components/ResetAsk";
 import UpdateNotice, { openNotice } from "./components/UpdateNotice";
@@ -160,6 +161,7 @@ export default function App() {
   // (v2.38.25) 탭을 옮겨도 입력 유지 — 한 번 연 탭은 감춰 둘 뿐 지우지 않음(lib/tabReset.js KEEP_ALIVE), 탭별 초기화·전체 초기화
   const [seen, setSeen] = useState(() => ({ [tab]: true }));
   useEffect(() => setSeen((p) => (p[tab] ? p : { ...p, [tab]: true })), [tab]);
+  useDbgX("App");
   const [rk, setRk] = useState({}); // 탭별 초기화 횟수 — 바뀌면 그 탭 화면을 새로 그림
   const [dirty, setDirty] = useState(() => loadDirty(safeStore("localStorage"), safeStore("sessionStorage")));
   useEffect(() => saveDirty(dirty, safeStore("localStorage"), safeStore("sessionStorage")), [dirty]);
@@ -640,7 +642,7 @@ export default function App() {
           </div>
         )}
         {!IS_PUBLIC && (seen.bldreg || tab === "bldreg") && (
-          <Pane key={`bldreg-${rk.bldreg || 0}`} show={tab === "bldreg"} {...watch("bldreg")}>
+          <Pane key={`bldreg-${rk.bldreg || 0}`} show={tab === "bldreg"} {...watch("bldreg")} data-k="bldreg">
           <Suspense fallback={<div className="empty">불러오는 중…</div>}>
             <BldRegTab
               seed={bldSeed}
@@ -657,14 +659,14 @@ export default function App() {
           </Pane>
         )}
         {(seen.tools || tab === "tools") && (
-          <Pane key={`tools-${rk.tools || 0}`} show={tab === "tools"} {...watch("tools")}>
+          <Pane key={`tools-${rk.tools || 0}`} show={tab === "tools"} {...watch("tools")} data-k="tools">
           <Suspense fallback={<div className="empty">불러오는 중…</div>}>
             <Tools link={toolLink} onApply={onToolApply} adminMode={adminMode} />
           </Suspense>
           </Pane>
         )}
         {tab === "inspect" && (
-          <Pane key={`inspect-${rk.inspect || 0}`} show {...watch("inspect")}>
+          <Pane key={`inspect-${rk.inspect || 0}`} show {...watch("inspect")} data-k="inspect">
           <Suspense fallback={<div className="empty">불러오는 중…</div>}>
             <InspectTab
               sub={inspSub}
@@ -679,7 +681,7 @@ export default function App() {
           </Pane>
         )}
         {!IS_PUBLIC && (seen.etc || tab === "etc") && (
-          <Pane key={`etc-${rk.etc || 0}`} show={tab === "etc"} {...watch("etc")}>
+          <Pane key={`etc-${rk.etc || 0}`} show={tab === "etc"} {...watch("etc")} data-k="etc">
           <Suspense fallback={<div className="empty">불러오는 중…</div>}>
             <EtcTab
               onGo={(t, sub) => {
@@ -701,7 +703,7 @@ export default function App() {
           </Pane>
         )}
         {(seen.field || tab === "field") && (
-          <Pane key={`field-${rk.field || 0}`} show={tab === "field"} {...watch("field")}>
+          <Pane key={`field-${rk.field || 0}`} show={tab === "field"} {...watch("field")} data-k="field">
             <Suspense fallback={<div className="empty">불러오는 중…</div>}>
               <SiteCheckTab />
             </Suspense>
