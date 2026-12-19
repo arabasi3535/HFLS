@@ -95,7 +95,8 @@ describe("데이터 반영 확인", () => {
     const tasks = taskList(curatedItems(DATA.items));
     const cs = (key) => tasks.find((t) => t.key === key).cases;
     expect(guideLines(cs("fsm-edu").filter((c) => c.id === "HW-088"))[0]).toContain("이수기한이 속한 달의 말일");
-    expect(guideLines(cs("fsm").filter((c) => ["HW-058", "HW-060"].includes(c.id)))[0]).toMatch(/^권리 취득일\(양수·경매 등\): 선임 안내는 서면만 인정/);
+    // (v2.38.30) 선임 안내 수령일 칸을 없애면서 그 안내 문구도 뺌
+    expect(guideLines(cs("fsm").filter((c) => ["HW-058", "HW-060"].includes(c.id))).join(" ")).not.toContain("선임 안내");
     expect(guideLines(cs("fsm-rep"))).toContain(ARRIVAL);
     expect(guideLines(cs("self-rep").filter((c) => c.id === "SB-043"))).not.toContain(ARRIVAL);
     Object.values(GUIDE)

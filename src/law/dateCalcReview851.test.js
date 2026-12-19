@@ -1,7 +1,7 @@
 // (v2.85.1) 근거 원문(검토반영요청서 2부) 대조 결과 — 상태·근거 문서명·안내 문구
 import DATA from "./data/dateCalcData.json";
 import HOL from "./data/holidaysKR.json";
-import { GUIDE, guideLines, curatedItems, taskList, MONTH_END, optName } from "./dateCalcView";
+import { GUIDE, guideLines, curatedItems, taskList, MONTH_END } from "./dateCalcView";
 import { calcItem, makeCalendar } from "./dateCalc";
 
 const item = (id) => DATA.items.find((i) => i.id === id);
@@ -49,10 +49,4 @@ test("근거 문서명 — 주인 제공 검토의견 표기 대신 문서명, �
   expect(guideLines(fsm.filter((c) => c.id === "HW-062Y"))[0]).toContain("유예기간 종료일 다음 날");
 });
 
-test("(v2.86.0) 카드 짧은 이름 — 한 건은 이름, 두 건이 짧으면 구분까지, 길거나 많으면 이름 2개 + 외 N", () => {
-  const c = (label, sub) => ({ label, sub });
-  expect(optName([c("해임일", "건설현장 → 재선임")])).toBe("해임일");
-  expect(optName([c("이행계획 완료", "수리·정비"), c("이행완료 보고")])).toBe("이행계획 완료(수리·정비) · 이행완료 보고");
-  expect(optName([c("사용개시일", "선임 유예 후"), c("감독자 교육기한 만료일", "감독자 교육 미이수")])).toBe("사용개시일 · 감독자 교육기한 만료일");
-  expect(optName([c("사용승인일", "신축"), c("사용승인일", "증축"), c("권리 취득일"), c("근무 종료일")])).toBe("사용승인일 · 권리 취득일 외 1");
-});
+// (v2.38.30) 기준일 카드를 없애면서 카드 짧은 이름(optName) 시험도 뺌

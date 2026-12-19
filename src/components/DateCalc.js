@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import DATA from "../law/data/dateCalcData.json";
 import HOL from "../law/data/holidaysKR.json";
-import { makeCalendar, calcItem, calcFine, calcByCode, toD, fmt, addDays, diffDays } from "../law/dateCalc";
+import { makeCalendar, calcItem, calcByCode, toD, fmt, addDays, diffDays } from "../law/dateCalc";
 import {
   effective,
   dayMarks,
@@ -25,34 +25,28 @@ import {
   METHOD_COLS,
   METHOD_ROWS,
   DELAY_RULES,
-  groupCases,
-  groupHint,
   groupTitle,
   caseName,
-  optName,
-  DELAY_TOPIC,
   guideLines,
   MONTH_END,
-  NO_SANCTION,
+  ARRIVAL,
+  needsArrival,
   monthEnd,
+  verdict,
 } from "../law/dateCalcView";
 import { useBack } from "../lib/backNav";
 
 // ============================================================
 // 보조 계산기 › 민원 날짜계산기(관리자 전용, 검증 중)
 // (v2.76.0~v2.80.0) 목록 → 항목 화면, 「기간 계산 원칙」 탭에 과태료 지연기간 계산
-// (v2.82.0) 달력 중심으로 다시 만듦
-//  · 맨 위 달력 → 그 아래 분야·업무·기준일 선택만으로 자동 계산 → 결과는 크게 한 줄, 계산 과정·근거는 눌러서 펼침
-//  · 같은 업무(예: 소방안전관리자 선임 신규·증축·양수·재선임)는 하나로 묶고 기준일을 고름(묶음은 dateCalcView.js TASKS)
-//  · 과태료 지연기간은 결과 바로 아래(이행일 입력 → 지연일수·구간·금액, 달력에 지연 구간 표시)
-//  · 「계산 원칙」 탭은 계산 없이 비교표·비교 도구·구간표로만
-//  · 근거·계산 규칙은 모두 src/law/data/dateCalcData.json(수정 금지), 공휴일은 holidaysKR.json
-// (v2.83.1) 고르기 → 달력 → 결과 순서, 「초기화」 단추, 관련 해석례·판례 글자 강조
-// (v2.83.0) 분야 칩 줄바꿈, 공휴일 2026~2035년(2028~ 예정), 같은 일수·같은 제재는 한 묶음(기준일 칸 하나 + 안내),
-//  선임 → 선임신고 이어서 계산, 과태료 지연기간은 「기한 계산」의 분야 칩 하나로(원칙은 「계산 원칙」에)
-// (v2.85.0) 주인 검토의견 반영 — 선임 기준일·선임 연기·교육 추가, 실무교육 처분 기준일(달의 말일),
-//  양수·경매 등은 선임 안내 수령일도 입력, 결과 아래 안내 문구, 성명 등 게시 과태료 별도 한 줄, 관련 행정처분 접기
-// (v2.86.1) 처음 열 때·초기화 때 분야·업무·대상·기준일(구분)·지연 유형 모두 비움 — 고른 만큼만 다음 단계 표시
+// (v2.82.0~v2.86.1) 달력 중심 · 묶음 · 선임 → 선임신고 이어서 · 과태료 지연기간 분야 · 검토의견 반영 · 빈 값으로 시작
+// (v2.38.30) 주인 지시(12/19)로 단순 판정기로 다시 짬
+//  · 분야 → 업무(→ 계산이 다를 때만 구분) → 기준일 하나 → 바로 아래 결과(만료일·산정 내역) → 그 아래 달력
+//  · 기준일 종류(사용승인일·권리 취득일·해임일 …)·대상(관리자·보조자)·선임 안내 수령일은 고르지 않음 — 계산이 같으면 한 화면
+//  · 달력은 보기 전용(눌러도 아무것도 안 바뀜) — 실제 날짜를 넣어 기한을 넘기면 넘긴 날을 적색으로
+//  · 실제 신고일(선임일·제출일 …)을 넣었을 때만 판정: 기한 내면 적합, 넘겼을 때만 과태료·벌금
+//  · 「과태료 지연기간」 분야는 없앰 — 각 업무에서 실제 날짜를 넣으면 지연일수·구간·금액이 바로 나옴
+//  · 근거·계산 규칙은 모두 src/law/data/dateCalcData.json(값 수정 없음), 공휴일은 holidaysKR.json
 // ============================================================
 
 const cal = makeCalendar(HOL);
@@ -62,12 +56,7 @@ const TASKS = taskList(LIST);
 const SANCTION = Object.fromEntries(LIST.map((i) => [i.id, sanctionInfo(i, DATA.items, DATA.fines)]));
 const DELAYS = delayFines(LIST, DATA.fines);
 const FINES = new Map(DATA.fines.map((f) => [f.id, f]));
-/** 묶음 기준 — 같은 셈법·일수 + 같은 제재(과태료 ID, 없으면 벌금 문구)일 때만 하나로 */
-const sanctionKey = (i) => (i.fineIds || []).slice().sort().join(",") || (SANCTION[i.id] && SANCTION[i.id].headline) || "";
-/** 과태료 지연기간 — 「기한 계산」의 분야 하나(유형 = 업무) */
-const DELAY_TASKS = DELAYS.map((d) => ({ key: `delay:${d.fine.id}`, topic: DELAY_TOPIC, name: d.name.replace(/ 지연$/, ""), delay: d }));
-const ALL_TASKS = [...TASKS, ...DELAY_TASKS];
-const TOPIC_LIST = [...TOPICS.filter((t) => TASKS.some((x) => x.topic === t)), DELAY_TOPIC];
+const TOPIC_LIST = TOPICS.filter((t) => TASKS.some((x) => x.topic === t));
 
 const todayKST = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 const mIdx = (s) => {
@@ -124,18 +113,8 @@ function TopWarn() {
   );
 }
 
-function Badges({ item, need }) {
-  const k = SANCTION[item.id] && SANCTION[item.id].kind;
-  return (
-    <>
-      {k && <span className={`dcx-b ${k === "벌금" ? "pen" : "fine"}`}>{k}</span>}
-      {(need || item.status === "확인필요") && <span className="dcx-b need">확인필요</span>}
-    </>
-  );
-}
-
 // ------------------------------------------------------------
-// 달력
+// 달력 — 보기 전용(눌러도 기준일·날짜가 바뀌지 않음)
 // ------------------------------------------------------------
 const LEGEND = [
   ["base", "기준일"],
@@ -145,7 +124,7 @@ const LEGEND = [
   ["dl", "만료일"],
 ];
 
-function Month({ k, marks, ring, onPick }) {
+function Month({ k, marks, ring }) {
   const { y, m } = mOf(k);
   const today = todayKST();
   return (
@@ -166,10 +145,10 @@ function Month({ k, marks, ring, onPick }) {
           const cls = ["dcx-cell", mk && mk.k, r && r.cls, hol || w === 0 ? "red" : w === 6 ? "blue" : "", hol && hol.status === "예정" ? "plan" : "", ds === today ? "today" : ""].filter(Boolean).join(" ");
           const tag = r ? r.tag : mk && mk.k === "base" ? "기준" : hol ? hol.name.replace(/\(.*\)/, "") : null;
           return (
-            <button key={ds} type="button" className={cls} onClick={() => onPick(ds)} aria-label={`${dot(ds)}${hol ? ` ${hol.name}${hol.status === "예정" ? "(예정)" : ""}` : ""}${tag ? ` ${tag}` : ""}`}>
+            <span key={ds} role="gridcell" className={cls} aria-label={`${dot(ds)}${hol ? ` ${hol.name}${hol.status === "예정" ? "(예정)" : ""}` : ""}${tag ? ` ${tag}` : ""}`}>
               <b>{d.getUTCDate()}</b>
               {tag && <small>{tag}</small>}
-            </button>
+            </span>
           );
         })}
       </div>
@@ -177,7 +156,7 @@ function Month({ k, marks, ring, onPick }) {
   );
 }
 
-function CalendarBox({ vm, setVm, side, setSide, wide, marks, ring, onPick, pickMode, setPickMode, modes, info, legend }) {
+function CalendarBox({ vm, setVm, side, setSide, wide, marks, ring, info, legend }) {
   const months = wide ? [vm, vm + 1] : [vm + side];
   const label = (k) => `${mOf(k).y}년 ${mOf(k).m + 1}월`;
   const prev = () => {
@@ -189,7 +168,7 @@ function CalendarBox({ vm, setVm, side, setSide, wide, marks, ring, onPick, pick
     else setVm(vm + 1);
   };
   return (
-    <section className="dcx-cal">
+    <section className="dcx-cal view">
       <div className="dcx-cal-h">
         <button type="button" className="dcx-nav" onClick={prev} aria-label="이전 달">
           ‹
@@ -212,7 +191,7 @@ function CalendarBox({ vm, setVm, side, setSide, wide, marks, ring, onPick, pick
         {months.map((k) => (
           <div key={k}>
             {wide && <div className="dcx-mt">{label(k)}</div>}
-            <Month k={k} marks={marks} ring={ring} onPick={onPick} />
+            <Month k={k} marks={marks} ring={ring} />
           </div>
         ))}
       </div>
@@ -223,21 +202,6 @@ function CalendarBox({ vm, setVm, side, setSide, wide, marks, ring, onPick, pick
             {t}
           </span>
         ))}
-      </div>
-      <div className="dcx-pick">
-        <span>날짜 선택 시</span>
-        {modes.length > 1 ? (
-          <div className="dcx-seg sm" role="radiogroup" aria-label="달력에서 고를 날짜">
-            {modes.map(([k, t]) => (
-              <button key={k} type="button" role="radio" aria-checked={pickMode === k} className={pickMode === k ? "on" : ""} onClick={() => setPickMode(k)}>
-                {t}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <b>{modes[0][1]}</b>
-        )}
-        <span>로 지정</span>
       </div>
     </section>
   );
@@ -279,9 +243,9 @@ function planNote(dates) {
 }
 
 // ------------------------------------------------------------
-// 선택(분야 → 업무 → 대상 → 기준일·구분 → 날짜)
+// 선택(분야 → 업무 → 구분 → 기준일)
 // ------------------------------------------------------------
-/** (v2.86.0) 선택지 5개 이상 — 신축 건축물 탭처럼 눌러서 펼친 목록에서 스크롤해 고름(휴대폰은 기본 선택 창), 4개 이하는 칩 */
+/** (v2.86.0) 선택지 5개 이상 — 눌러서 펼친 목록에서 스크롤해 고름(휴대폰은 기본 선택 창), 4개 이하는 칩 */
 export const MANY = 5;
 function Choose({ label, value, onPick, items }) {
   if (items.length >= MANY)
@@ -302,7 +266,7 @@ function Choose({ label, value, onPick, items }) {
   return (
     <div className="dcx-chips" role="radiogroup" aria-label={label}>
       {items.map((x) => (
-        <button key={x.key} type="button" role="radio" aria-checked={x.key === value} className={`${x.key === value ? "on" : ""}${x.fine ? " fine" : ""}`} onClick={() => onPick(x.key)}>
+        <button key={x.key} type="button" role="radio" aria-checked={x.key === value} className={x.key === value ? "on" : ""} onClick={() => onPick(x.key)}>
           {x.label}
         </button>
       ))}
@@ -311,20 +275,17 @@ function Choose({ label, value, onPick, items }) {
 }
 
 function Picker({ topic, setTopic, task, setTask, children }) {
-  const tasks = topic ? ALL_TASKS.filter((t) => t.topic === topic) : [];
+  const tasks = topic ? TASKS.filter((t) => t.topic === topic) : [];
   return (
     <section className="dcx-pickers">
-      <div className="dcx-pick-top">
-        <b>조건 선택</b>
-      </div>
       <div className="dcx-step">
         <span className="dcx-step-k">분야</span>
-        <Choose label="분야" value={topic} onPick={setTopic} items={TOPIC_LIST.map((t) => ({ key: t, label: t, fine: t === DELAY_TOPIC }))} />
+        <Choose label="분야" value={topic} onPick={setTopic} items={TOPIC_LIST.map((t) => ({ key: t, label: t }))} />
       </div>
       {tasks.length > 0 && (
         <div className="dcx-step">
-          <span className="dcx-step-k">{topic === DELAY_TOPIC ? "유형" : "업무"}</span>
-          <Choose label={topic === DELAY_TOPIC ? "유형" : "업무"} value={task ? task.key : ""} onPick={setTask} items={tasks.map((t) => ({ key: t.key, label: t.name }))} />
+          <span className="dcx-step-k">업무</span>
+          <Choose label="업무" value={task ? task.key : ""} onPick={setTask} items={tasks.map((t) => ({ key: t.key, label: t.name }))} />
         </div>
       )}
       {children}
@@ -332,7 +293,7 @@ function Picker({ topic, setTopic, task, setTask, children }) {
   );
 }
 
-/** (v2.84.0) 기준일을 넣기 전 — 달력·결과 대신 한 줄 안내 */
+/** (v2.84.0) 기준일을 넣기 전 — 결과·달력 대신 한 줄 안내 */
 function Waiting({ label, what, verb = "입력" }) {
   return (
     <div className="dcx-wait" role="status">
@@ -341,38 +302,36 @@ function Waiting({ label, what, verb = "입력" }) {
   );
 }
 
-function DateStep({ k, label, value, set, hint, today = true, clear }) {
+function DateStep({ k, label, value, set, clear, cls = "" }) {
   return (
     <div className="dcx-step">
       <span className="dcx-step-k">{k}</span>
-      <label className="dcx-date">
+      <label className={`dcx-date ${cls}`.trim()}>
         <span>{label}</span>
         <input type="date" value={value} onChange={(e) => (e.target.value || clear) && set(e.target.value)} />
-        {today && (
-          <button type="button" className="dcx-today" onClick={() => set(todayKST())}>
-            오늘
-          </button>
-        )}
+        <button type="button" className="dcx-today" onClick={() => set(todayKST())}>
+          오늘
+        </button>
         {clear && value && (
           <button type="button" className="dcx-today" onClick={() => set("")}>
             지우기
           </button>
         )}
       </label>
-      {hint && <div className="dcx-hint">{hint}</div>}
     </div>
   );
 }
 
 // ------------------------------------------------------------
-// 결과 · 상세 · 이어서(선임 → 선임신고) · 과태료
+// 결과(만료일·산정 내역) · 판정(실제 날짜 → 적합/과태료·벌금) · 근거
 // ------------------------------------------------------------
 function dday(deadline) {
   const n = diffDays(toD(todayKST()), toD(deadline));
   return n > 0 ? `D-${n}` : n === 0 ? "D-day" : `${-n}일 경과`;
 }
 
-function Result({ title, item, cases, baseLabel, base, res, marks, open, setOpen, note, extras = [] }) {
+function Result({ title, group, base, res, marks, dispo, note, open, setOpen }) {
+  const item = group.item;
   const m = methodOf(item);
   if (!res.ok)
     return (
@@ -380,80 +339,88 @@ function Result({ title, item, cases, baseLabel, base, res, marks, open, setOpen
         <div className="dcx-warn">{res.reason}</div>
       </section>
     );
-  const past = diffDays(toD(todayKST()), toD(res.deadline)) < 0;
-  const multi = cases.length > 1;
-  const need = cases.filter((c) => c.item.status === "확인필요");
-  const guides = guideLines(cases);
+  const need = group.cases.filter((c) => c.item.status === "확인필요");
+  const all = need.length === group.cases.length;
   return (
     <section className="dcx-res">
       <div className="dcx-res-k">
-        <span>{title} 기한</span>
-        <Badges item={item} need={need.length > 0} />
+        <span>{title} 만료일</span>
+        {need.length > 0 && <span className="dcx-b need">{all ? "확인필요" : "일부 확인필요"}</span>}
       </div>
       <div className="dcx-res-date">
         <b>{dot(res.deadline)}</b>
-        <span className={`dcx-dday${past ? " past" : ""}`}>{dday(res.deadline)}</span>
+        <span className={`dcx-dday${res.deadline < todayKST() ? " past" : ""}`}>{dday(res.deadline)}</span>
       </div>
-      <div className="dcx-res-line">{briefLine(item, baseLabel, marks)}</div>
-      {extras.map((x) => (
-        <div key={x.k} className="dcx-res-x">
-          <span>{x.k}</span> <b>{dot(x.date)}</b>
-          {x.note && <small> {x.note}</small>}
-        </div>
-      ))}
       <div className="dcx-res-meta">
         <span>{dot(base)} 기준</span>
         <span>{spanText(item)}</span>
         {m && <span>{m.title.split(" — ")[0]}</span>}
       </div>
-      {need.length > 0 &&
-        (multi ? (
-          need.map((c) => (
-            <div key={c.id} className="dcx-warn sm">
-              {caseName(c)} 기준은 확인필요 — {c.item.baseLabel}
-            </div>
-          ))
-        ) : (
-          <div className="dcx-warn sm">확인필요 항목 — 확정 기한으로 사용 금지</div>
-        ))}
-      {guides.length > 0 && (
-        <ul className="dcx-guide">
-          {guides.map((g) => (
-            <li key={g}>{g}</li>
-          ))}
-        </ul>
+      <div className="dcx-res-line">{briefLine(item, "기준일", marks)}</div>
+      {dispo && (
+        <div className="dcx-res-x">
+          <span>처분 기준일</span> <b>{dot(dispo)}</b>
+          <small> 기한이 속한 달의 말일(소방청 지침)</small>
+        </div>
       )}
-      {note && <div className="dcx-res-note">{note}</div>}
-      <button type="button" className="dcx-more" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? "산정 과정·근거 접기 ▴" : "산정 과정·근거 보기 ▾"}
-      </button>
-      {open && <Detail item={item} cases={cases} res={res} />}
-    </section>
-  );
-}
-
-function Detail({ item, cases, res }) {
-  const eff = effective(item, null);
-  const m = methodOf(item);
-  const prins = relatedPrinciples(item, eff, DATA.principles, DATA.fines);
-  const ints = relatedInterps(item, prins, DATA.interpretations);
-  const s = SANCTION[item.id];
-  const others = (item.fineIds || []).map((id) => FINES.get(id)).filter((f) => f && f.kind === "과태료");
-  // (v2.85.0) 검토의견 D6 — 행정처분은 「관련 행정처분」 접기 영역에
-  const disp = [...new Set(cases.flatMap((c) => c.item.fineIds || []))].map((id) => FINES.get(id)).filter((f) => f && f.kind === "행정처분");
-  const issues = cases.flatMap((c) => (c.item.status === "확인필요" ? (c.item.issues || []).map((x) => x.detail) : []));
-  const warns = [...(res.warnings || []), ...issues].filter(Boolean);
-  const multi = cases.length > 1;
-  return (
-    <div className="dcx-detail">
-      <div className="dcx-dsec">
-        <div className="dcx-dh">산정 과정</div>
+      <div className="dcx-calc" aria-label="산정 내역">
+        <div className="dcx-calc-h">산정 내역</div>
         <ol className="dcx-steps">
           {res.steps.map((x, i) => (
             <li key={i}>{tidy(x, item.lawKey)}</li>
           ))}
         </ol>
       </div>
+      {all && <div className="dcx-warn sm">확인필요 항목 — 확정 기한으로 사용 금지</div>}
+      {note && <div className="dcx-res-note">{note}</div>}
+      <button type="button" className="dcx-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? "근거 접기 ▴" : "근거·참고 보기 ▾"}
+      </button>
+      {open && <Detail group={group} res={res} />}
+    </section>
+  );
+}
+
+function Detail({ group, res }) {
+  const item = group.item;
+  const cases = group.cases;
+  const eff = effective(item, null);
+  const m = methodOf(item);
+  const prins = relatedPrinciples(item, eff, DATA.principles, DATA.fines);
+  const ints = relatedInterps(item, prins, DATA.interpretations);
+  const multi = cases.length > 1;
+  // 제재 — 항목마다(같은 문구는 한 번), 행정처분은 따로 접기
+  const sanc = [];
+  const seen = new Set();
+  for (const c of cases) {
+    const s = SANCTION[c.id];
+    const lines = [...(s && s.kind ? s.lines : []), ...(c.item.fineIds || []).map((id) => FINES.get(id)).filter((f) => f && f.kind === "과태료").map((f) => `${fineLabel(f)} · ${fineAmountText(f) || "금액 원문 확인"}${f.status === "확인필요" ? " (확인필요)" : ""}`)];
+    for (const l of lines) {
+      if (seen.has(l)) continue;
+      seen.add(l);
+      sanc.push(l);
+    }
+  }
+  const disp = [...new Set(cases.flatMap((c) => c.item.fineIds || []))].map((id) => FINES.get(id)).filter((f) => f && f.kind === "행정처분");
+  const need = cases.filter((c) => c.item.status === "확인필요");
+  const issues = need.flatMap((c) => (c.item.issues || []).map((x) => (multi ? `${caseName(c)}: ${x.detail}` : x.detail)));
+  const warns = [...(res.warnings || []), ...issues].filter(Boolean);
+  const guides = guideLines(cases).filter((g) => g !== ARRIVAL);
+  return (
+    <div className="dcx-detail">
+      {multi && (
+        <div className="dcx-dsec">
+          <div className="dcx-dh">이 화면의 업무({cases.length}건, 모두 {spanText(item)})</div>
+          <ul className="dcx-rules">
+            {cases.map((c) => (
+              <li key={c.id}>
+                {caseName(c)}
+                {c.item.status === "확인필요" && <span className="dcx-b need">확인필요</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {warns.length > 0 && (
         <div className="dcx-warn sm">
           {warns.map((w, i) => (
@@ -462,12 +429,11 @@ function Detail({ item, cases, res }) {
         </div>
       )}
       <div className="dcx-dsec">
-        <div className="dcx-dh">근거 조문{multi ? ` — 기준일별(모두 ${spanText(item)})` : ""}</div>
+        <div className="dcx-dh">근거 조문</div>
         {multi ? (
           cases.map((c) => (
             <div key={c.id} className="dcx-kv">
-              <b>{caseName(c)}</b>{" "}
-              {prettyRef(c.item.basis, c.item.lawKey)}
+              <b>{caseName(c)}</b> {prettyRef(c.item.basis, c.item.lawKey)}
               {c.item.url && (
                 <>
                   {" "}
@@ -501,20 +467,24 @@ function Detail({ item, cases, res }) {
           <div className="dcx-mini">근거: {m.basis}</div>
         </div>
       )}
-      {s && s.kind && (
+      {sanc.length > 0 && (
         <div className="dcx-dsec">
           <div className="dcx-dh">제재</div>
-          {s.lines.map((l) => (
+          {sanc.map((l) => (
             <div key={l} className="dcx-kv">
               {l}
             </div>
           ))}
-          {others.map((f) => (
-            <div key={f.id} className="dcx-kv">
-              {fineLabel(f)} · {fineAmountText(f) || "금액 원문 확인"}
-              {f.status === "확인필요" && <span className="dcx-b need">확인필요</span>}
-            </div>
-          ))}
+        </div>
+      )}
+      {guides.length > 0 && (
+        <div className="dcx-dsec">
+          <div className="dcx-dh">참고</div>
+          <ul className="dcx-rules">
+            {guides.map((g) => (
+              <li key={g}>{g}</li>
+            ))}
+          </ul>
         </div>
       )}
       {disp.length > 0 && (
@@ -585,154 +555,120 @@ function TierTable({ fine, hit }) {
   );
 }
 
-/** 기한 경과 시 — 지연기간 과태료는 이행일로 바로 계산, 그 밖의 제재는 한 줄 */
-function Penalty({ item, base, deadline, actual, setActual }) {
-  const s = SANCTION[item.id];
-  if (!s || !s.kind) {
-    if (!NO_SANCTION.has(item.id)) return null;
-    return (
-      <section className="dcx-pen" id="dcx-pen">
-        <div className="dcx-pen-h">
-          기한 경과 시 <span className="dcx-b need">확인필요</span>
-        </div>
-        <div className="dcx-kv sm">{/예고안|미공포/.test(item.sanction || "") ? item.sanction : "제재 조항 미기재 — 근거 자료 확인필요"}</div>
-      </section>
-    );
+/** 늦었을 때 제재 — 지연기간 과태료는 금액까지, 그 밖의 과태료는 금액표, 벌금은 문구 */
+function LateSanction({ v, group, base }) {
+  const s = SANCTION[group.item.id];
+  const none = group.cases.filter((c) => !(SANCTION[c.id] && SANCTION[c.id].kind));
+  if (!v.kind) {
+    const txt = group.cases.map((c) => c.item.sanction || "").find((t) => /예고안|미공포/.test(t));
+    return <div className="dcx-kv sm">{txt || "자료에 제재 조항 없음 — 확인필요"}</div>;
   }
-  const delay = s.fines.filter((f) => f.scheme === "delay" && f.tiers && f.tiers.length);
-  const rest = s.fines.filter((f) => !delay.includes(f));
   return (
-    <section className="dcx-pen" id="dcx-pen">
-      <div className="dcx-pen-h">
-        기한 경과 시 <span className={`dcx-b ${s.kind === "벌금" ? "pen" : "fine"}`}>{s.kind}</span>
-      </div>
-      {s.kind === "벌금" && <div className="dcx-pen-big">{s.headline || "벌금"}</div>}
-      {delay.length > 0 && (
+    <>
+      {v.kind === "벌금" && (
         <>
-          <label className="dcx-date act">
-            <span>{delay[0].measure === "elapsedFromStart" ? "실제 보수일" : "실제 이행일"}</span>
-            <input type="date" value={actual} onChange={(e) => setActual(e.target.value)} />
-            {actual && (
-              <button type="button" className="dcx-today" onClick={() => setActual("")}>
-                지우기
-              </button>
-            )}
-          </label>
-          {delay.map((f) => (
-            <DelayFine key={f.id} fine={f} base={base} deadline={deadline} actual={actual} />
+          <div className="dcx-pen-big">벌금 — {v.headline || "벌금"}</div>
+          {s.lines.slice(0, 1).map((l) => (
+            <div key={l} className="dcx-kv sm">
+              {l}
+            </div>
           ))}
         </>
       )}
-      {rest.map((f) => (
-        <div key={f.id} className="dcx-kv sm">
-          {delay.length > 0 && <span className="dcx-b fine">별도</span>} {fineLabel(f)} · {fineAmountText(f) || "금액 원문 확인"}
-        </div>
-      ))}
-    </section>
-  );
-}
-
-function DelayFine({ fine, base, deadline, actual }) {
-  const fromStart = fine.measure === "elapsedFromStart";
-  const from = fromStart ? base : deadline;
-  let r = null;
-  if (from && actual) {
-    try {
-      r = calcFine(fine, fromStart ? { start: from, actual } : { deadline: from, actual });
-    } catch (e) {
-      r = { ok: false, reason: e.message };
-    }
-  }
-  return (
-    <div className="dcx-delay">
-      {r && r.ok && (
-        <div className="dcx-delay-r">
-          <span className="dcx-kpi">
-            <em>{fromStart ? "경과" : "지연"}</em>
-            <b>{r.delayDays > 0 ? `${r.delayDays}일` : "없음"}</b>
-          </span>
-          <span className="dcx-kpi">
-            <em>구간</em>
-            <b>{r.label}</b>
-          </span>
-          <span className="dcx-kpi amt">
-            <em>과태료</em>
-            <b>{r.amount}만원</b>
-          </span>
-        </div>
+      {v.fines.map(({ fine, delay, text }) =>
+        delay ? (
+          <div key={fine.id} className="dcx-delay">
+            <div className="dcx-delay-r">
+              <span className="dcx-kpi">
+                <em>{fine.measure === "elapsedFromStart" ? "기준일부터 경과" : "지연"}</em>
+                <b>{delay.delayDays}일</b>
+              </span>
+              <span className="dcx-kpi">
+                <em>구간</em>
+                <b>{delay.label}</b>
+              </span>
+              <span className="dcx-kpi amt">
+                <em>과태료</em>
+                <b>{delay.amount}만원</b>
+              </span>
+            </div>
+            <TierTable fine={fine} hit={delay.label} />
+            {fine.status === "확인필요" && <div className="dcx-warn sm">{tidy(fine.statusNote || "과태료 산정 방법 확인필요", fine.lawKey)}</div>}
+          </div>
+        ) : (
+          <div key={fine.id} className="dcx-pen-big">
+            과태료 {text || "금액 원문 확인"}
+            {fine.status === "확인필요" && <span className="dcx-b need">확인필요</span>}
+          </div>
+        )
       )}
-      {r && !r.ok && <div className="dcx-warn sm">{r.reason}</div>}
-      {!r && <div className="dcx-mini">이행일 입력(또는 달력에서 선택) 시 지연일수·과태료 자동 산정</div>}
-      {r && r.ok && r.delayDays > 0 && <div className="dcx-mini">{fromStart ? `${md(from)} 다음 날부터 ${r.delayDays}일 경과` : `만료일 ${md(from)} 다음 날부터 지연 1일째 기산 · 토·일·공휴일 산입`}</div>}
-      <TierTable fine={fine} hit={r && r.ok ? r.label : null} />
-      {fine.status === "확인필요" && <div className="dcx-warn sm">{tidy(fine.statusNote || "과태료 산정 방법 확인필요", fine.lawKey)}</div>}
-    </div>
+      {none.length > 0 && <div className="dcx-mini">{none.map(caseName).join(" · ")}: 자료에 제재 조항 없음(확인필요)</div>}
+    </>
   );
 }
 
-// ------------------------------------------------------------
-// 계산기 화면 — 기한 계산(업무) · 과태료 지연기간(분야 칩 하나)
-// ------------------------------------------------------------
-/** 선임 → 선임신고처럼 이어지는 기한 — 실제 선임일(없으면 선임 만료일)부터 다음 기한 */
-function Chain({ nextItem, mainDeadline, sel, setSel, chain, openCase }) {
-  const s = SANCTION[nextItem.id];
-  const late = sel && mainDeadline && sel > mainDeadline;
+/** 판정 — 실제 날짜를 넣었을 때만 */
+function Judge({ group, base, res, actual, setActual, openNext }) {
+  const arrival = group.cases.some((c) => needsArrival(c.item));
+  const grace = group.cases.every((c) => MONTH_END.has(c.id));
+  const v = actual && res.ok ? verdict({ base, deadline: res.deadline, actual, s: SANCTION[group.item.id], grace }) : null;
+  const nextItem = group.next ? LIST.find((i) => i.id === group.next) : null;
   return (
-    <section className="dcx-chain">
-      <div className="dcx-res-k">
-        <span>이어서 {nextItem.dispName}</span>
-        <Badges item={nextItem} />
-      </div>
-      <label className="dcx-date">
-        <span>실제 {nextItem.baseLabel}</span>
-        <input type="date" value={sel} onChange={(e) => setSel(e.target.value)} />
-        {sel && (
-          <button type="button" className="dcx-today" onClick={() => setSel("")}>
+    <section className={`dcx-judge${v ? ` ${v.state}` : ""}`} id="dcx-judge">
+      <label className="dcx-date act">
+        <span>{group.act}</span>
+        <input type="date" value={actual} onChange={(e) => setActual(e.target.value)} />
+        {actual && (
+          <button type="button" className="dcx-today" onClick={() => setActual("")}>
             지우기
           </button>
         )}
       </label>
-      {!sel && mainDeadline && <div className="dcx-hint">{nextItem.baseLabel} 미입력 시 만료일 {md(mainDeadline)}에 선임한 것으로 보아 산정</div>}
-      {late && <div className="dcx-warn sm">{nextItem.baseLabel}이 선임 기한 {dot(mainDeadline)} 경과 — 선임 지연은 위 제재 대상</div>}
-      {chain && chain.res.ok && (
+      {arrival && <div className="dcx-mini">우편은 접수기관 도달일 기준</div>}
+      {!v && <div className="dcx-mini">입력 시 기한 준수 여부 판정</div>}
+      {v && v.state === "ok" && (
+        <div className="dcx-verdict ok">
+          <b>적합 — 기한 내</b>
+          <span>{v.early > 0 ? `만료일 ${v.early}일 전` : "만료일 당일"}</span>
+        </div>
+      )}
+      {v && v.state === "grace" && (
+        <div className="dcx-verdict grace">
+          <b>법정 기한 {v.days}일 경과</b>
+          <span>처분 기준일 {md(v.dispo)} 전 — 과태료·행정처분 대상 아님(소방청 지침)</span>
+        </div>
+      )}
+      {v && v.state === "late" && (
         <>
-          <div className="dcx-res-date sm">
-            <b>{dot(chain.res.deadline)}</b>
-            <span className={`dcx-dday${diffDays(toD(todayKST()), toD(chain.res.deadline)) < 0 ? " past" : ""}`}>{dday(chain.res.deadline)}</span>
+          <div className="dcx-verdict late">
+            <b>기한 경과 {v.days}일</b>
+            <span>{v.kind ? `${v.kind} 대상` : "제재 확인필요"}</span>
           </div>
-          <div className="dcx-res-line">{briefLine(nextItem, nextItem.baseLabel, chain.marks)}</div>
+          <LateSanction v={v} group={group} base={base} />
         </>
       )}
-      {chain && !chain.res.ok && <div className="dcx-warn sm">{chain.res.reason}</div>}
-      <button type="button" className="dcx-link-btn" onClick={() => openCase(nextItem.id, true, chain ? chain.from : null)}>
-        {nextItem.dispName} 기한 산정·{s && s.kind ? s.kind : "제재"} 보기 →
-      </button>
+      {nextItem && res.ok && (
+        <button type="button" className="dcx-link-btn" onClick={() => openNext(nextItem.id, actual || res.deadline)}>
+          이어서 {nextItem.dispName.replace(/^소방안전관리자·보조자 /, "")} 기한({md(actual || res.deadline)}부터) →
+        </button>
+      )}
     </section>
   );
 }
 
+// ------------------------------------------------------------
+// 계산기 화면
+// ------------------------------------------------------------
 function DeadlineCalc({ task, st, set, wide, openCase, pick }) {
-  // (v2.86.1) 대상·기준일(구분)도 고르기 전에는 비움 — 고른 만큼만 다음 단계
-  const who = task.who ? (task.who.includes(st.who) ? st.who : null) : null;
-  const needWho = !!task.who && !who;
-  const groups = useMemo(() => groupCases(task.cases.filter((c) => !who || c.who === who), sanctionKey), [task, who]);
-  const needCi = !needWho && groups.length > 1 && st.ci == null;
-  const ready = !needWho && !needCi;
-  const gi = st.ci == null ? 0 : Math.min(st.ci, groups.length - 1);
-  const g = groups[gi];
+  const many = task.groups.length > 1;
+  const needGi = many && st.gi == null;
+  const g = task.groups[needGi ? 0 : Math.min(st.gi || 0, task.groups.length - 1)];
   const item = g.item;
-  const multi = g.cases.length > 1;
-  const baseLabel = multi ? "기준일" : item.baseLabel;
-  const title = groupTitle(task, g, who, groups.length);
-  const nextId = g.next || task.next || null;
-  const nextItem = nextId ? LIST.find((i) => i.id === nextId) : null;
-  const { actual, sel } = st;
-  const alt = st.alt || "";
-  const hasAlt = g.cases.some((c) => c.id === "HW-060"); // (v2.85.0) 양수·경매 등 — 선임 안내 수령일도 입력
-  const grace = g.cases.every((c) => MONTH_END.has(c.id)); // (v2.85.0) 실무교육 — 처분 기준일(달의 말일)
-  const has = ready && !!st.base; // (v2.84.0) 기준일을 넣기 전에는 달력·결과를 숨김
+  const title = groupTitle(task, g);
+  const has = !needGi && !!st.base;
   const base = st.base || todayKST();
   const eff = effective(item, null);
+  const act = st.actual;
 
   const { res, marks } = useMemo(() => {
     let r;
@@ -743,216 +679,85 @@ function DeadlineCalc({ task, st, set, wide, openCase, pick }) {
     }
     return { res: r, marks: r.ok ? dayMarks(eff, { base, amount: eff.amount, unit: eff.unit }, r, cal) : new Map() };
   }, [item, base, eff]);
+  const dispo = g.cases.every((c) => MONTH_END.has(c.id)) && res.ok ? monthEnd(res.deadline) : null;
+  const late = !!(act && res.ok && act > res.deadline);
 
-  const altRes = useMemo(() => {
-    if (!hasAlt || !alt) return null;
-    try {
-      return calcItem(item, { base: alt }, cal);
-    } catch (e) {
-      return null;
-    }
-  }, [hasAlt, alt, item]);
-  const dispo = grace && res.ok ? monthEnd(res.deadline) : null;
-  const extras = [
-    ...(dispo ? [{ k: "처분 기준일", date: dispo, note: "법정 기한이 속한 달의 말일(소방청 지침)" }] : []),
-    ...(altRes && altRes.ok ? [{ k: "선임 안내 수령일 기준", date: altRes.deadline, note: `${dot(alt)} 수령 · 양수·경매 등` }] : []),
-  ];
-
-  // 이어지는 기한(선임 → 선임신고)
-  const chain = useMemo(() => {
-    if (!nextItem || !res.ok) return null;
-    const from = sel || res.deadline;
-    let r;
-    try {
-      r = calcItem(nextItem, { base: from }, cal);
-    } catch (e) {
-      r = { ok: false, reason: e.message, steps: [], warnings: [] };
-    }
-    const ne = effective(nextItem, null);
-    return { from, res: r, marks: r.ok ? dayMarks(ne, { base: from, amount: ne.amount, unit: ne.unit }, r, cal) : new Map() };
-  }, [nextItem, res, sel]);
-
-  const s = SANCTION[item.id];
-  const delayF = s && s.fines.find((f) => f.scheme === "delay" && f.tiers && f.tiers.length);
-  const canAct = !!delayF;
-  const fromStart = delayF && delayF.measure === "elapsedFromStart";
-  const act = canAct ? actual : "";
-
-  // 달력 표시 — 만료일·이행일(지연 구간)·선임일·신고기한
+  // 달력 표시 — 만료일 · 처분 기준일 · 실제 날짜(넘겼으면 만료일 다음 날부터 적색)
   const { allMarks, ring } = useMemo(() => {
     const mm = new Map(marks);
     const rg = {};
     if (res.ok) rg[res.deadline] = { cls: "dl", tag: "만료" };
     if (dispo && !rg[dispo]) rg[dispo] = { cls: "dl2", tag: "처분" };
-    if (altRes && altRes.ok && !rg[altRes.deadline]) rg[altRes.deadline] = { cls: "dl2", tag: "안내" };
-    if (chain && chain.res.ok) {
-      if (sel) rg[sel] = { cls: "sel", tag: "선임" };
-      if (!rg[chain.res.deadline]) rg[chain.res.deadline] = { cls: "dl2", tag: "신고" };
-    }
     if (act && res.ok) {
-      const from = fromStart ? base : res.deadline;
-      if (act > from) for (let d = addDays(toD(from), 1); fmt(d) < act; d = addDays(d, 1)) if (!rg[fmt(d)] && (!mm.get(fmt(d)) || fmt(d) > res.deadline)) mm.set(fmt(d), { k: "late" });
-      rg[act] = act > res.deadline ? { cls: "act", tag: "이행" } : { cls: "act ok", tag: "이행" };
+      if (act > res.deadline) for (let d = addDays(toD(res.deadline), 1); fmt(d) < act; d = addDays(d, 1)) if (!rg[fmt(d)]) mm.set(fmt(d), { k: "over" });
+      rg[act] = act > res.deadline ? { cls: "act", tag: g.tag } : { cls: "act ok", tag: g.tag };
     }
     return { allMarks: mm, ring: rg };
-  }, [marks, res, act, base, fromStart, chain, sel, dispo, altRes]);
+  }, [marks, res, act, dispo, g.tag]);
 
-  const ends = [res.ok ? res.deadline : base, act, chain && chain.res.ok ? chain.res.deadline : null, dispo, altRes && altRes.ok ? altRes.deadline : null].filter(Boolean).sort();
-  const last = ends[ends.length - 1];
-  const view = useMonthView(base, last, `${task.key}|${g.id}`);
-  const modes = [["base", "기준일"], ...(nextItem ? [["sel", `${nextItem.baseLabel}`]] : []), ...(canAct ? [["act", "이행일"]] : [])];
-  const [pickMode, setPickMode] = useState("base");
-  const modeKeys = modes.map(([k]) => k).join(",");
-  useEffect(() => {
-    if (!modeKeys.split(",").includes(pickMode)) setPickMode("base");
-  }, [modeKeys, pickMode]);
+  const ends = [res.ok ? res.deadline : base, act, dispo].filter(Boolean).sort();
+  const first = act && act < base ? act : base;
+  const view = useMonthView(first, ends[ends.length - 1], `${task.key}|${g.id}`);
   const info = monthInfo([
     [base, "기준"],
     [res.ok && res.deadline, "만료"],
-    [sel, "선임"],
-    [chain && chain.res.ok && chain.res.deadline, "신고"],
-    [act, "이행"],
+    [act, g.tag],
   ]);
-  const onPick = (ds) => {
-    if (pickMode === "act" && canAct) set({ actual: ds });
-    else if (pickMode === "sel" && nextItem) set({ sel: ds });
-    else set({ base: ds });
-  };
-  const legend = [...LEGEND, ...(nextItem ? [["dl2", "신고 기한"]] : dispo ? [["dl2", "처분 기준일"]] : altRes ? [["dl2", "안내 기준 만료"]] : []), ...(canAct ? [["late", "지연"]] : [])];
-  const note = planNote([base, res.ok && res.deadline, sel, chain && chain.res.ok && chain.res.deadline, act]);
+  const legend = [...LEGEND, ...(dispo ? [["dl2", "처분 기준일"]] : []), ...(act ? (late ? [["over", "기한 경과"], ["act", g.act.replace(/^실제 /, "")]] : [["act ok", g.act.replace(/^실제 /, "")]]) : [])];
+  const note = planNote([base, res.ok && res.deadline, act]);
   return (
     <div className={`dcx-main${wide ? " wide" : ""}`}>
       <Picker {...pick}>
-        {task.who && (
+        {many && (
           <div className="dcx-step">
-            <span className="dcx-step-k">대상</span>
-            <div className="dcx-seg" role="radiogroup" aria-label="대상">
-              {task.who.map((w) => (
-                <button key={w} type="button" role="radio" aria-checked={w === who} className={w === who ? "on" : ""} onClick={() => set({ who: w, ci: null })}>
-                  {w}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-        {!needWho && groups.length > 1 && (
-          <div className="dcx-step">
-            <span className="dcx-step-k">{task.ask}</span>
-            <div className="dcx-opts" role="radiogroup" aria-label={task.ask}>
-              {groups.map((x, k) => (
-                <button key={x.id} type="button" role="radio" aria-checked={k === st.ci} className={`dcx-opt${k === st.ci ? " on" : ""}`} onClick={() => set({ ci: k })}>
-                  <b>{optName(x.cases)}</b>
-                  {x.cases.length === 1 && x.cases[0].sub && <small>{x.cases[0].sub}</small>}
+            <span className="dcx-step-k">구분</span>
+            <div className="dcx-opts" role="radiogroup" aria-label="구분">
+              {task.groups.map((x, k) => (
+                <button key={x.id} type="button" role="radio" aria-checked={k === st.gi} className={`dcx-opt${k === st.gi ? " on" : ""}`} onClick={() => set({ gi: k })}>
+                  <b>{x.label}</b>
                   <em>{spanText(x.item)}</em>
                 </button>
               ))}
             </div>
           </div>
         )}
-        {ready && <DateStep k="날짜" label={baseLabel} value={st.base} set={(b) => set({ base: b })} hint={multi ? `${groupHint(task, g)} (모두 ${spanText(item)})` : null} />}
-        {hasAlt && has && <DateStep k="안내" label="선임 안내 수령일(양수·경매 등, 선택)" value={alt} set={(a) => set({ alt: a })} today={false} clear hint="두 기산점(권리 취득일·선임 안내 수령일) 중 적용 기준은 확인필요 — 각각 산정" />}
+        {!needGi && <DateStep k="날짜" label="기준일" value={st.base} set={(b) => set({ base: b })} />}
       </Picker>
       {has ? (
         <>
-          <CalendarBox {...view} wide={wide} marks={allMarks} ring={ring} onPick={onPick} pickMode={pickMode} setPickMode={setPickMode} modes={modes} info={info} legend={legend} />
           <div className="dcx-panel">
-            <Result title={title} item={item} cases={g.cases} baseLabel={baseLabel} base={base} res={res} marks={marks} open={st.open} setOpen={(o) => set({ open: o })} note={note} extras={extras} />
-            <Penalty item={item} base={base} deadline={res.ok ? res.deadline : null} actual={act} setActual={(a) => set({ actual: a })} />
-            {nextItem && res.ok && <Chain nextItem={nextItem} mainDeadline={res.deadline} sel={sel} setSel={(v) => set({ sel: v })} chain={chain} openCase={openCase} />}
+            <Result title={title} group={g} base={base} res={res} marks={marks} dispo={dispo} note={note} open={st.open} setOpen={(o) => set({ open: o })} />
+            {res.ok && <Judge group={g} base={base} res={res} actual={act} setActual={(a) => set({ actual: a })} openNext={(id, b) => openCase(id, b)} />}
           </div>
+          {res.ok && <CalendarBox {...view} wide={wide} marks={allMarks} ring={ring} info={info} legend={legend} />}
         </>
-      ) : needWho ? (
-        <Waiting label="대상" verb="선택" what="다음 단계" />
-      ) : needCi ? (
-        <Waiting label={task.ask} verb="선택" what="다음 단계" />
+      ) : needGi ? (
+        <Waiting label="구분" verb="선택" what="다음 단계" />
       ) : (
-        <Waiting label={baseLabel} what="달력·만료일 산정 결과" />
+        <Waiting label="기준일" what="만료일·산정 내역" />
       )}
     </div>
   );
 }
 
-/** 과태료 지연기간 — 만료일(또는 기산일)과 이행일만 넣으면 바로 계산 */
-function DelayCalc({ task, st, set, wide, openCase, pick }) {
-  const d = task.delay;
-  const fine = d.fine;
-  const fromStart = fine.measure === "elapsedFromStart";
-  const has = !!st.base;
-  const from = st.base || todayKST();
-  const act = st.actual;
-  const fromLabel = fromStart ? d.items[0].baseLabel : "만료일";
-  const { marks, ring } = useMemo(() => {
-    const mm = new Map();
-    const rg = { [from]: { cls: "dl", tag: fromStart ? "기산" : "만료" } };
-    if (act) {
-      if (act > from) for (let x = addDays(toD(from), 1); fmt(x) < act; x = addDays(x, 1)) mm.set(fmt(x), { k: "late" });
-      rg[act] = act > from ? { cls: "act", tag: "이행" } : { cls: "act ok", tag: "이행" };
-    }
-    return { marks: mm, ring: rg };
-  }, [from, act, fromStart]);
-  const last = act && act > from ? act : from;
-  const view = useMonthView(from, last, task.key);
-  const [pickMode, setPickMode] = useState("act");
-  const modes = [
-    ["base", fromLabel],
-    ["act", "이행일"],
-  ];
-  const onPick = (ds) => (pickMode === "act" ? set({ actual: ds }) : set({ base: ds }));
-  const info = monthInfo([
-    [from, fromStart ? "기산" : "만료"],
-    [act, "이행"],
-  ]);
-  const legend = [
-    ["dl", fromLabel],
-    ["late", "지연"],
-    ["act", "이행일"],
-  ];
-  return (
-    <div className={`dcx-main${wide ? " wide" : ""}`}>
-      <Picker {...pick}>
-        <DateStep k="날짜" label={fromStart ? fromLabel : "만료일(기한 마지막 날)"} value={st.base} set={(b) => set({ base: b })} hint={fromStart ? null : "만료일 미확인 시 아래 「기한부터 산정」에서 먼저 산정"} />
-        {has && <DateStep k="이행" label={fromStart ? "실제 보수일" : "실제 이행일"} value={act} set={(a) => set({ actual: a })} clear today />}
-      </Picker>
-      {!has && <Waiting label={fromStart ? fromLabel : "만료일"} what="달력·지연일수·과태료" />}
-      {has && <CalendarBox {...view} wide={wide} marks={marks} ring={ring} onPick={onPick} pickMode={pickMode} setPickMode={setPickMode} modes={modes} info={info} legend={legend} />}
-      {has && <div className="dcx-panel">
-        <section className="dcx-pen" id="dcx-pen">
-          <div className="dcx-res-k">
-            <span>{d.name}</span>
-            <span className="dcx-b fine">과태료</span>
-            {fine.status === "확인필요" && <span className="dcx-b need">확인필요</span>}
-          </div>
-          <DelayFine fine={fine} base={from} deadline={from} actual={act} />
-          <div className="dcx-dh">기한부터 산정</div>
-          {d.items.map((i) => (
-            <button key={i.id} type="button" className="dcx-link-btn" onClick={() => openCase(i.id, true)}>
-              {i.dispName} 기한 산정 →
-            </button>
-          ))}
-        </section>
-      </div>}
-    </div>
-  );
-}
-
 function Calculator({ st, set, wide, openCase }) {
-  const task = ALL_TASKS.find((t) => t.key === st.task) || null;
+  const task = TASKS.find((t) => t.key === st.task) || null;
   const topic = task ? task.topic : st.topic;
   const pick = {
     topic,
-    setTopic: (t) => set({ topic: t, task: "", ci: null, who: null }),
+    setTopic: (t) => set({ topic: t, task: "", gi: null }),
     task,
-    setTask: (k) => set({ task: k, ci: null, who: null }),
+    setTask: (k) => set({ task: k, gi: null }),
   };
   // (v2.86.1) 아무것도 고르지 않은 채 시작 — 분야·업무를 고르기 전에는 선택 칸만
   if (!task)
     return (
       <div className={`dcx-main${wide ? " wide" : ""}`}>
         <Picker {...pick} />
-        <Waiting label={topic ? (topic === DELAY_TOPIC ? "유형" : "업무") : "분야"} verb="선택" what="다음 단계" />
+        <Waiting label={topic ? "업무" : "분야"} verb="선택" what="다음 단계" />
       </div>
     );
-  return task.delay ? <DelayCalc key={task.key} task={task} st={st} set={set} wide={wide} openCase={openCase} pick={pick} /> : <DeadlineCalc task={task} st={st} set={set} wide={wide} openCase={openCase} pick={pick} />;
+  return <DeadlineCalc key={task.key} task={task} st={st} set={set} wide={wide} openCase={openCase} pick={pick} />;
 }
 
 // ------------------------------------------------------------
@@ -1115,8 +920,8 @@ function CompareTool() {
   );
 }
 
-/** 과태료 지연기간 — 원칙 표(계산은 「기한 계산」의 「과태료 지연기간」 분야에서) */
-function DelayRules({ openDelay }) {
+/** 과태료 지연기간 — 원칙 표(계산은 「기한 산정」에서 실제 날짜를 넣으면 바로) */
+function DelayRules({ open }) {
   return (
     <section className="dcx-card">
       <div className="dcx-ct">과태료 지연기간</div>
@@ -1138,10 +943,10 @@ function DelayRules({ openDelay }) {
         </tbody>
       </table>
       <div className="dcx-warn sm">지연기간 산정 방법은 별표에 규정 없음(해석 기준) — 확인필요</div>
-      <div className="dcx-dh">유형 {DELAYS.length}개 — 선택 시 「기한 산정」에서 산정</div>
+      <div className="dcx-dh">유형 {DELAYS.length}개 — 누르면 그 업무의 「기한 산정」으로</div>
       <div className="dcx-dlist">
         {DELAYS.map((d) => (
-          <button key={d.fine.id} type="button" className="dcx-dbtn" onClick={() => openDelay(d.fine.id)}>
+          <button key={d.fine.id} type="button" className="dcx-dbtn" onClick={() => open(d.items[0].id)}>
             {d.name}
             {d.fine.status === "확인필요" && <span className="dcx-b need">확인필요</span>}
           </button>
@@ -1151,13 +956,13 @@ function DelayRules({ openDelay }) {
   );
 }
 
-function Principles({ open, openDelay }) {
+function Principles({ open }) {
   const ints = relatedInterps({}, DATA.principles.filter((p) => METHODS.some((m) => m.prins.includes(p.id))), DATA.interpretations);
   return (
     <div className="dcx-rules-tab">
       <MethodTable open={open} />
       <CompareTool />
-      <DelayRules openDelay={openDelay} />
+      <DelayRules open={open} />
       {ints.length > 0 && (
         <section className="dcx-card">
           <Interps ints={ints} />
@@ -1182,18 +987,16 @@ function holText() {
 
 export default function DateCalc() {
   const [view, setView] = useState("calc");
-  // (v2.84.0) 기준일은 비운 채 시작 · (v2.86.1) 분야·업무·대상·기준일(구분)도 고르지 않은 채 시작
-  const init = () => ({ topic: "", task: "", who: null, ci: null, base: "", actual: "", sel: "", alt: "", open: false });
+  // (v2.84.0) 기준일은 비운 채 시작 · (v2.86.1) 분야·업무·구분도 고르지 않은 채 시작
+  const init = () => ({ topic: "", task: "", gi: null, base: "", actual: "", open: false });
   const [st, setSt] = useState(init);
   const wide = useWide();
   const set = (p) =>
     setSt((s) => {
       const n = { ...s, ...p };
-      // 업무·구분이 바뀌면 이행일·선임일은 비움(만료일이 달라짐), 상세는 접음
-      if (p.topic !== undefined || p.task !== undefined || p.ci !== undefined || p.who !== undefined) {
+      // 업무·구분이 바뀌면 실제 날짜는 비움(만료일이 달라짐), 근거는 접음
+      if (p.topic !== undefined || p.task !== undefined || p.gi !== undefined) {
         n.actual = "";
-        n.sel = "";
-        n.alt = "";
         n.open = false;
       }
       return n;
@@ -1203,29 +1006,11 @@ export default function DateCalc() {
     setView(k);
     window.scrollTo(0, 0);
   };
-  const toPen = () =>
-    setTimeout(() => {
-      const el = document.getElementById("dcx-pen");
-      if (el && el.scrollIntoView) el.scrollIntoView({ block: "center" });
-    }, 0);
-  /** 업무 열기(원칙 화면·이어지는 기한·지연기간 화면에서) — base를 주면 그 날을 기준일로, toFine이면 제재 칸으로 */
-  const openCase = (id, toFine, base) => {
+  /** 업무 열기(원칙 화면·이어지는 기한에서) — base를 주면 그 날을 기준일로 */
+  const openCase = (id, base) => {
     const f = findCase(TASKS, id);
     if (!f) return;
-    const c = f.task.cases[f.index];
-    const groups = groupCases(
-      f.task.cases.filter((x) => !c.who || x.who === c.who),
-      sanctionKey
-    );
-    const ci = Math.max(0, groups.findIndex((g) => g.cases.some((x) => x.id === id)));
-    setSt((s) => ({ ...s, topic: f.task.topic, task: f.task.key, who: c.who || null, ci, base: base || s.base, actual: "", sel: "", alt: "", open: false }));
-    setView("calc");
-    window.scrollTo(0, 0);
-    if (toFine) toPen();
-  };
-  /** 과태료 지연기간 유형 열기 */
-  const openDelay = (fid) => {
-    setSt((s) => ({ ...s, topic: DELAY_TOPIC, task: `delay:${fid}`, who: null, ci: 0, actual: "", sel: "", open: false }));
+    setSt((s) => ({ ...s, topic: f.task.topic, task: f.task.key, gi: f.index, base: base || s.base, actual: "", open: false }));
     setView("calc");
     window.scrollTo(0, 0);
   };
@@ -1239,9 +1024,9 @@ export default function DateCalc() {
           </button>
         ))}
       </div>
-      {view === "rule" ? <Principles open={openCase} openDelay={openDelay} /> : <Calculator st={st} set={set} wide={wide} openCase={openCase} />}
+      {view === "rule" ? <Principles open={(id) => openCase(id)} /> : <Calculator st={st} set={set} wide={wide} openCase={openCase} />}
       <div className="dc-foot">
-        {holText()} · 자료 기준 {DATA.meta.builtAt} · 업무 {TASKS.length}개·기한 {LIST.length}건 · 과태료 지연 {DELAYS.length}유형
+        {holText()} · 자료 기준 {DATA.meta.builtAt} · 업무 {TASKS.length}개·기한 {LIST.length}건
       </div>
     </div>
   );

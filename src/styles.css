@@ -2239,6 +2239,28 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 .dcx-tier td:last-child { text-align: right; white-space: nowrap; font-weight: 700; }
 .dcx-tier tr.on td { background: var(--req-bg); color: var(--req); font-weight: 800; }
 .dcx-tier tr.oc td { color: var(--muted); }
+/* (v2.38.30) 단순 판정기 — 결과 안 산정 내역, 실제 날짜 판정, 보기 전용 달력, 넘긴 날 적색 */
+.dcx-calc { background: rgba(255, 255, 255, 0.1); border-radius: 9px; padding: 7px 10px 8px; }
+.dcx-calc-h { font-size: 12px; font-weight: 800; opacity: 0.85; margin-bottom: 2px; }
+.dcx-calc .dcx-steps { font-size: 12.5px; line-height: 1.55; padding-left: 17px; }
+.dcx-judge { border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 12px; padding: 11px 13px; display: flex; flex-direction: column; gap: 8px; scroll-margin-top: 60px; }
+.dcx-judge.ok { border-left-color: var(--v); }
+.dcx-judge.grace { border-left-color: #c98a00; }
+.dcx-judge.late { border-left-color: var(--req); }
+.dcx-verdict { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; border-radius: 9px; padding: 8px 11px; font-size: 13px; }
+.dcx-verdict b { font-size: 17px; font-weight: 800; }
+.dcx-verdict.ok { background: var(--v-bg); color: var(--v); }
+.dcx-verdict.grace { background: #fff4d6; color: #7a5200; }
+.dcx-verdict.late { background: var(--req-bg); color: var(--req); }
+.dcx-cal.view .dcx-cell { cursor: default; }
+.dcx-cal.view .dcx-cell:hover { box-shadow: none; }
+.dcx-cell.over { background: #f6b8b0; border-radius: 0; }
+.dcx-cell.over b { color: #8e1d14 !important; font-weight: 800; }
+.dcx-cell.act:not(.ok) { background: #c0392b; box-shadow: none; }
+.dcx-cell.act:not(.ok) b, .dcx-cell.act:not(.ok) small { color: #fff !important; }
+.dcx-sw.over { background: #f6b8b0; border-color: #c0392b; }
+.dcx-sw.act { background: #c0392b; border-color: #c0392b; }
+.dcx-sw.act.ok { background: var(--v-bg); border: 2px solid var(--v); }
 
 /* 계산 원칙 */
 .dcx-rules-tab { display: flex; flex-direction: column; gap: 12px; }
@@ -2519,3 +2541,10 @@ html { scroll-padding-top: calc(var(--nav-h, 0px) + 8px); }
 .dcx-pick-top { justify-content: flex-start; }
 .kl-top { justify-content: flex-start; }
 .tl-intro-row { justify-content: flex-start; }
+/* (v2.38.30) 날짜계산기 판정·넘긴 날 — 어두운 화면 */
+@media (prefers-color-scheme: dark) {
+  .dcx-verdict.grace { background: #3d2f0a; color: #ffd36b; }
+  .dcx-cell.over { background: #7a2a22; }
+  .dcx-cell.over b { color: #ffd2cc !important; }
+  .dcx-sw.over { background: #7a2a22; }
+}
