@@ -718,7 +718,7 @@ export default function FieldTab() {
           </label>
           <label>
             일시
-            <input type="datetime-local" value={form.at} onChange={(e) => setForm({ ...form, at: e.target.value })} />
+            <input type="datetime-local" value={form.at} onChange={(e) => setForm({ ...form, at: e.target.value })} onBlur={(e) => setForm({ ...form, at: e.target.value })} />
           </label>
           <div className="fd-chk-h">사진에 글자 넣기</div>
           <div className="fd-stk">

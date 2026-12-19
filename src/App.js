@@ -307,7 +307,11 @@ export default function App() {
     k === "new" || k === "existing" ? hasInput(inputs[k], EMPTY) || Object.values(sels[k] || {}).some((v) => v !== undefined && v !== null && v !== "" && v !== false) : !!dirty[k];
   const markDirty = (k) => setDirty((p) => (p[k] ? p : { ...p, [k]: true }));
   const watch = (k) => {
-    const on = (e) => isEdit(e) && markDirty(k);
+    // (v2.38.41) 「초기화」 표시는 입력 처리가 끝난 뒤에 — 처음 입력 때만 앱 전체가 같은 순간에 다시 그려지며
+    //  휴대폰 날짜·선택 창의 첫 값이 반영되지 않던 문제(두 번째부터 됨) 대응(원인 추정, 실기기 확인 필요)
+    const on = (e) => {
+      if (isEdit(e)) Promise.resolve().then(() => markDirty(k));
+    };
     return { onInputCapture: on, onChangeCapture: on, onClickCapture: on };
   };
   const resetTab = (k) => {
