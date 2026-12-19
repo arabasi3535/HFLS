@@ -726,11 +726,18 @@ export function dateReport({ task, g, runs, base, quiet }) {
   const seen = new Set();
   const add = (x) => x && !seen.has(x) && (seen.add(x), basis.push(x));
   ok.forEach((r) => {
-    r.stage.cases.forEach((c) => add(`${r.stage.cases.length > 1 ? `${caseName(c)}: ` : ""}${prettyRef(c.item.basis, c.item.lawKey)}`));
+    const q = (t) => (quiet ? unNeed(t) : t);
+    r.stage.cases.forEach((c) => add(q(`${r.stage.cases.length > 1 ? `${caseName(c)}: ` : ""}${prettyRef(c.item.basis, c.item.lawKey)}`)));
     const m = methodOf(r.stage.item);
     if (m) add(`계산 방식 — ${m.title}${m.basis ? ` (${m.basis})` : ""}`);
-    const s = SANCTION[r.stage.item.id];
-    if (s && s.kind) (s.lines || []).forEach((l) => add(`제재: ${l}`));
+    r.stage.cases.forEach((c) => {
+      const s = SANCTION[c.id];
+      if (s && s.kind) (s.lines || []).forEach((l) => add(q(`제재: ${l}`)));
+      (c.item.fineIds || [])
+        .map((id) => FINES.get(id))
+        .filter((f) => f && f.kind === "과태료")
+        .forEach((f) => add(q(`제재: ${fineLabel(f)} · ${fineAmountText(f) || "금액 원문 확인"}`)));
+    });
   });
   const need = !quiet && ok.some((r) => r.stage.cases.some((c) => c.item.status === "확인필요"));
   return {

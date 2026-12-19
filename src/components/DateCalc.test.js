@@ -11,6 +11,16 @@ import HOL from "../law/data/holidaysKR.json";
 import { makeCalendar, calcItem } from "../law/dateCalc";
 import { curatedItems, taskList, sanctionInfo, calcKey, lateKey, NO_SANCTION, verdict } from "../law/dateCalcView";
 
+// (v2.38.43) 결과서 — PDF 그리기는 빼고 결과서 내용(rep)만 받아 확인
+jest.mock("../lib/calcPdf", () => ({
+  makeCalcPdf: jest.fn((rep) => {
+    global.__calcRep = rep;
+    return Promise.resolve("B");
+  }),
+  calcFileName: () => "x.pdf",
+}));
+jest.mock("../lib/download", () => ({ ...jest.requireActual("../lib/download"), saveBlob: jest.fn() }));
+
 const CAL = makeCalendar(HOL);
 const BY = Object.fromEntries(curatedItems(DATA.items).map((i) => [i.id, i]));
 /** 엔진 만료일(YYYY-MM-DD) */
@@ -109,6 +119,8 @@ test("첫 화면 — 업무만 고르면 기준일 + 단계 날짜 칸, 결과(�
   setVal(baseInput(div), "2026-12-01");
   const main = div.querySelector(".dcx-main");
   expect([...main.children].map((x) => x.className.split(" ")[0])).toEqual(["dcx-pickers", "dcx-stages", "dcx-cal", "cs-bar"]); // 고르기 → 결과 → 달력 → 결과서(v2.38.43)
+  expect([...main.querySelectorAll(".cs-bar button")].map((b) => b.disabled)).toEqual([false, false, false]);
+  expect(main.querySelector(".cs-bar").textContent).toContain("민원 처리기한 산정 결과서");
   // 기준일만 — 선임 만료일만
   expect(res(div).length).toBe(1);
   expect(resTitle(div)).toBe("선임 만료일");
@@ -477,5 +489,25 @@ test("(v2.38.32) 날짜 칸은 옆으로 나란히 — 한 줄(그리드) 안에
   const grid = step(div, "날짜").querySelector(".dcx-dates");
   expect([...grid.querySelectorAll(".dcx-df .dcx-df-k")].map((x) => x.textContent)).toEqual(["기준일", "선임일", "신고일"]);
   expect(div.querySelectorAll(".dcx-pickers .dcx-dates").length).toBe(1);
+  act(() => root.unmount());
+});
+
+test("결과서 — 단계별 만료일·실제 날짜 판정(과태료 구간)·근거가 결과서에 들어감", async () => {
+  const { div, root } = mountCalc();
+  setVal(baseInput(div), "2026-12-01");
+  setVal(dateIn(div, "선임일"), "2026-12-20");
+  setVal(dateIn(div, "신고일"), "2027-02-10");
+  await act(async () => btn(div.querySelector(".cs-bar"), "PDF 저장").dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  const r = global.__calcRep;
+  if (process.env.DUMP) console.log(JSON.stringify(r, null, 1));
+  expect(r.title).toBe("민원 처리기한 산정 결과서");
+  expect(r.sub).toContain("소방안전관리자");
+  expect(r.result.tone).toBe("bad");
+  const txt = JSON.stringify(r);
+  expect(txt).toContain("2027. 1. 4.(월)"); // 선임신고 만료일
+  expect(txt).toContain("기한 경과 37일");
+  expect(txt).toContain("100만원");
+  expect(r.basis.length).toBeGreaterThan(0);
+  expect(r.warn).toContain("법적 근거로 사용할 수 없습니다");
   act(() => root.unmount());
 });
