@@ -2534,7 +2534,7 @@ button.ver-tag:hover { background: rgba(255, 255, 255, 0.28); }
 .pc-kpi-v { font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 .pc-kpi-v.a { color: var(--accent); }
 .pc-kpi-v.b { color: var(--brand); }
-.pc-kpi-v.lg { font-size: 18px; }
+.pc-kpi-v.pc-lg { font-size: 18px; } /* (v2.38.40) 공통 .lg(범례 네모 10px)와 겹쳐 값이 잘리던 문제 — 이름 바꿈 */
 .pc-kpi .pc-sel { font-size: 13px; padding: 4px 6px; }
 .pc-sep { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .pc-kpis.pc-sep { display: grid; }

@@ -1,4 +1,6 @@
 // 오류 신고: POST 접수(누구나) / GET 목록·DELETE 삭제(관리자, 헤더 x-admin-pw)
+//  (v2.38.40) 저장 뒤 텔레그램 알림 — 종류·화면 이름만(본문·이메일·첨부 없음), 실패해도 접수는 성공
+const { tgSend, reportText } = require("./_telegram");
 const { configured, pipeline, todayKST, clientIp, adminOk, adminSet, bodyOf } = require("./_redis");
 
 const KEY = "hfls:reports";
@@ -40,6 +42,11 @@ module.exports = async (req, res) => {
         snapshot,
       };
       await pipeline([["LPUSH", KEY, JSON.stringify(item)], ["LTRIM", KEY, 0, MAX_KEEP - 1]]);
+      try {
+        await tgSend(reportText(item.type, item.page));
+      } catch (e) {
+        /* 알림 실패는 무시 */
+      }
       return res.status(200).json({ ok: true, id: item.id });
     }
     if (!adminSet()) return res.status(403).json({ error: "Vercel 환경변수 ADMIN_PW가 설정되지 않아 신고함을 열 수 없습니다." });

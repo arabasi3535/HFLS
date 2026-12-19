@@ -556,7 +556,7 @@ export default function PumpCalc() {
             </div>
             <div className="pc-kpi hl">
               <div className="pc-kpi-k">H₁ = 토출 + 흡입</div>
-              <div className="pc-kpi-v b lg">{H1.toFixed(3)} m</div>
+              <div className="pc-kpi-v b pc-lg">{H1.toFixed(3)} m</div>
             </div>
           </div>
         </SectionCard>

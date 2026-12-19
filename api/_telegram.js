@@ -50,6 +50,16 @@ async function tgSend(text) {
 /** 사용 신청 알림 글 — 이름만(연락처·내용 없음) */
 const applyText = (name) => `[HFLS] 새 공무원용 사용신청 1건 (${String(name || "").slice(0, 60)})\n연락처·내용은 관리자 › 사용 신청에서 확인하십시오.`;
 
+/** (v2.38.40) 오류 신고·의견 알림 글 — 종류와 화면 이름만(본문·이메일·연락처·첨부 없음) */
+const PAGE_NAMES = { new: "신축 건축물", existing: "기존 건축물" };
+const reportText = (type, page) => {
+  const t = String(type || "기타");
+  const kind = /오류/.test(t) ? "오류 신고" : "의견";
+  const raw = String(page || "").replace(/[\r\n\t]+/g, " ").trim();
+  const where = (PAGE_NAMES[raw] || raw).slice(0, 30);
+  return `[HFLS] 새 ${kind} 1건 (${t}${where ? ` · ${where} 화면` : ""})\n내용·회신 이메일은 관리자 › 오류 신고함에서 확인하십시오.`;
+};
+
 /** 봇에게 최근 말을 건 사람의 번호(chat id) — 받는 사람 번호를 찾을 때 */
 async function tgRecentChats() {
   const r = await tgCall("getUpdates", { limit: 20, allowed_updates: ["message"] });
@@ -62,4 +72,4 @@ async function tgRecentChats() {
   return { ok: true, chats: [...seen.values()].reverse() };
 }
 
-module.exports = { tgState, tgSend, tgRecentChats, applyText, scrub };
+module.exports = { tgState, tgSend, tgRecentChats, applyText, reportText, scrub };
