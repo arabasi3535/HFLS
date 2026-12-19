@@ -401,7 +401,10 @@ const SUBS = [
 
 export default function Tools({ link, onApply, adminMode }) {
   const subs = SUBS.filter((x) => !x[2] || adminMode);
-  const [all, setAll] = useState(() => (dbgLog("load"), load()));
+  const [all, setAll] = useState(() => {
+    dbgLog("load");
+    return load();
+  });
   useDbg("Tools", all.windowless && all.windowless.floors ? all.windowless.floors.map((f) => f.area) : null);
   const [sub, setSub] = useState(() => {
     const s = link ? link.kind : all.sub;
