@@ -178,7 +178,10 @@ function Windowless({ st, setSt, onApply }) {
   useDbg("WL");
   const floors = st.floors && st.floors.length ? st.floors : [floor0(1)];
   const setFloors = (f) => setSt({ ...st, floors: f });
-  const upd = (i, patch) => setFloors(floors.map((f, j) => (j === i ? { ...f, ...patch } : f)));
+  const upd = (i, patch) => {
+    dbgLog("upd" + JSON.stringify(patch) + " st=" + JSON.stringify(floors.map((f) => f.area)));
+    setFloors(floors.map((f, j) => (j === i ? { ...f, ...patch } : f)));
+  };
   const addFloor = () => setFloors([...floors, floor0(Math.max(0, ...floors.map((f) => f.level)) + 1)]);
   const results = floors.map((fl) => ({ level: fl.level, ...windowlessFloor(fl) }));
   const ground = results.filter((r) => r.level > 0);
@@ -405,6 +408,7 @@ export default function Tools({ link, onApply, adminMode }) {
     dbgLog("load");
     return load();
   });
+  dbgLog("rT" + JSON.stringify(all.windowless && all.windowless.floors ? all.windowless.floors.map((f) => f.area) : null));
   useDbg("Tools", all.windowless && all.windowless.floors ? all.windowless.floors.map((f) => f.area) : null);
   const [sub, setSub] = useState(() => {
     const s = link ? link.kind : all.sub;
@@ -428,7 +432,10 @@ export default function Tools({ link, onApply, adminMode }) {
   useEffect(() => save({ ...all, sub }), [all, sub]);
   // (v2.38.25) 영상 자료 「앱에서 해 보기」 — 이미 열려 있는 보조 계산기에도 하위 탭 이동 전달
   useGo("tools", (d) => d.sub && subs.some(([k]) => k === d.sub) && goSub(d.sub));
-  const part = (k) => [all[k] || {}, (v) => setAll((p) => ({ ...p, [k]: v }))];
+  const part = (k) => [all[k] || {}, (v) => setAll((p) => {
+    dbgLog("set:" + k + " " + JSON.stringify(v && v.floors ? v.floors.map((f) => f.area) : "-") + " prev=" + JSON.stringify(p[k] && p[k].floors ? p[k].floors.map((f) => f.area) : "-"));
+    return { ...p, [k]: v };
+  })];
   const [pumpSeen, setPumpSeen] = useState(sub === "pump");
   useEffect(() => {
     if (sub === "pump") setPumpSeen(true);

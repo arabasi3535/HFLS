@@ -27,7 +27,7 @@ if (ON) {
       document.body.appendChild(el);
     }
     const x = Object.keys(R).filter((k) => k.endsWith("_x")).map((k) => `${k}=${JSON.stringify(R[k])}`).join(" ");
-    el.textContent = `M ${JSON.stringify(R.m)}\nR ${JSON.stringify(R.r)}\nL ${R.log.slice(-12).join(" ")}\n${x}`;
+    el.textContent = `M ${JSON.stringify(R.m)}\nR ${JSON.stringify(R.r)}\nL ${R.log.slice(-24).join(" ")}\n${x}`;
   }, 300);
 }
 export const dbgLog = (s) => ON && R.log.push(s);

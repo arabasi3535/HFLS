@@ -24,7 +24,7 @@ import AdminLogin from "./components/AdminLogin";
 import { lineTag } from "./lib/versionTags";
 import { useBackHistory } from "./lib/backNav";
 import { Pane, sendGo } from "./lib/panel";
-import { useDbg as useDbgX } from "./lib/dbg";
+import { useDbg as useDbgX, dbgLog as dbgLogX } from "./lib/dbg";
 import { RESET_TABS, clearTab, clearAll, hasInput, loadDirty, saveDirty, isEdit } from "./lib/tabReset";
 import { ResetAsk, HomeAsk } from "./components/ResetAsk";
 import UpdateNotice, { openNotice } from "./components/UpdateNotice";
@@ -312,7 +312,13 @@ export default function App() {
     // (v2.38.41) 「초기화」 표시는 입력 처리가 끝난 뒤에 — 처음 입력 때만 앱 전체가 같은 순간에 다시 그려지며
     //  휴대폰 날짜·선택 창의 첫 값이 반영되지 않던 문제(두 번째부터 됨) 대응(원인 추정, 실기기 확인 필요)
     const on = (e) => {
-      if (isEdit(e)) Promise.resolve().then(() => markDirty(k));
+      if (isEdit(e)) {
+        dbgLogX("cap:" + e.type);
+        Promise.resolve().then(() => {
+          dbgLogX("mark");
+          markDirty(k);
+        });
+      }
     };
     return { onInputCapture: on, onChangeCapture: on, onClickCapture: on };
   };
