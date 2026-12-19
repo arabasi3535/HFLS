@@ -40,6 +40,35 @@ const toLocalInput = (ms) => {
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
 };
 
+/** (v2.38.33) 이 탭 사용 방법 — 「새 검사」 옆 단추로 펼침(단추·기능 이름은 화면 그대로) */
+export function FieldHelp() {
+  return (
+    <section className="fd-help" aria-label="현장 확인 사용 방법">
+      <b className="fd-help-t">현장에서 지적사항을 사진과 함께 기록하고 PDF로 보내는 곳</b>
+      <ol>
+        <li>
+          <b>「+ 새 검사」</b> — 검사 종류(완공검사·화재안전조사·현장 점검)와 대상물명을 넣고 「검사 시작」
+        </li>
+        <li>
+          <b>지적사항 기록</b> — 「📷 사진」으로 찍거나 「앨범에서 고르기」, 위치·지적 내용을 쓰고 「저장」(「🎤 말하기」로 말로 입력 — 되는 휴대폰에서)
+        </li>
+        <li>
+          <b>사진 표시</b> — 사진을 누르면 동그라미·네모로 표시
+        </li>
+        <li>
+          <b>사진에 날짜 등 넣기</b> — 검사 정보의 「사진에 글자 넣기」를 켜면 찍은 사진에 일시·대상물명·장소(직접 쓴 문구도) 표시
+        </li>
+        <li>
+          <b>저장</b> — 기록은 대상(검사)별로 이 휴대폰에만 저장, 아래 목록에서 다시 열어 이어 씀(다른 기기로 옮길 땐 「백업」·「불러오기」)
+        </li>
+        <li>
+          <b>PDF 공유</b> — 지적사항 목록 아래 「미리보기」·「PDF 저장」·「공유하기」로 PDF를 만들어 문자·메일 등으로 보냄
+        </li>
+      </ol>
+    </section>
+  );
+}
+
 function Thumb({ id, big, onClick }) {
   const [url, setUrl] = useState("");
   useEffect(() => {
@@ -64,6 +93,7 @@ const download = (blob, name) => saveBlob(blob, name);
 
 export default function FieldTab() {
   const [view, setView] = useState("home"); // home | setup | record | show
+  const [help, setHelp] = useState(false); // (v2.38.33) 「새 검사」 옆 「사용 방법」 창
   const [list, setList] = useState([]);
   const [cur, setCur] = useState(null);
   const [form, setForm] = useState(null);
@@ -468,9 +498,15 @@ export default function FieldTab() {
 
       {view === "home" && (
         <div className="card fd-home">
-          <button type="button" className="btn on fd-new" onClick={startNew}>
-            + 새 검사
-          </button>
+          <div className="fd-top">
+            <button type="button" className="btn on fd-new" onClick={startNew}>
+              + 새 검사
+            </button>
+            <button type="button" className={`btn fd-help-btn${help ? " on" : ""}`} aria-expanded={help} onClick={() => setHelp(!help)}>
+              {help ? "사용 방법 닫기" : "사용 방법"}
+            </button>
+          </div>
+          {help && <FieldHelp />}
           {list.length === 0 && <div className="muted small fd-empty">저장된 검사가 없습니다.</div>}
           {list.map((i) => {
             const n = (i.items || []).length;

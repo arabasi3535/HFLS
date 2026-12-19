@@ -37,20 +37,28 @@ const setVal = (el, v) => {
   act(() => el.dispatchEvent(new Event("input", { bubbles: true })));
 };
 const btn = (root, text) => [...root.querySelectorAll("button")].find((x) => x.textContent.includes(text));
-// (v2.86.0) 선택지 5개 이상은 펼치는 목록(select), 4개 이하는 칩 — 어느 쪽이든 글자로 고름
-const sel = (st) => st.querySelector("select");
-const choose = (st, text) => {
-  const s = sel(st);
-  if (!s) return click(btn(st, text));
-  const o = [...s.options].find((x) => x.value && x.textContent.includes(text));
-  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(s, o.value);
-  act(() => s.dispatchEvent(new Event("change", { bubbles: true })));
+// (v2.86.0) 선택지 5개 이상은 펼치는 목록, 4개 이하는 칩 — 어느 쪽이든 글자로 고름
+// (v2.38.33) 펼치는 목록은 휴대폰 기본 선택 창(select)이 아니라 앱 안 목록(.dcx-dd)
+const sel = (st) => st.querySelector(".dcx-dd");
+const ddOpen = (st) => {
+  if (!sel(st).querySelector(".dcx-dd-list")) click(sel(st).querySelector(".dcx-dd-btn"));
+  return [...sel(st).querySelectorAll(".dcx-dd-list button")];
 };
-const chosen = (st) => (sel(st) ? sel(st).selectedOptions[0].textContent : st.querySelector("button.on").textContent);
-const choices = (st) => (sel(st) ? [...sel(st).options].filter((x) => x.value) : [...st.querySelectorAll("button")]).map((x) => x.textContent);
+const choose = (st, text) => {
+  if (!sel(st)) return click(btn(st, text));
+  click(ddOpen(st).find((x) => x.textContent.includes(text)));
+};
+const chosen = (st) => (sel(st) ? sel(st).querySelector(".dcx-dd-btn span").textContent : st.querySelector("button.on").textContent);
+const choices = (st) => {
+  if (!sel(st)) return [...st.querySelectorAll("button")].map((x) => x.textContent);
+  const wasOpen = !!sel(st).querySelector(".dcx-dd-list");
+  const out = ddOpen(st).map((x) => x.textContent);
+  if (!wasOpen) click(sel(st).querySelector(".dcx-dd-btn"));
+  return out;
+};
 const step = (div, k) => [...div.querySelectorAll(".dcx-step")].find((x) => x.querySelector(".dcx-step-k").textContent === k);
 // (v2.86.1) 처음엔 아무것도 고르지 않은 채 시작 — 아래 시험들은 고른 뒤 비어 있는 단계(업무·대상·기준일·구분)를 첫 항목으로 채워 이어 감
-const empty = (st) => (sel(st) ? !sel(st).value : !st.querySelector("button.on"));
+const empty = (st) => (sel(st) ? sel(st).querySelector(".dcx-dd-btn").classList.contains("blank") : !st.querySelector("button.on"));
 const fillFirst = (div) => {
   for (let i = 0; i < 6; i++) {
     const st = ["업무", "구분"].map((k) => step(div, k)).find((x) => x && empty(x));
@@ -356,8 +364,8 @@ test("초기화 단추는 화면 안에 없음 — 다시 그리면 처음 상�
   expect([...div.querySelectorAll("button")].some((x) => /초기화/.test(x.textContent))).toBe(false);
   act(() => root.unmount());
   ({ div, root } = mount(<DateCalc />));
-  expect(sel(step(div, "분야")).value).toBe("");
-  expect(sel(step(div, "분야")).options[0].textContent).toBe("분야 선택");
+  expect(chosen(step(div, "분야"))).toBe("분야 선택");
+  expect(sel(step(div, "분야")).querySelector(".dcx-dd-btn.blank")).not.toBeNull();
   expect(step(div, "업무")).toBeUndefined();
   expect(step(div, "날짜")).toBeUndefined();
   expect(div.querySelector(".dcx-wait").textContent).toBe("분야 선택 시 다음 단계 표시");
@@ -441,22 +449,26 @@ test("verdict — 만료일 당일은 적합, 다음 날부터 1일 경과, 벌�
   expect(verdict({ base: "2027-01-01", deadline: "2027-01-31", actual: "2027-02-01", s: { kind: null } })).toMatchObject({ state: "late", kind: null });
 });
 
-test("(v2.38.32) 분야 목록 — 「분야 선택」 빈 항목이 늘 맨 위(고를 수 있음), 처음 고른 것이 바로 반영", () => {
+test("(v2.38.33) 분야 목록 — 휴대폰 기본 선택 창 없이 앱 안에서 펼쳐 고름, 처음 고른 것이 바로 반영", () => {
   const { div, root } = mount(<DateCalc />);
-  const f = () => sel(step(div, "분야"));
-  expect(f().options[0].value).toBe("");
-  expect(f().options[0].disabled).toBe(false);
-  expect(f().options[0].textContent).toBe("분야 선택");
-  choose(step(div, "분야"), "자체점검"); // 처음 고르기
-  expect(f().value).toBe("자체점검");
+  const st = () => step(div, "분야");
+  expect(div.querySelector("select")).toBeNull(); // 날짜계산기에는 기본 선택 창이 없음
+  const b = st().querySelector(".dcx-dd-btn");
+  expect(b.textContent).toContain("분야 선택");
+  expect(b.getAttribute("aria-expanded")).toBe("false");
+  expect(st().querySelector(".dcx-dd-list")).toBeNull();
+  click(b); // 펼침
+  const opts = [...st().querySelectorAll('.dcx-dd-list [role="option"]')];
+  expect(opts.map((x) => x.textContent)).toEqual(["소방안전관리자", "자체점검", "소방훈련·안전진단", "위험물 안전관리", "공사업·관리업", "다중이용업"]);
+  click(opts[1]); // 맨 처음 고르기 — 한 번에 반영
+  expect(chosen(st())).toBe("자체점검");
+  expect(st().querySelector(".dcx-dd-list")).toBeNull(); // 고르면 접힘
   expect(step(div, "업무")).not.toBeUndefined();
-  expect(f().options[0].value).toBe(""); // 고른 뒤에도 빈 항목은 그대로(목록 모양이 바뀌지 않음)
-  expect(f().options.length).toBe(7);
-  // 빈 항목을 고르면 처음 상태로
-  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(f(), "");
-  act(() => f().dispatchEvent(new Event("change", { bubbles: true })));
-  expect(step(div, "업무")).toBeUndefined();
-  expect(div.querySelector(".dcx-wait").textContent).toBe("분야 선택 시 다음 단계 표시");
+  // 바깥을 누르면 접힘
+  click(st().querySelector(".dcx-dd-btn"));
+  expect(st().querySelector(".dcx-dd-list")).not.toBeNull();
+  act(() => document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+  expect(st().querySelector(".dcx-dd-list")).toBeNull();
   act(() => root.unmount());
 });
 

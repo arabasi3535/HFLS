@@ -51,8 +51,10 @@ test("하나씩 펼치기·전체 펼치기·전체 접기", () => {
   const has = (t) => [...div.querySelectorAll(".vi-body")].some((b) => b.textContent.includes(t)); // 펼친 본문만
   const btn = (t) => [...div.querySelectorAll("button")].find((b) => b.textContent.trim() === t || b.textContent.includes(t));
   const click = (t) => act(() => btn(t).dispatchEvent(new MouseEvent("click", { bubbles: true })));
-  expect(has("항목B")).toBe(true); // 최신만 펼침
+  // (v2.38.33) 처음엔 최신 항목까지 모두 접힘
+  expect(has("항목B")).toBe(false);
   expect(has("굵게")).toBe(false);
+  expect(btn("전체 접기").disabled).toBe(true);
   click("전체 펼치기");
   expect(div.querySelector(".vi-body b").textContent).toBe("굵게");
   click("전체 접기");

@@ -100,7 +100,7 @@ const idOf = (v) => "ver-" + v.replace(/\./g, "-");
 const fmtDate = (d) => (d ? d.replace(/-/g, ".") + "." : "");
 
 export default function VersionTab({ log = LOG }) {
-  const [open, setOpen] = useState(() => new Set(log.length ? [log[0].v] : []));
+  const [open, setOpen] = useState(() => new Set()); // (v2.38.33) 주인 요청 — 최신 항목도 접힌 채 시작(전부 접힘)
   const toggle = (v) =>
     setOpen((p) => {
       const n = new Set(p);

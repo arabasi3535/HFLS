@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import DATA from "../law/data/dateCalcData.json";
 import HOL from "../law/data/holidaysKR.json";
 import { makeCalendar, calcItem, calcByCode, toD, fmt, addDays, diffDays } from "../law/dateCalc";
@@ -244,22 +244,50 @@ function planNote(dates) {
 // ------------------------------------------------------------
 // 선택(분야 → 업무 → 구분 → 기준일)
 // ------------------------------------------------------------
-/** (v2.86.0) 선택지 5개 이상 — 눌러서 펼친 목록에서 스크롤해 고름(휴대폰은 기본 선택 창), 4개 이하는 칩
- *  (v2.38.32) 「○○ 선택」 빈 항목은 늘 맨 위에 두고 고를 수 있게 — 다른 화면의 선택 칸과 같은 방식.
- *  예전엔 고르기 전에만 있던 고를 수 없는(disabled) 빈 항목이 선택된 채 시작해, 휴대폰에서 처음 고른 것이 반영되지 않았음 */
+/** (v2.86.0) 선택지 5개 이상 — 눌러서 펼친 목록에서 고름, 4개 이하는 칩
+ *  (v2.38.33) 휴대폰 기본 선택 창(<select>) 대신 앱 안에서 펼치는 목록 — 휴대폰에서 맨 처음 고른 분야가 반영되지 않던 문제(두 번째부터 됨).
+ *   v2.38.32의 빈 항목 수정으로도 남아, 기본 선택 창을 쓰지 않고 누르면 바로 고르는 단추 목록으로 바꿈(고르면 접힘, 바깥을 누르면 접힘) */
 export const MANY = 5;
+function DropList({ label, value, onPick, items }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const off = (e) => ref.current && !ref.current.contains(e.target) && setOpen(false);
+    document.addEventListener("pointerdown", off, true);
+    return () => document.removeEventListener("pointerdown", off, true);
+  }, [open]);
+  const cur = items.find((x) => x.key === value);
+  return (
+    <div className="dcx-dd" ref={ref}>
+      <button type="button" className={`dcx-dd-btn${cur ? "" : " blank"}`} aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>
+        <span>{cur ? cur.label : `${label} 선택`}</span>
+        <i aria-hidden="true">{open ? "▴" : "▾"}</i>
+      </button>
+      {open && (
+        <div className="dcx-dd-list" role="listbox" aria-label={label}>
+          {items.map((x) => (
+            <button
+              key={x.key}
+              type="button"
+              role="option"
+              aria-selected={x.key === value}
+              className={x.key === value ? "on" : ""}
+              onClick={() => {
+                setOpen(false);
+                if (x.key !== value) onPick(x.key);
+              }}
+            >
+              {x.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 function Choose({ label, value, onPick, items }) {
-  if (items.length >= MANY)
-    return (
-      <select className="w-big dcx-select" aria-label={label} value={value || ""} onChange={(e) => onPick(e.target.value)}>
-        <option value="">{label} 선택</option>
-        {items.map((x) => (
-          <option key={x.key} value={x.key}>
-            {x.label}
-          </option>
-        ))}
-      </select>
-    );
+  if (items.length >= MANY) return <DropList label={label} value={value} onPick={onPick} items={items} />;
   return (
     <div className="dcx-chips" role="radiogroup" aria-label={label}>
       {items.map((x) => (
