@@ -112,3 +112,33 @@ const adm = async (adminPw, init, q = "") => {
 export const govAdminLoad = (adminPw) => adm(adminPw, { method: "GET" }, "?op=gov");
 export const govAdminSetPw = (adminPw, pw) => adm(adminPw, { method: "POST", body: JSON.stringify({ setGov: pw }) });
 export const govAdminDelete = (adminPw, id) => adm(adminPw, { method: "DELETE" }, `?id=${encodeURIComponent(id)}`);
+
+// (v2.38.28) 텔레그램 알림 설정 확인(관리자) — test=true면 시험 알림
+export const govAdminTg = (adminPw, test = false) => adm(adminPw, { method: "GET" }, `?op=tg${test ? "&test=1" : ""}`);
+
+// (v2.38.28) 「새 신청 N건」 — 이 기기에서 마지막으로 목록을 본 뒤 들어온 신청 수
+export const SEEN_KEY = "hfls_govreq_seen_v1";
+export function seenLoad(ls) {
+  try {
+    const raw = ls && ls.getItem(SEEN_KEY);
+    if (raw == null) return null; // 처음 봄 — 기록 없음
+    const a = JSON.parse(raw);
+    return Array.isArray(a) ? a.map(String) : [];
+  } catch (e) {
+    return [];
+  }
+}
+export function seenSave(ls, items) {
+  try {
+    if (ls) ls.setItem(SEEN_KEY, JSON.stringify((items || []).slice(0, 500).map((x) => String(x.id))));
+  } catch (e) {
+    /* 저장 못 해도 무시 */
+  }
+}
+/** 새 신청 id 목록 — 기록이 없으면(이 기기에서 처음 봄) 모두 새 신청 */
+export function newIds(items, seen) {
+  const list = (items || []).map((x) => String(x.id));
+  if (seen == null) return list;
+  const s = new Set(seen);
+  return list.filter((id) => !s.has(id));
+}

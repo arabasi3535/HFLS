@@ -1,20 +1,42 @@
 // (v2.61.0) 관리자 › 사용 신청 — 공무원용 비밀번호 변경·사용 신청 목록·공공데이터 호출 수
 import { useEffect, useState } from "react";
-import { govAdminLoad, govAdminSetPw, govAdminDelete, govSave } from "../lib/gov";
+import { govAdminLoad, govAdminSetPw, govAdminDelete, govSave, govAdminTg, seenLoad, seenSave, newIds } from "../lib/gov";
 import GovInvite from "./GovInvite"; // (v2.79.0) 초대 문자·QR
 
 const SITE = "https://hfls.vercel.app";
+const lsOf = () => {
+  try {
+    return window.localStorage;
+  } catch (e) {
+    return null;
+  }
+};
 
 export default function GovAdminTab({ adminPw }) {
   const [d, setD] = useState({ loading: true, error: "", pw: "", items: [], usage: [] });
   const [np, setNp] = useState("");
   const [note, setNote] = useState("");
+  const [fresh, setFresh] = useState([]); // (v2.38.28) 마지막으로 본 뒤 들어온 신청 id
+  const [tg, setTg] = useState(null); // (v2.38.28) 텔레그램 알림 설정 확인 결과
+  const [tgBusy, setTgBusy] = useState(false);
 
   const load = async () => {
     if (!adminPw) return setD({ loading: false, error: "서버 관리자 비밀번호(Vercel 환경변수 ADMIN_PW)로 로그인해야 볼 수 있습니다.", pw: "", items: [], usage: [] });
     setD((o) => ({ ...o, loading: true }));
     const r = await govAdminLoad(adminPw);
     setD(r.ok ? { loading: false, error: "", pw: r.pw, items: r.items || [], usage: r.usage || [] } : { loading: false, error: r.error, pw: "", items: [], usage: [] });
+    if (r.ok) {
+      // (v2.38.28) 새 신청 표시 — 이번에 본 목록은 다음부터 새 신청이 아님
+      const ls = lsOf();
+      setFresh(newIds(r.items || [], seenLoad(ls)));
+      seenSave(ls, r.items || []);
+    }
+  };
+  const tgCheck = async (test) => {
+    setTgBusy(true);
+    const r = await govAdminTg(adminPw, test);
+    setTgBusy(false);
+    setTg(r);
   };
   useEffect(() => {
     load();
@@ -35,7 +57,10 @@ export default function GovAdminTab({ adminPw }) {
   const del = async (id) => {
     if (!window.confirm("이 신청을 지울까요? (회신을 마쳤으면 지우는 것이 원칙입니다)")) return;
     const r = await govAdminDelete(adminPw, id);
-    if (r.ok) setD((o) => ({ ...o, items: o.items.filter((x) => x.id !== id) }));
+    if (r.ok) {
+      setD((o) => ({ ...o, items: o.items.filter((x) => x.id !== id) }));
+      setFresh((f) => f.filter((x) => x !== id));
+    }
   };
   const sms = (it) => `sms:${it.phone.replace(/-/g, "")}?body=${encodeURIComponent(`[소방시설 적용·안전관리 검토 시스템] 공무원용 비밀번호: ${d.pw}\n${SITE}`)}`;
 
@@ -73,12 +98,16 @@ export default function GovAdminTab({ adminPw }) {
       {!d.loading && !d.error && <GovInvite pw={d.pw} />}
 
       <div className="card prose">
-        <div className="card-t">사용 신청 {d.items.length ? `(${d.items.length}건)` : ""}</div>
+        <div className="card-t">
+          사용 신청 {d.items.length ? `(${d.items.length}건)` : ""}
+          {fresh.length > 0 && <span className="ga-new">새 신청 {fresh.length}건</span>}
+        </div>
         {d.loading && <div className="muted">불러오는 중…</div>}
         {!d.loading && !d.error && d.items.length === 0 && <div className="muted">신청이 없습니다.</div>}
         {d.items.map((it) => (
           <div key={it.id} className="rp">
             <div className="rp-h">
+              {fresh.includes(it.id) && <span className="ga-new sm">새</span>}
               <b>{it.name}</b>
               <span className="muted small">{it.at}</span>
               <span className="rp-acts">
@@ -98,8 +127,58 @@ export default function GovAdminTab({ adminPw }) {
             {it.msg && <div className="rp-msg">{it.msg}</div>}
           </div>
         ))}
-        <div className="muted small">휴대폰에서 「비밀번호 문자」를 누르면 비밀번호와 주소가 담긴 문자 창이 열립니다. 회신 후에는 지워 주십시오(최대 6개월 보관).</div>
+        <div className="muted small">휴대폰에서 「비밀번호 문자」를 누르면 비밀번호와 주소가 담긴 문자 창이 열립니다. 회신 후에는 지워 주십시오(최대 6개월 보관). 「새 신청」은 이 기기에서 마지막으로 이 목록을 본 뒤 들어온 신청입니다.</div>
       </div>
+
+      {/* (v2.38.28) 텔레그램 알림 — 신청이 들어오면 이름만 알림 */}
+      {adminPw && (
+        <div className="card prose">
+          <div className="card-t">텔레그램 알림</div>
+          <p className="muted small">
+            사용 신청이 들어오면 텔레그램으로 「새 공무원용 사용신청 1건(이름)」만 알립니다. 연락처·내용은 이 화면에서 확인합니다. Vercel 환경변수 TELEGRAM_BOT_TOKEN(봇 토큰)과 TELEGRAM_CHAT_ID(받는 사람 번호)를 넣고 다시 배포하면 켜집니다.
+          </p>
+          <div className="ga-row">
+            <button type="button" className="btn small" disabled={tgBusy} onClick={() => tgCheck(false)}>
+              설정 확인
+            </button>
+            <button type="button" className="btn small" disabled={tgBusy} onClick={() => tgCheck(true)}>
+              시험 알림 보내기
+            </button>
+          </div>
+          {tgBusy && <div className="muted">확인 중…</div>}
+          {tg && !tgBusy && (
+            <div className="ga-tg">
+              {tg.error ? (
+                <div className="w-err">{tg.error}</div>
+              ) : (
+                <>
+                  <div>
+                    봇 토큰: <b>{tg.token ? "있음" : "없음"}</b> · 받는 사람 번호: <b>{tg.chat ? "있음" : "없음"}</b> → 알림 <b>{tg.token && tg.chat ? "켜짐" : "꺼짐"}</b>
+                  </div>
+                  {tg.chatsError && <div className="w-err">봇 확인 실패: {tg.chatsError}</div>}
+                  {tg.token && Array.isArray(tg.chats) && (
+                    <div>
+                      {tg.chats.length === 0 ? (
+                        <span className="muted">봇에게 말을 건 사람이 없습니다. 텔레그램에서 만든 봇에게 아무 글이나 보낸 뒤 다시 「설정 확인」을 누르십시오.</span>
+                      ) : (
+                        <>
+                          봇에게 말을 건 사람(이 번호를 TELEGRAM_CHAT_ID에 넣으십시오):
+                          {tg.chats.map((c) => (
+                            <div key={c.id}>
+                              <b className="ga-pw">{c.id}</b> <span className="muted small">{c.name}</span>
+                            </div>
+                          ))}
+                        </>
+                      )}
+                    </div>
+                  )}
+                  {tg.test && (tg.test.ok ? <div>시험 알림을 보냈습니다. 텔레그램을 확인하십시오.</div> : <div className="w-err">시험 알림 실패: {tg.test.error}</div>)}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {d.usage.length > 0 && (
         <div className="card prose">

@@ -7,8 +7,11 @@
 //  · GET  ?op=gov              (관리자) 현재 비밀번호·사용 신청 목록·최근 공공데이터 호출 수
 //  · POST {setGov}             (관리자) 공무원용 비밀번호 변경 — 바꾸면 기존 로그인은 모두 다시 입력
 //  · DELETE ?id=               (관리자) 사용 신청 삭제(회신 후)
+//  · GET  ?op=tg[&test=1]      (v2.38.28 관리자) 텔레그램 알림 설정 확인 — 토큰·받는 사람 유무, 봇에게 말을 건 사람 번호, test=1이면 시험 알림
+//  사용 신청이 저장되면 텔레그램으로 이름만 알림(_telegram.js, 환경변수 없으면 안 보냄, 실패해도 신청은 성공)
 const { configured, pipeline, clientIp, adminSet, adminOk, adminToken, adminTokenOk, todayKST, sameText, bodyOf } = require("./_redis");
 const { tokenOf, currentPw, setPw, pwOk } = require("./_gov");
+const { tgState, tgSend, tgRecentChats, applyText } = require("./_telegram");
 
 const REQ = "hfls:gov:req";
 const KEEP_DAYS = 180; // 사용 신청 보관 최대 기간(회신 후 삭제가 원칙)
@@ -90,7 +93,31 @@ module.exports = async (req, res) => {
     } catch (e) {
       return res.status(500).json({ error: "신청을 저장하지 못했습니다." });
     }
+    // (v2.38.28) 텔레그램 알림 — 이름만, 실패해도 신청은 성공(_telegram.js가 3초 안에 끝냄)
+    try {
+      await tgSend(applyText(name));
+    } catch (e) {
+      /* 알림 실패는 무시 */
+    }
     return res.status(200).json({ ok: true });
+  }
+
+  // ---- (v2.38.28) 관리자: 텔레그램 알림 설정 확인 ----
+  if (req.method === "GET" && (req.query || {}).op === "tg") {
+    if (!adminSet()) return res.status(403).json({ error: "Vercel 환경변수 ADMIN_PW가 설정되지 않았습니다." });
+    if (!adminOk(req)) return res.status(401).json({ error: "관리자 비밀번호가 올바르지 않습니다." });
+    const st = tgState();
+    const out = { ...st };
+    if (st.token) {
+      const c = await tgRecentChats();
+      if (c.ok) out.chats = c.chats;
+      else out.chatsError = c.error;
+    }
+    if ((req.query || {}).test === "1") {
+      const t = await tgSend("[HFLS] 시험 알림입니다. 이 글이 보이면 사용 신청 알림이 제대로 옵니다.");
+      out.test = t.ok ? { ok: true } : { ok: false, error: t.skipped ? "토큰과 받는 사람 번호를 모두 넣어야 보낼 수 있습니다." : t.error };
+    }
+    return res.status(200).json(out);
   }
 
   // ---- 관리자: 공무원용 관리 ----
