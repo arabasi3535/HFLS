@@ -17,7 +17,7 @@ test("사용 방법 — 사진 기록·사진 표시·날짜 넣기·휴대폰 �
   ["지적사항", "사진", "일시", "이 휴대폰(브라우저)에만 대상별로 저장", "PDF", "공유하기", "백업", "OpenStreetMap"].forEach((w) => expect(t).toContain(w));
   // (v2.38.34) 하는 순서대로 5단계 + 알아 둘 점
   expect([...div.querySelectorAll(".fd-help-steps > li > b")].map((x) => x.textContent)).toEqual(["검사 시작", "지적사항 기록", "사진에 표시", "확인·수정", "PDF 공유"]);
-  expect(div.querySelectorAll(".fd-help-note li").length).toBe(3);
+  expect(div.querySelectorAll(".fd-help-note li").length).toBe(4);
   // 존댓말로 끝남
   [...div.querySelectorAll(".fd-help ul li")].forEach((li) => expect(li.textContent).toMatch(/니다\.$/));
   act(() => root.unmount());

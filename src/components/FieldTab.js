@@ -8,7 +8,9 @@
 //  (v2.75.3) 사진 글자 항목 순서 바꾸기(▲▼)·직접 입력 문구 추가(src/lib/stampItems.js), PDF 저장 전 확인 창, 버튼 색 통일
 //  (v2.75.2) 사진 글자 체크박스 3개 — 일시 · 대상물명 · 장소(켠 것만, 이 순서로)
 //  (v2.75.1) 날짜·시간 / 장소 체크박스 따로 · 점검 정보 예시 글자 삭제(대상물명 「필수」) · 미리보기 → PDF 저장 → 공유하기(누르면 바로 공유창)
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { IS_PUBLIC } from "../lib/edition";
+import { tileCfg, findAt, findAddr } from "../lib/vwMap";
 import { KINDS, kindOf, splitLoc, fileName, backupName, fmtWhen } from "../lib/fieldText";
 import { listInsp, getInsp, saveInsp, deleteInsp, putPhoto, delPhotos, getPhoto, getPhotoRec, shrink, newId, exportAll, importAll } from "../lib/fieldStore";
 import PhotoMark from "./PhotoMark";
@@ -17,6 +19,10 @@ import { stampLines, fmtStamp, herePlace } from "../lib/photoStamp";
 import { sharePdf } from "../lib/sendPdf";
 import { saveBlob } from "../lib/download";
 import { LABEL, ITEMS_KEY, MAX_TEXT, MAX_ITEMS, itemsOf, activeItems, labelOf, linesOpt, move, addText, removeAt, setAt, loadDefault } from "../lib/stampItems";
+
+// (v2.38.37) 소재지 지도(브이월드) — 공무원용에서만, 누를 때만 받음
+const BldMap = lazy(() => import("./BldMap").catch(() => ({ default: () => <div className="br-err">지도를 불러오지 못했습니다.</div> })));
+const MAP_ON = !IS_PUBLIC;
 
 const SR = typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
 const INSPECTOR_KEY = "hfls:field:inspector";
@@ -53,6 +59,7 @@ const HELP_NOTE = [
   "기록과 사진은 서버에 올라가지 않고, 이 휴대폰(브라우저)에만 대상별로 저장됩니다.",
   "다른 기기로 옮기거나 따로 보관하려면 첫 화면 아래 「백업」·「불러오기」를 이용합니다. 브라우저의 사이트 데이터를 지우면 기록도 함께 지워집니다.",
   "사진에 장소를 넣으면 위치를 주소로 바꾸기 위해 휴대폰 위치 좌표가 지도 서비스(OpenStreetMap)로 전송됩니다.",
+  "공무원용에서는 소재지 옆 「🗺 지도」로 지도에서 건물을 눌러 주소를 넣고, 목록의 「📍」로 소재지 부근 지도를 봅니다. 누른 지점 좌표는 지번을 찾기 위해 브이월드(국토교통부)로 전송되고, 위치는 이 휴대폰에만 저장됩니다.",
 ];
 export function FieldHelp() {
   return (
@@ -107,6 +114,10 @@ const download = (blob, name) => saveBlob(blob, name);
 export default function FieldTab() {
   const [view, setView] = useState("home"); // home | setup | record | show
   const [help, setHelp] = useState(false); // (v2.38.33) 「새 검사」 옆 「사용 방법」 창
+  // (v2.38.37) 소재지 지도 — "pick": 점검 정보 소재지에 넣기 / { insp, at, shape }: 소재지 부근 보기
+  const [fmap, setFmap] = useState(null);
+  const [fmapCfg, setFmapCfg] = useState(null);
+  const [fmapBusy, setFmapBusy] = useState("");
   const [list, setList] = useState([]);
   const [cur, setCur] = useState(null);
   const [form, setForm] = useState(null);
@@ -143,6 +154,10 @@ export default function FieldTab() {
   useBack(!!preview, () => setPreview(null));
   useBack(!!ready, () => setReady(null));
   useBack(!!askDel, () => setAskDel(null));
+  useBack(!!fmap && fmap !== "pick", () => setFmap(null));
+  useEffect(() => {
+    if (view !== "setup") setFmap((f) => (f === "pick" ? null : f));
+  }, [view]);
   // (v2.75.0) 장소 넣기를 켠 검사 — 기록 화면에 들어오면 위치를 미리 물어 둠(허용 창을 먼저 띄우고, 사진 저장 때 빨리)
   const st = itemsOf(cur);
   const stampOn = activeItems(st).some((x) => x.k === "place");
@@ -170,6 +185,65 @@ export default function FieldTab() {
     setView(v);
   };
 
+  // ---------- (v2.38.37) 소재지 지도 ----------
+  const needCfg = async () => {
+    if (fmapCfg && fmapCfg.ready) return fmapCfg;
+    const r = await tileCfg();
+    if (!r.ok) {
+      flash(`지도 설정을 받지 못했습니다(${r.error || "오류"}).`);
+      return null;
+    }
+    if (!r.ready || !r.tile) {
+      flash("지도는 준비 중입니다(지도 인증키 설정 전).");
+      return null;
+    }
+    setFmapCfg(r);
+    return r;
+  };
+  /** 점검 정보 — 지도에서 건물을 눌러 소재지 넣기 */
+  const pickMap = async () => {
+    if (fmap === "pick") return setFmap(null);
+    setFmapBusy("pick");
+    const c = await needCfg();
+    setFmapBusy("");
+    if (c) setFmap("pick");
+  };
+  const pickAddr = (a, at) => {
+    const ad = a.road || a.jibun;
+    setForm((f) => ({ ...f, addr: ad, pos: at || null, posAddr: ad }));
+    setFmap(null);
+  };
+  /** 저장된 검사 — 소재지 부근 지도(지도에서 넣은 위치, 없으면 주소로 찾아 이 휴대폰에 저장) */
+  const showMap = async (i) => {
+    if (!i || !i.addr) return;
+    setFmapBusy(i.id);
+    const c = await needCfg();
+    if (!c) return setFmapBusy("");
+    let pos = i.posAddr === i.addr ? i.pos : null;
+    let shape = null;
+    if (!pos) {
+      const r = await findAddr(i.addr);
+      if (r.error) {
+        setFmapBusy("");
+        return flash(r.error);
+      }
+      pos = r.at;
+      shape = r.shape;
+      try {
+        const fresh = await getInsp(i.id);
+        if (fresh) {
+          const nx = { ...fresh, pos, posAddr: i.addr };
+          await saveInsp(nx);
+          setCur((x) => (x && x.id === i.id ? nx : x));
+        }
+      } catch (e) {
+        /* 저장 못 해도 지도는 보여 줌 */
+      }
+    }
+    setFmapBusy("");
+    setFmap({ insp: i, at: pos, shape });
+  };
+
   // ---------- 점검 정보 ----------
   const startNew = () => {
     setForm({ id: "", kind: "comp", name: "", addr: "", party: "", inspector: lsGet(INSPECTOR_KEY), at: toLocalInput(Date.now()), stampItems: loadDefault(lsGet) });
@@ -186,7 +260,10 @@ export default function FieldTab() {
     lsSet(ITEMS_KEY, JSON.stringify(stampItems));
     const at = new Date(form.at).getTime() || Date.now();
     const base = form.id ? await getInsp(form.id) : { id: newId(), items: [] };
-    const next = { ...base, kind: form.kind, name: form.name.trim(), addr: form.addr.trim(), party: form.party.trim(), inspector: form.inspector.trim(), at, stampItems };
+    const addr = form.addr.trim();
+    // (v2.38.37) 지도 위치는 그 주소일 때만 남김(주소를 고쳐 적으면 다음에 주소로 다시 찾음)
+    const keepPos = form.pos && form.posAddr === addr;
+    const next = { ...base, kind: form.kind, name: form.name.trim(), addr, party: form.party.trim(), inspector: form.inspector.trim(), at, stampItems, pos: keepPos ? form.pos : null, posAddr: keepPos ? addr : "" };
     ["stamp", "stampTime", "stampName", "stampPlace"].forEach((k) => delete next[k]);
     await commit(next);
     setForm(null);
@@ -415,6 +492,11 @@ export default function FieldTab() {
           {kindOf(cur.kind).label} · {fmtWhen(cur.at, false)}
         </span>
       </div>
+      {MAP_ON && cur.addr && (
+        <button type="button" className="linklike small fd-head-map" onClick={() => showMap(cur)} disabled={fmapBusy === cur.id} aria-label="소재지 지도">
+          {fmapBusy === cur.id ? "…" : "📍 지도"}
+        </button>
+      )}
       <button type="button" className="linklike small" onClick={editInfo}>
         정보
       </button>
@@ -505,6 +587,19 @@ export default function FieldTab() {
           </div>
         </div>
       )}
+      {fmap && fmap !== "pick" && fmapCfg && (
+        <div className="fd-pv-bg" onClick={(e) => e.target === e.currentTarget && setFmap(null)}>
+          <div className="fd-pv fd-map-pv" role="dialog" aria-label="소재지 지도">
+            <div className="fd-map-h">
+              <b>{fmap.insp.name}</b>
+              <span>{fmap.insp.addr}</span>
+            </div>
+            <Suspense fallback={<div className="br-wait">지도를 불러오는 중…</div>}>
+              <BldMap tile={fmapCfg.tile} center={fmap.at} shape={fmap.shape} viewNote="빨간 점이 소재지(필지 가운데)입니다. 「📍 내 위치」로 지금 위치와 비교할 수 있습니다." onClose={() => setFmap(null)} />
+            </Suspense>
+          </div>
+        </div>
+      )}
       <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => onShot(e, true)} />
       <input ref={albumRef} type="file" accept="image/*" multiple hidden onChange={(e) => onShot(e, false)} />
       <input ref={backupRef} type="file" accept="application/json,.json" hidden onChange={doRestore} />
@@ -534,6 +629,11 @@ export default function FieldTab() {
                   </span>
                   <span className="fd-row-n">지적 {n}</span>
                 </button>
+                {MAP_ON && i.addr && (
+                  <button type="button" className="fd-row-map" onClick={() => showMap(i)} disabled={fmapBusy === i.id} aria-label={`${i.name} 소재지 지도`} title={i.addr}>
+                    {fmapBusy === i.id ? "…" : "📍"}
+                  </button>
+                )}
                 <button type="button" className="fd-row-del" onClick={() => setAskDel({ insp: i })} aria-label={`${i.name} 삭제`}>
                   🗑
                 </button>
@@ -568,10 +668,22 @@ export default function FieldTab() {
             </span>
             <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-required="true" autoFocus />
           </label>
-          <label>
-            소재지
-            <input value={form.addr} onChange={(e) => setForm({ ...form, addr: e.target.value })} />
-          </label>
+          <div className="fd-addr">
+            <label>
+              소재지
+              <input value={form.addr} onChange={(e) => setForm({ ...form, addr: e.target.value })} />
+            </label>
+            {MAP_ON && (
+              <button type="button" className="btn fd-addr-map" onClick={pickMap} disabled={fmapBusy === "pick"}>
+                {fmapBusy === "pick" ? "준비 중…" : fmap === "pick" ? "지도 접기" : "🗺 지도"}
+              </button>
+            )}
+          </div>
+          {fmap === "pick" && fmapCfg && (
+            <Suspense fallback={<div className="br-wait">지도를 불러오는 중…</div>}>
+              <BldMap tile={fmapCfg.tile} onFind={findAt} askQ="이 주소를 소재지로 넣을까요?" goLabel="넣기" onChoose={pickAddr} onClose={() => setFmap(null)} />
+            </Suspense>
+          )}
           <label>
             관계자
             <input value={form.party} onChange={(e) => setForm({ ...form, party: e.target.value })} />

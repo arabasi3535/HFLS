@@ -12,6 +12,7 @@
 //  · (v2.58.0) op=biz&rn=도로명&mn=본번&sn=부번&sgg=시군구[&grp=multi|use|haz] : 행정안전부 지방행정 인허가(apis.data.go.kr/1741000) —
 //      다중이용업 업종(BIZ) 영업 중인 업소를 도로명주소로 찾음. 업종마다 활용신청이 따로 필요(안 했으면 「미신청」으로 표시)
 //  · debug=1: 각 서비스 첫 항목의 필드 이름만(값 없음) — 필드 확인용
+//  · (v2.38.37) op=geo&q=주소 : 주소검색 → PNU → 연속지적도 필지 가운데 위치(현장 확인 소재지 지도 보기)
 //  · (v2.38.35) op=vw : 브이월드 배경지도 설정(키가 없으면 ready:false) · op=pnu&x=경도&y=위도 : 그 위치의 필지(연속지적도) → 법정동코드·지번
 //      — 키는 서버 환경변수 VWORLD_KEY(브이월드 인증키). 배경지도 그림은 브라우저가 브이월드에서 바로 받으므로 키가 화면에 전달됨(브이월드는 등록한 서비스 URL로 사용을 제한)
 //  · (v2.61.0) 공무원용만: k=확인값(api/_gov.js) 필요 · 결과는 저장소(Redis)에도 캐시 · 공공데이터·주소검색 실제 호출 수를 날짜별로 셈
@@ -643,12 +644,12 @@ module.exports = async (req, res) => {
     return res.status(code).send(JSON.stringify(out));
   };
   const op = s(qy.op);
-  if (!["addr", "bld", "biz", "kfi", "vw", "pnu", "vwping"].includes(op)) return send(400, { ok: false, error: "op=addr(주소 검색) · op=bld(대장 조회) · op=biz(다중이용업 업소) · op=kfi(소방용품 승인번호) · op=vw(지도 설정) · op=pnu(지도 위치 → 지번)" });
+  if (!["addr", "bld", "biz", "kfi", "vw", "pnu", "vwping", "geo"].includes(op)) return send(400, { ok: false, error: "op=addr(주소 검색) · op=bld(대장 조회) · op=biz(다중이용업 업소) · op=kfi(소방용품 승인번호) · op=vw(지도 설정) · op=pnu(지도 위치 → 지번) · op=geo(주소 → 필지 위치)" });
   if (op === "addr" && !jusoKey()) return send(503, { ok: false, error: "서버에 주소검색 승인키(JUSO_KEY)가 설정되지 않았습니다." });
   if ((op === "bld" || op === "biz" || op === "kfi") && !bldKey()) return send(503, { ok: false, error: "서버에 공공데이터포털 인증키(BLD_KEY)가 설정되지 않았습니다." });
   // (v2.38.36) 지도 설정 점검 — 키 값·위치는 내지 않고 브이월드 응답 상태만(5분 저장소 캐시·호출 제한)
   if (op === "vwping") {
-    const ck = "hfls:c:vwping";
+    const ck = "hfls:c:vwping2";
     const hit = await cacheGet(ck);
     if (hit) return send(200, { ...hit, cached: true });
     if (!(await rateOk(req))) return send(429, { ok: false, error: "요청이 너무 많습니다. 10분 뒤 다시 시도하십시오." });
@@ -664,7 +665,7 @@ module.exports = async (req, res) => {
         clearTimeout(t);
       }
     };
-    const r = await vw.ping(getText, head);
+    const r = await vw.ping(getText, head, jusoKey() ? addr : null);
     if (r.ready) await cacheSet(ck, r, 300);
     return send(200, r);
   }
@@ -677,6 +678,26 @@ module.exports = async (req, res) => {
     if (!(await rateOk(req))) return send(429, { ok: false, error: "요청이 너무 많습니다. 10분 뒤 다시 시도하십시오." });
     try {
       const r = await vw.pnuAt(getText, s(qy.x), s(qy.y), jusoKey() ? addr : null, s(qy.debug) === "1");
+      return send(r.ok ? 200 : r.code || 400, r);
+    } catch (e) {
+      const msg = e && e.name === "AbortError" ? "응답 시간 초과" : (e && e.message) || "오류";
+      return send(502, { ok: false, error: `지도(브이월드) 서버 응답을 받지 못했습니다(${msg}).` });
+    } finally {
+      await flushCalls();
+    }
+  }
+  // (v2.38.37) 적어 둔 주소 → 필지 가운데 위치(현장 확인 소재지 지도 보기) — 같은 주소는 저장소에 7일 보관
+  if (op === "geo") {
+    if (!vw.key()) return send(503, { ok: false, ready: false, error: "지도 검색은 준비 중입니다(브이월드 인증키 설정 전)." });
+    const q = s(qy.q).slice(0, 80);
+    if (q.length < 2) return send(400, { ok: false, error: "소재지를 두 글자 이상 입력하십시오." });
+    const ck = cacheKey("geo", { q });
+    const hit = await cacheGet(ck);
+    if (hit) return send(200, hit);
+    if (!(await rateOk(req))) return send(429, { ok: false, error: "요청이 너무 많습니다. 10분 뒤 다시 시도하십시오." });
+    try {
+      const r = await vw.geoAddr(getText, q, jusoKey() ? addr : null);
+      if (r.ok) await cacheSet(ck, r, 7 * 86400);
       return send(r.ok ? 200 : r.code || 400, r);
     } catch (e) {
       const msg = e && e.name === "AbortError" ? "응답 시간 초과" : (e && e.message) || "오류";

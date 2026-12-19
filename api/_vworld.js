@@ -123,6 +123,46 @@ async function pnuAt(getText, xs, ys, findAddr, debug) {
   return out;
 }
 
+/** 건축물대장 조회값 → PNU(19자리) */
+const toPnu = (a) => `${a.sigunguCd}${a.bjdongCd}${a.platGbCd === "1" ? "2" : "1"}${a.bun}${a.ji}`;
+
+/** 바깥 고리 평균점(필지 가운데 근사) — [위도, 경도] */
+function middle(shape) {
+  const pts = (shape || []).flat();
+  if (!pts.length) return null;
+  const lat = pts.reduce((t, p) => t + p[0], 0) / pts.length;
+  const lng = pts.reduce((t, p) => t + p[1], 0) / pts.length;
+  return { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 };
+}
+
+/**
+ * (v2.38.37) 적어 둔 주소 → 그 필지 가운데 위치(현장 확인 소재지 지도 보기)
+ *  · 주소검색(juso)으로 법정동코드·지번 → PNU → 브이월드 연속지적도에서 그 필지 모양 → 가운데
+ *  · 브이월드 지오코더 권한 없이 쓰던 두 API(주소검색·2D 데이터)만 씀
+ */
+async function geoAddr(getText, q, findAddr) {
+  if (!findAddr) return { ok: false, code: 503, error: "주소검색 키가 없어 위치를 찾을 수 없습니다." };
+  const r = await findAddr(q);
+  if (!r || !r.ok) return { ok: false, code: (r && r.code) || 400, error: (r && r.error) || "주소를 찾지 못했습니다." };
+  const a = r.list[0];
+  if (!a) return { ok: false, code: 404, error: "주소를 찾지 못했습니다. 소재지를 도로명이나 지번으로 고쳐 보십시오." };
+  const p = new URLSearchParams({ service: "data", version: "2.0", request: "GetFeature", format: "json", errorformat: "json", data: "LP_PA_CBND_BUBUN", attrFilter: `pnu:=:${toPnu(a)}`, geometry: "true", attribute: "true", crs: "EPSG:4326", size: "1", page: "1", key: key(), domain: DOMAIN() });
+  const { status, text } = await getText(`${VW}?${p.toString()}`);
+  if (status === 401 || status === 403) throw new Error(`인증키·서비스 URL 확인 필요(${status})`);
+  if (status >= 500) throw new Error(`브이월드 응답 ${status}`);
+  let features;
+  try {
+    ({ features } = parseVw(text));
+  } catch (e) {
+    console.log(`[vworld] 주소 위치 오류 ${status} ${scrub(e.message)}`);
+    throw e;
+  }
+  const shape = features[0] ? outline(features[0].geometry) : null;
+  const at = middle(shape);
+  if (!at) return { ok: false, code: 404, error: "이 주소의 필지 위치를 찾지 못했습니다." };
+  return { ok: true, at, shape, pick: a };
+}
+
 /** 키·응답을 화면에 내지 않도록 키 글자는 지움 */
 const scrub = (t) => String(t || "").split(key() || "\u0000").join("(키)").slice(0, 160);
 
@@ -131,7 +171,7 @@ const scrub = (t) => String(t || "").split(key() || "\u0000").join("(키)").slic
  *  · data: 데이터 API(연속지적도) — 필드 이름, 오류면 브이월드 오류 문구
  *  · Base·Satellite·Hybrid: WMTS 그림 응답 코드와 종류(image/…이면 정상)
  */
-async function ping(getText, fetchHead) {
+async function ping(getText, fetchHead, findAddr) {
   const out = { ok: true, ready: !!key() };
   if (!key()) return out;
   try {
@@ -146,6 +186,15 @@ async function ping(getText, fetchHead) {
     }
   } catch (e) {
     out.data = { ok: false, msg: scrub(e && e.message) };
+  }
+  // (v2.38.37) 주소 → 필지 위치(안동시청 도로명주소로)
+  if (findAddr) {
+    try {
+      const g = await geoAddr(getText, "경상북도 안동시 퇴계로 115", findAddr);
+      out.geo = g.ok ? { ok: true, near: Math.abs(g.at.lat - 36.568) < 0.01 && Math.abs(g.at.lng - 128.729) < 0.01 } : { ok: false, msg: scrub(g.error) };
+    } catch (e) {
+      out.geo = { ok: false, msg: scrub(e && e.message) };
+    }
   }
   // 안동시청 부근 z16 그림 번호
   const z = 16;
@@ -163,4 +212,4 @@ async function ping(getText, fetchHead) {
   return out;
 }
 
-module.exports = { key, config, pnuAt, ping, _t: { fromPnu, outline, parseVw, inKorea, lotLabel } };
+module.exports = { key, config, pnuAt, ping, geoAddr, _t: { toPnu, middle, fromPnu, outline, parseVw, inKorea, lotLabel } };

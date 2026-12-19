@@ -85,3 +85,20 @@ test("지도 설정 점검(ping): 키 값은 결과에 없고, 필드 이름·�
   expect(JSON.stringify(r)).not.toContain("SECRET-KEY-123");
   delete process.env.VWORLD_KEY;
 });
+
+test("적어 둔 주소 → 주소검색 → PNU → 필지 모양 가운데(geoAddr)", async () => {
+  process.env.VWORLD_KEY = "K";
+  const urls = [];
+  const getText = async (u) => {
+    urls.push(u);
+    return { status: 200, text: JSON.stringify({ response: { status: "OK", result: { featureCollection: { features: [{ properties: {}, geometry: { type: "Polygon", coordinates: [[[128.7, 36.5], [128.702, 36.5], [128.702, 36.502], [128.7, 36.502]]] } }] } } } }) };
+  };
+  const findAddr = async () => ({ ok: true, list: [{ road: "r", jibun: "j", sigunguCd: "47170", bjdongCd: "10600", platGbCd: "1", bun: "0012", ji: "0000" }] });
+  const r = await vw().geoAddr(getText, "안동시 강남로 3", findAddr);
+  expect(r.ok).toBe(true);
+  expect(r.at).toEqual({ lat: 36.501, lng: 128.701 });
+  expect(decodeURIComponent(urls[0])).toContain("attrFilter=pnu:=:4717010600200120000");
+  const none = await vw().geoAddr(getText, "없는 주소", async () => ({ ok: true, list: [] }));
+  expect(none.ok).toBe(false);
+  delete process.env.VWORLD_KEY;
+});

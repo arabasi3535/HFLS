@@ -15,7 +15,14 @@ let lastShape = null; // 마지막으로 고른 필지 테두리
 
 const tileUrl = (tpl, layer, ext) => tpl.replace("{layer}", layer).replace("{ext}", ext);
 
-export default function BldMap({ tile, onFind, onChoose, onClose }) {
+/**
+ * (v2.38.37) 다른 화면에서도 씀(현장 확인 소재지)
+ *  · askQ·goLabel: 확인 창 문구·단추(기본 「이 주소로 건축물대장을 조회할까요?」·「조회」)
+ *  · center {lat,lng}·shape: 처음 보여 줄 곳(내 위치를 찾지 않음) — 보기 전용(onFind 없음)이면 그곳에 표시만
+ *  · onChoose(주소, 누른 지점 {lat,lng})
+ */
+export default function BldMap({ tile, onFind, onChoose, onClose, askQ = "이 주소로 건축물대장을 조회할까요?", goLabel = "조회", center = null, shape = null, viewNote = "" }) {
+  const pickable = typeof onFind === "function";
   const box = useRef(null);
   const mapRef = useRef(null);
   const layers = useRef({});
@@ -24,7 +31,7 @@ export default function BldMap({ tile, onFind, onChoose, onClose }) {
   const shapeRef = useRef(null);
   const [sat, setSat] = useState(true);
   const [ask, setAsk] = useState(null); // 찾은 주소 — 조회 확인 창
-  const [msg, setMsg] = useState(lastView ? "" : "내 위치를 찾는 중…");
+  const [msg, setMsg] = useState(lastView || center ? "" : "내 위치를 찾는 중…");
   const [busy, setBusy] = useState(false);
   const [tileBad, setTileBad] = useState(false);
   const busyRef = useRef(false);
@@ -66,7 +73,7 @@ export default function BldMap({ tile, onFind, onChoose, onClose }) {
   };
 
   useEffect(() => {
-    const v = lastView || HOME;
+    const v = center ? { ...center, zoom: 18 } : lastView || HOME;
     const map = L.map(box.current, { center: [v.lat, v.lng], zoom: v.zoom, minZoom: 7, maxZoom: 19, zoomControl: true, attributionControl: true });
     mapRef.current = map;
     map.attributionControl.setPrefix(false);
@@ -89,12 +96,14 @@ export default function BldMap({ tile, onFind, onChoose, onClose }) {
       sat: watch(L.tileLayer(tileUrl(tile, "Satellite", "jpeg"), opt)),
       hyb: L.tileLayer(tileUrl(tile, "Hybrid", "png"), opt),
     };
-    map.on("moveend", () => {
-      const c = map.getCenter();
-      lastView = { lat: c.lat, lng: c.lng, zoom: map.getZoom() };
-    });
+    if (!center)
+      map.on("moveend", () => {
+        const c = map.getCenter();
+        lastView = { lat: c.lat, lng: c.lng, zoom: map.getZoom() };
+      });
+    if (center) dot.current = L.circleMarker([center.lat, center.lng], { radius: 7, color: "#fff", weight: 2, fillColor: "#e0452b", fillOpacity: 1 }).addTo(map);
     map.on("click", async (e) => {
-      if (busyRef.current) return;
+      if (!pickable || busyRef.current) return;
       setAsk(null);
       const { lat, lng } = e.latlng;
       if (dot.current) dot.current.remove();
@@ -110,10 +119,11 @@ export default function BldMap({ tile, onFind, onChoose, onClose }) {
       setMsg("");
       lastShape = r.shape || null;
       drawShape(lastShape);
-      setAsk(r);
+      setAsk({ ...r, at: { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 } });
     });
-    if (lastShape) drawShape(lastShape);
-    if (!lastView) locate(true);
+    if (center) drawShape(shape);
+    else if (lastShape) drawShape(lastShape);
+    if (!lastView && !center) locate(true);
     // 상자 크기가 정해진 뒤 다시 맞춤(펼친 직후 회색 칸 방지)
     const t = setTimeout(() => map.invalidateSize(), 120);
     return () => {
@@ -159,7 +169,7 @@ export default function BldMap({ tile, onFind, onChoose, onClose }) {
         <div className="br-map-box" ref={box} />
         {ask && (
           <div className="br-map-ask" role="dialog" aria-label="건축물대장 조회 확인">
-            <div className="br-map-ask-q">이 주소로 건축물대장을 조회할까요?</div>
+            <div className="br-map-ask-q">{askQ}</div>
             <div className="br-map-ask-a">
               <b>{ask.pick.road || ask.pick.jibun}</b>
               {ask.pick.road && <small>{ask.pick.jibun}</small>}
@@ -168,8 +178,8 @@ export default function BldMap({ tile, onFind, onChoose, onClose }) {
               <button type="button" onClick={() => setAsk(null)}>
                 취소
               </button>
-              <button type="button" className="go" data-edit onClick={() => onChoose(ask.pick)}>
-                조회
+              <button type="button" className="go" data-edit onClick={() => onChoose(ask.pick, ask.at)}>
+                {goLabel}
               </button>
             </div>
           </div>
@@ -180,7 +190,7 @@ export default function BldMap({ tile, onFind, onChoose, onClose }) {
       ) : msg ? (
         <div className={busy ? "br-wait" : "br-map-msg"}>{msg}</div>
       ) : (
-        <div className="br-map-msg">궁금한 건물을 누르면 주소를 보여 드리고, 「조회」를 누르면 건축물대장을 조회합니다. 두 손가락으로 넓히면 크게 볼 수 있습니다.</div>
+        <div className="br-map-msg">{pickable ? `궁금한 건물을 누르면 주소를 보여 드리고, 「${goLabel}」를 누르면 ${goLabel === "조회" ? "건축물대장을 조회합니다" : "그 주소를 넣습니다"}. 두 손가락으로 넓히면 크게 볼 수 있습니다.` : viewNote}</div>
       )}
     </div>
   );

@@ -1558,6 +1558,18 @@ details.olds[open] > summary { margin-bottom: 8px; }
 .br-map-ask-btns { display: flex; justify-content: flex-end; gap: 8px; }
 .br-map-ask-btns button { font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 18px; background: var(--panel); color: var(--ink); cursor: pointer; }
 .br-map-ask-btns .go { background: var(--navy); color: #fff; border-color: var(--navy); font-weight: 700; }
+/* (v2.38.37) 현장 확인 — 소재지 지도 */
+.fd-addr { display: flex; align-items: flex-end; gap: 8px; }
+.fd-addr label { flex: 1; min-width: 0; }
+.fd-addr-map { flex: none; height: 38px; white-space: nowrap; }
+.fd-row-map { flex: none; min-width: 40px; height: 36px; font: inherit; font-size: 16px; background: none; border: 0; border-radius: 8px; cursor: pointer; }
+.fd-row-map:disabled, .fd-head-map:disabled { opacity: 0.6; cursor: default; }
+.fd-head-map { white-space: nowrap; }
+.fd-map-pv { gap: 8px; max-width: 760px; }
+.fd-map-h { display: flex; flex-direction: column; gap: 2px; }
+.fd-map-h b { font-size: 15px; }
+.fd-map-h span { font-size: 12.5px; color: var(--muted); }
+.fd-map-pv .br-map-box { height: min(60vh, 520px); }
 .br-h { font-weight: 700; font-size: 14.5px; margin-bottom: 8px; }
 .br-h small { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 4px; }
 .br-dong-list { display: flex; flex-wrap: wrap; gap: 6px; }
